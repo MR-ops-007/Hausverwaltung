@@ -122,13 +122,18 @@ erhalten. Zuerst in TEST üben; in PROD nur nach ausdrücklicher Entscheidung.
    - legt eine Vor-Restore-Kopie des heutigen Stands an und prüft, dass sie den Datenblättern
      der Tabelle entspricht.
 
-   Nur `status: prepared` erlaubt den nächsten Schritt. Die Rückmeldung nennt beide IDs.
-   `RESTORE_BACKUP_ID` wird im Backup-Projekt danach gelöscht.
+   Nur `status: prepared` erlaubt den nächsten Schritt. Die Rückmeldung nennt beide IDs und
+   den Fingerabdruck der Kopie, der die Freigabe an genau diesen Inhalt bindet.
+   `RESTORE_BACKUP_ID` wird im Backup-Projekt danach gelöscht. Die Probe-Datei kommt in den
+   Papierkorb, außer der Probe-Restore selbst weicht ab: Dann bleibt sie als Prüfartefakt
+   liegen (Marker `hv-backup:restore-test`) und kann nach der Prüfung weg.
 3. **Freigeben und schreiben.** Im Script-Projekt der Tabelle (Web-App) die Script-Properties
-   `RESTORE_BACKUP_ID` und `RESTORE_PRE_COPY_ID` aus der Rückmeldung setzen und in der Datei
-   `Restore.gs` die Funktion `restoreFromBackup()` ausführen. Zwischen Schritt 2 und 3 darf
+   `RESTORE_BACKUP_ID`, `RESTORE_PRE_COPY_ID` und `RESTORE_BACKUP_FINGERPRINT` aus der
+   Rückmeldung setzen und in der Datei `Restore.gs` die Funktion `restoreFromBackup()`
+   ausführen. Passt die Kopie nicht zum Fingerabdruck (z. B. eine andere Backup-ID zur selben
+   Vor-Restore-Kopie), lehnt die Funktion ohne Schreiben ab. Zwischen Schritt 2 und 3 darf
    sich in der Tabelle nichts ändern: Weicht sie von der Vor-Restore-Kopie ab, lehnt die
-   Funktion ohne Schreiben ab, und Schritt 2 ist zu wiederholen.
+   Funktion ebenfalls ohne Schreiben ab, und Schritt 2 ist zu wiederholen.
 4. **Ergebnis prüfen.** `restoreStatus()` (Datei `Restore.gs`) zeigt den Zustand. Nach
    `completed` lädt die App beim nächsten Start den zurückgesetzten Stand (die Datenstempel
    sind erneuert). Stichprobe in der App und Protokoll nach der Vorlage unten.
@@ -145,13 +150,20 @@ aus `Restore.gs`, und ein Aufruf mit Argument (z. B. als Trigger) wird abgelehnt
 | `running` | Es wird geschrieben | ja | bleiben |
 | `failed` | Fehler nach dem ersten Schreiben; die Tabelle kann gemischt sein | ja | bleiben |
 | `completed` | Inhalt per Hash geprüft, Ansichten und Datenstempel erneuert | nein | gelöscht |
-| `abgebrochen` | `cancelRestore()` bewusst ausgeführt | nein | gelöscht |
+| `abgebrochen` | `cancelRestore()` bewusst ausgeführt, Datenstempel erneuert | nein | gelöscht |
+
+Die Datenstempel werden hart erneuert: Scheitert das Schreiben eines Stempels, bleibt der
+Restore `failed` (Sperre und IDs bleiben, Wiederholung mit denselben IDs), und
+`cancelRestore()` ändert dann nichts. Sonst könnte die App bis zu sechs Stunden alte Daten
+aus dem Zwischenspeicher zeigen.
 
 **Wartungssperre.** Während `running` und `failed` antworten alle Schreibwege (Zählerstände,
 Zahlungen, Storno, Import, Verteilung, Verträge, Index, Mieterwechsel, Mieterhöhungsprüfungen,
 Neuberechnung der Verbrauchs-Views) mit `MAINTENANCE`. Die Meldung ist vorübergehend: Die
-Offline-Queue behält die Einträge und sendet sie später erneut. Lesen bleibt möglich; der
-tägliche View-Refresh setzt aus. Ein nicht lesbarer Zustand gilt als gesperrt.
+Offline-Queue behält die Einträge und sendet sie später erneut. Auch Lesen (`LESEN`) meldet
+`MAINTENANCE`, weil die Rücksicherung Blatt für Blatt schreibt und ein gemischter Stand weder
+angezeigt noch zwischengespeichert werden darf; die App zeigt die Meldung und lädt später
+erneut. Der tägliche View-Refresh setzt aus. Ein nicht lesbarer Zustand gilt als gesperrt.
 
 **Fehler mitten im Schreiben.** Die Sperre und beide IDs bleiben. Ursache beheben und
 `restoreFromBackup()` mit denselben IDs erneut ausführen; der Vergleich mit der

@@ -89,15 +89,19 @@ const BACKUP = [
   ['_view_aktive_mieter', [['name'], ['damals']]]
 ];
 
-function backend({ current = CURRENT, backup = BACKUP, preCopy = current, properties = {}, lockFree = true, failWrites } = {}) {
+function backend({ current = CURRENT, backup = BACKUP, preCopy = current, properties = {}, lockFree = true, failWrites, failStamp = false } = {}) {
   const ss = fakeSpreadsheet('source', current.map(([name, cells]) => [name, cells, name === 'Zahlungen' && failWrites ? { failWrites } : {}]));
-  const files = { source: ss, backup1: fakeSpreadsheet('backup1', backup), pre1: fakeSpreadsheet('pre1', preCopy) };
+  const files = { source: ss, backup1: fakeSpreadsheet('backup1', backup), backup2: fakeSpreadsheet('backup2', CURRENT), pre1: fakeSpreadsheet('pre1', preCopy) };
   const props = { APP_ACCESS_KEY: KEY, ...properties };
   const calls = { viewUpdates: [], flushes: 0, logs: [] };
+  const stamp = { fail: failStamp };
   const globals = {
     PropertiesService: { getScriptProperties: () => ({
       getProperty: name => (name in props ? props[name] : null),
-      setProperty: (name, value) => { props[name] = String(value); },
+      setProperty: (name, value) => {
+        if (stamp.fail && name.startsWith('HV_DATENSTAND_')) throw new Error('Property-Dienst nicht erreichbar');
+        props[name] = String(value);
+      },
       deleteProperty: name => { delete props[name]; }
     }) },
     CacheService: undefined,
@@ -120,10 +124,14 @@ function backend({ current = CURRENT, backup = BACKUP, preCopy = current, proper
     updateAktiveMieterView = () => { calls.viewUpdates.push('aktive_mieter'); };
     updateVerbrauchViews = () => { calls.viewUpdates.push('verbrauch'); return { status: 'success' }; };
     return { doGet, doPost, restoreFromBackup, cancelRestore, restoreStatus, refreshAktiveMieterViewDaily,
-      isMaintenanceActive, readRestoreState, restoreSchemaIssues, mergeFormulasAndValues, restoreWriteValues };`);
+      isMaintenanceActive, readRestoreState, restoreSchemaIssues, mergeFormulasAndValues, restoreWriteValues, restoreFingerprint_ };`);
   const api = factory(...Object.values(globals), calls);
+  // Wie prepareRestore(): Fingerabdruck der vorbereiteten Kopie, sofern der Test keinen eigenen setzt.
+  if (files[props.RESTORE_BACKUP_ID] && !('RESTORE_BACKUP_FINGERPRINT' in props)) {
+    props.RESTORE_BACKUP_FINGERPRINT = api.restoreFingerprint_(files[props.RESTORE_BACKUP_ID]);
+  }
   return {
-    ...api, ss, files, props, calls,
+    ...api, ss, files, props, calls, stamp,
     post: payload => JSON.parse(api.doPost({ postData: { contents: JSON.stringify({ key: KEY, ...payload }) } }).text),
     state: () => api.readRestoreState()
   };
@@ -155,10 +163,24 @@ describe('Restore: reine Funktionen', () => {
   });
 });
 
+describe('Restore: Fingerabdruck wie im Backup-Projekt', () => {
+  it('restoreFingerprintSource entspricht backupFingerprintSource (ohne abgeleitete Blätter)', () => {
+    const backupJs = readFileSync(new URL('../apps-script-backup/Backup.js', import.meta.url), 'utf8');
+    const fromBackup = new Function(`${backupJs}; return backupFingerprintSource;`)();
+    const fromRestore = new Function(`${restore}; return restoreFingerprintSource;`)();
+    const sheets = [
+      { name: 'Zahlungen', values: [['id', 'datum'], ['z1', new Date('2026-05-01T00:00:00Z')]] },
+      { name: '_view_aktive_mieter', values: [['x']] },
+      { name: 'Objekte', values: [['objekt_id'], ['0012']] }
+    ];
+    expect(fromRestore(sheets.slice())).toBe(fromBackup(sheets.slice()));
+  });
+});
+
 describe('Restore: Freigabe und Vorprüfung', () => {
   it('ohne Restore-IDs bricht der Lauf ab und schreibt nichts', () => {
     const api = backend();
-    expect(() => api.restoreFromBackup()).toThrow(/RESTORE_BACKUP_ID und RESTORE_PRE_COPY_ID fehlen/);
+    expect(() => api.restoreFromBackup()).toThrow(/RESTORE_BACKUP_ID, RESTORE_PRE_COPY_ID und RESTORE_BACKUP_FINGERPRINT fehlen/);
     expect(api.ss.cellsOf('Zahlungen')).toHaveLength(4);
     expect(api.isMaintenanceActive()).toBe(false);
   });
@@ -172,6 +194,21 @@ describe('Restore: Freigabe und Vorprüfung', () => {
     expect(api.isMaintenanceActive()).toBe(false);
     expect(api.props).toMatchObject(IDS);
     expect(api.post(payment).code).not.toBe('MAINTENANCE');
+  });
+
+  it('ohne Fingerabdruck wird nicht zurückgesichert', () => {
+    const api = backend({ properties: { ...IDS, RESTORE_BACKUP_FINGERPRINT: '' } });
+    expect(() => api.restoreFromBackup()).toThrow(/RESTORE_BACKUP_FINGERPRINT fehlen/);
+    expect(api.ss.list.every(sheet => sheet.writes === 0)).toBe(true);
+  });
+
+  it('eine andere Backup-ID mit derselben Vor-Restore-Kopie passt nicht zum Fingerabdruck', () => {
+    const prepared = backend({ properties: IDS }).props.RESTORE_BACKUP_FINGERPRINT;
+    const api = backend({ properties: { ...IDS, RESTORE_BACKUP_ID: 'backup2', RESTORE_BACKUP_FINGERPRINT: prepared } });
+    expect(api.restoreFromBackup()).toMatchObject({ status: 'error', state: 'prepared', wartungssperre: false });
+    expect(api.state().fehler).toMatch(/passt nicht zum Fingerabdruck/);
+    expect(api.ss.list.every(sheet => sheet.writes === 0)).toBe(true);
+    expect(api.isMaintenanceActive()).toBe(false);
   });
 
   it('blockiert ein inkompatibles Schema vor dem ersten Schreiben', () => {
@@ -211,6 +248,7 @@ describe('Restore: vollständige Rücksicherung', () => {
     expect(api.props.HV_DATENSTAND_VERBRAUCH).toBeDefined();
     expect(api.props.RESTORE_BACKUP_ID).toBeUndefined();
     expect(api.props.RESTORE_PRE_COPY_ID).toBeUndefined();
+    expect(api.props.RESTORE_BACKUP_FINGERPRINT).toBeUndefined();
     expect(api.isMaintenanceActive()).toBe(false);
     expect(api.post(payment).code).not.toBe('MAINTENANCE');
     // Keine Zellinhalte im Ergebnis oder Log
@@ -228,7 +266,7 @@ describe('Restore: vollständige Rücksicherung', () => {
 });
 
 describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
-  it('Fehler nach dem ersten Schreiben: Zustand failed, Sperre und IDs bleiben, Lesen geht weiter', () => {
+  it('Fehler nach dem ersten Schreiben: Zustand failed, Sperre und IDs bleiben, auch Lesen meldet MAINTENANCE', () => {
     const api = backend({ properties: IDS, failWrites: 1 });
     const result = api.restoreFromBackup();
     expect(result).toMatchObject({ status: 'error', state: 'failed', wartungssperre: true });
@@ -238,7 +276,9 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
       'MIETERHOEHUNG_PRUEFUNG_SPEICHERN', 'VERBRAUCH_VIEWS_AKTUALISIEREN']) {
       expect(api.post({ typ, data: {} }), typ).toMatchObject({ status: 'error', code: 'MAINTENANCE', transient: true });
     }
-    expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }).code).not.toBe('MAINTENANCE');
+    for (const view of ['zaehlerstaende', 'dashboard', 'verbrauch', 'vertrag_capabilities']) {
+      expect(api.post({ typ: 'LESEN', view }), view).toMatchObject({ status: 'error', code: 'MAINTENANCE', transient: true });
+    }
     expect(api.refreshAktiveMieterViewDaily()).toEqual({ status: 'skipped', reason: 'MAINTENANCE' });
     expect(api.calls.viewUpdates).toEqual([]);
   });
@@ -254,7 +294,28 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
   it('nach einem Abbruch ohne catch (Zustand running) gilt die Sperre und derselbe Lauf ist wiederholbar', () => {
     const api = backend({ properties: { ...IDS, HV_RESTORE_STATE: JSON.stringify({ state: 'running', backup_id: 'backup1', pre_copy_id: 'pre1', versuch: 1 }) } });
     expect(api.post(payment).code).toBe('MAINTENANCE');
+    expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }).code).toBe('MAINTENANCE');
     expect(api.restoreFromBackup()).toMatchObject({ status: 'success', versuch: 2 });
+    expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }).code).not.toBe('MAINTENANCE');
+  });
+
+  it('ohne Sperre liest LESEN wie bisher', () => {
+    const api = backend();
+    expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }).code).not.toBe('MAINTENANCE');
+  });
+
+  it('scheitert der Datenstempel, bleibt der Restore failed mit Sperre und IDs; die Wiederholung schließt ab', () => {
+    const api = backend({ properties: IDS, failStamp: true });
+    const result = api.restoreFromBackup();
+    expect(result).toMatchObject({ status: 'error', state: 'failed', wartungssperre: true });
+    expect(result.fehler).toMatch(/Property-Dienst/);
+    expect(api.props).toMatchObject({ ...IDS, RESTORE_BACKUP_FINGERPRINT: expect.any(String) });
+    expect(api.isMaintenanceActive()).toBe(true);
+    expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }).code).toBe('MAINTENANCE');
+    api.stamp.fail = false;
+    expect(api.restoreFromBackup()).toMatchObject({ status: 'success', state: 'completed', versuch: 2 });
+    expect(api.props.HV_DATENSTAND_DATEN).toBeDefined();
+    expect(api.props.HV_DATENSTAND_VERBRAUCH).toBeDefined();
   });
 
   it('andere IDs bei offenem Fehlerzustand werden abgelehnt', () => {
@@ -267,9 +328,24 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
   it('cancelRestore hebt die Sperre bewusst auf, löscht die IDs und warnt vor gemischtem Stand', () => {
     const api = backend({ properties: IDS, failWrites: 1 });
     api.restoreFromBackup();
+    const before = { daten: api.props.HV_DATENSTAND_DATEN, verbrauch: api.props.HV_DATENSTAND_VERBRAUCH };
     expect(api.cancelRestore()).toMatchObject({ status: 'success', state: 'abgebrochen', warnung: expect.stringMatching(/pre1/) });
     expect(api.isMaintenanceActive()).toBe(false);
     expect(api.props.RESTORE_BACKUP_ID).toBeUndefined();
+    expect(api.props.RESTORE_BACKUP_FINGERPRINT).toBeUndefined();
+    expect(api.props.HV_DATENSTAND_DATEN).toBeDefined();
+    expect(api.props.HV_DATENSTAND_DATEN).not.toBe(before.daten);
+    expect(api.props.HV_DATENSTAND_VERBRAUCH).not.toBe(before.verbrauch);
+  });
+
+  it('cancelRestore ändert nichts, wenn der Datenstempel nicht geschrieben werden kann', () => {
+    const api = backend({ properties: IDS, failWrites: 1 });
+    api.restoreFromBackup();
+    api.stamp.fail = true;
+    expect(api.cancelRestore()).toMatchObject({ status: 'error', state: 'failed', wartungssperre: true, fehler: expect.stringMatching(/Datenstempel/) });
+    expect(api.state().state).toBe('failed');
+    expect(api.props).toMatchObject(IDS);
+    expect(api.isMaintenanceActive()).toBe(true);
   });
 
   it('ein nicht lesbarer Restore-Zustand sperrt das Schreiben (fail-closed)', () => {

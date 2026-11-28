@@ -71,16 +71,19 @@ P1.3b Rücksicherung aus einer Backup-Kopie und Vertrags-Token ohne frühen Abbr
 
 - Neue Datei `Restore.gs`, nur im Editor ausführbar: `restoreFromBackup()` setzt die Tabelle
   vollständig auf die Kopie aus der Script-Property `RESTORE_BACKUP_ID` zurück. Voraussetzung
-  ist `RESTORE_PRE_COPY_ID` aus `prepareRestore()` (Backup-Projekt 1.1.0); die Tabelle muss
-  per Hash noch der Vor-Restore-Kopie entsprechen. Schema-Prüfung vor dem ersten Schreiben,
+  sind `RESTORE_PRE_COPY_ID` und `RESTORE_BACKUP_FINGERPRINT` aus `prepareRestore()`
+  (Backup-Projekt 1.1.0); die Kopie muss zum Fingerabdruck passen und die Tabelle per Hash
+  noch der Vor-Restore-Kopie entsprechen. Schema-Prüfung vor dem ersten Schreiben,
   Formeln bleiben Formeln, Text wird nicht als Datum/Zahl neu gedeutet, Hash-Prüfung danach, Ansichten und Datenstempel werden erneuert.
   Dazu `restoreStatus()` und `cancelRestore()`.
 - Zustandsautomat in `HV_RESTORE_STATE` (`prepared`, `running`, `failed`, `completed`,
   `abgebrochen`). Bei einem Fehler nach dem ersten Schreiben bleiben Wartungssperre und IDs für
   eine Wiederholung; gelöscht werden die IDs nur nach `completed` oder `cancelRestore()`.
-- Wartungssperre in `doPost`: Während `running`/`failed` melden alle Schreibwege
-  `MAINTENANCE` mit `transient: true` (die Offline-Queue behält die Einträge). Lesen bleibt
-  möglich, der tägliche View-Refresh setzt aus.
+- Wartungssperre in `doPost`: Während `running`/`failed` melden alle Schreibwege und auch
+  `LESEN` `MAINTENANCE` mit `transient: true` (die Offline-Queue behält die Einträge; kein
+  gemischter Stand wird gelesen oder zwischengespeichert). Der tägliche View-Refresh setzt aus.
+- Datenstempel werden bei Restore und `cancelRestore()` hart erneuert; scheitert das, bleibt
+  der Restore `failed` mit Sperre und IDs bzw. der Abbruch ändert nichts.
 - Vertrags-Token (`CONTRACT_WRITE_TOKEN`) wird in `Contracts.gs` mit `constantTimeEquals`
   verglichen (eigener Testblock in `tests/contracts.test.js`).
 - **Keine neue Berechtigung:** `SpreadsheetApp.openById` fällt unter den Tabellen-Scope, den

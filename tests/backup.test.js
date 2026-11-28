@@ -448,6 +448,8 @@ describe('Backup: Rücksicherung vorbereiten (1.1.0)', () => {
     expect(result.warnung).toMatch(/Alle Änderungen seit .* gehen verloren/);
     expect(result.naechster_schritt).toContain(`RESTORE_BACKUP_ID=${copy.id}`);
     expect(result.naechster_schritt).toContain(`RESTORE_PRE_COPY_ID=${pre.id}`);
+    expect(result.fingerabdruck).toEqual(expect.any(String));
+    expect(result.naechster_schritt).toContain(`RESTORE_BACKUP_FINGERPRINT=${result.fingerabdruck}`);
     expect(result.naechster_schritt).toContain('Restore.gs');
     expect(pre.name).toMatch(/vor-restore$/);
     expect(pre.content).toEqual(env.source.content);
@@ -469,6 +471,7 @@ describe('Backup: Rücksicherung vorbereiten (1.1.0)', () => {
     env.props.RESTORE_BACKUP_ID = copy.id;
     expect(backup.prepareRestore()).toMatchObject({ status: 'error', schritt: 'Schema', abweichungen: ['Kopfzeile weicht ab: Zahlungen'] });
     expect(env.files.filter(file => file.description === 'hv-backup:vor-restore')).toHaveLength(0);
+    expect(env.files.filter(file => file.description === 'hv-backup:restore-test').every(file => file.trashed)).toBe(true);
     expect(env.props.RESTORE_BACKUP_ID).toBe(copy.id);
   });
 
@@ -477,8 +480,11 @@ describe('Backup: Rücksicherung vorbereiten (1.1.0)', () => {
       onCopy: file => { if (file.name.startsWith('HV-Restore-Test')) file.content[0].values[1][1] = 'anders'; }
     });
     env.props.RESTORE_BACKUP_ID = copy.id;
-    expect(backup.prepareRestore()).toMatchObject({ status: 'error', schritt: 'Probe-Restore', abweichungen: ['Inhalt weicht ab: Objekte'] });
+    expect(backup.prepareRestore()).toMatchObject({ status: 'error', schritt: 'Probe-Restore', abweichungen: ['Inhalt weicht ab: Objekte'],
+      hinweis: expect.stringMatching(/Prüfung/) });
     expect(env.files.filter(file => file.description === 'hv-backup:vor-restore')).toHaveLength(0);
+    // Prüfartefakt: die abweichende Probe bleibt liegen
+    expect(env.files.filter(file => file.description === 'hv-backup:restore-test').some(file => !file.trashed)).toBe(true);
   });
 
   it('prepareRestore verwirft eine Vor-Restore-Kopie, die nicht dem heutigen Stand entspricht', () => {
@@ -488,6 +494,7 @@ describe('Backup: Rücksicherung vorbereiten (1.1.0)', () => {
     env.props.RESTORE_BACKUP_ID = copy.id;
     expect(backup.prepareRestore()).toMatchObject({ status: 'error', schritt: 'Vor-Restore-Kopie' });
     expect(env.files.find(file => file.description === 'hv-backup:vor-restore').trashed).toBe(true);
+    expect(env.files.filter(file => file.description === 'hv-backup:restore-test').every(file => file.trashed)).toBe(true);
   });
 
   it('Vorbereitung und Restore-Test einer Kopie überspringen bei belegtem Lock', () => {

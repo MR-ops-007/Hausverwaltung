@@ -545,7 +545,11 @@ function prepareRestore_() {
 
   const probe = probeRestore_(config, folder, backup);
   if (probe.result.status !== 'success') {
-    return fail('Probe-Restore', probe.result.abweichungen, { probe: probe.result.ziel });
+    // Bleibt als Prüfartefakt liegen (Marker restore-test), damit die Abweichung nachvollziehbar ist.
+    return fail('Probe-Restore', probe.result.abweichungen, {
+      probe: probe.result.ziel,
+      hinweis: 'Die Probe-Datei bleibt zur Prüfung liegen und kann danach in den Papierkorb.'
+    });
   }
 
   const source = SpreadsheetApp.openById(config.sourceId);
@@ -553,11 +557,15 @@ function prepareRestore_() {
   const currentSummaries = sheetSummaries_(source);
   const backupSummaries = sheetSummaries_(backupSpreadsheet);
   const schema = restoreSchemaIssues(currentSummaries, backupSummaries);
-  if (schema.length) return fail('Schema', schema);
+  if (schema.length) {
+    probe.target.setTrashed(true);
+    return fail('Schema', schema);
+  }
 
   const preCopy = createCopy_(config, folder, 'vor-restore', BACKUP_MARKER.preRestore, Date.now());
   if (sourceFingerprint_(SpreadsheetApp.openById(preCopy.getId())) !== sourceFingerprint_(source)) {
     preCopy.setTrashed(true);
+    probe.target.setTrashed(true);
     return fail('Vor-Restore-Kopie', ['Die Tabelle hat sich während der Kopie geändert. prepareRestore() erneut ausführen.']);
   }
   probe.target.setTrashed(true);
@@ -565,6 +573,8 @@ function prepareRestore_() {
   props.deleteProperty(BACKUP_PROPERTY.restoreId);
 
   const datenstand = backup.getDateCreated().toISOString();
+  // Bindet die Freigabe an den Inhalt dieser Kopie; gleiche Berechnung wie in Restore.gs.
+  const fingerprint = sourceFingerprint_(backupSpreadsheet);
   const result = {
     status: 'prepared',
     backup_version: BACKUP_VERSION,
@@ -572,10 +582,11 @@ function prepareRestore_() {
     backup: backup.getName() + ' (' + backup.getId() + ')',
     datenstand,
     vor_restore_kopie: preCopy.getName() + ' (' + preCopy.getId() + ')',
+    fingerabdruck: fingerprint,
     warnung: 'Alle Änderungen seit ' + datenstand + ' gehen verloren; sie bleiben in der Vor-Restore-Kopie erhalten.',
     auswirkung: restoreImpact(currentSummaries, backupSummaries),
     naechster_schritt: 'In der Web-App (Projekt der Tabelle) die Script-Properties RESTORE_BACKUP_ID=' + backup.getId() +
-      ' und RESTORE_PRE_COPY_ID=' + preCopy.getId() + ' setzen und in der Datei Restore.gs restoreFromBackup() ausführen. ' +
+      ', RESTORE_PRE_COPY_ID=' + preCopy.getId() + ' und RESTORE_BACKUP_FINGERPRINT=' + fingerprint + ' setzen und in der Datei Restore.gs restoreFromBackup() ausführen. ' +
       'Bis dahin darf sich in der Tabelle nichts ändern, sonst lehnt die Web-App ab.'
   };
   backupLog_(JSON.stringify(result, null, 2));

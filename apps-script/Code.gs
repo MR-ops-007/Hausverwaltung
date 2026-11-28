@@ -146,8 +146,9 @@
  *
  * Änderungen seit v4.8.19:
  * - Rücksicherung aus einer Backup-Kopie (Restore.gs, nur im Editor) mit Zustandsautomat
- *   und Wartungssperre: Schreibvorgänge melden während der Sperre MAINTENANCE
- *   (vorübergehend, die Offline-Queue sendet später erneut); Lesen bleibt möglich
+ *   und Wartungssperre: Schreib- und Lesezugriffe melden während der Sperre MAINTENANCE
+ *   (vorübergehend, die Offline-Queue sendet später erneut); Datenstempel werden beim
+ *   Restore und beim Abbruch hart erneuert
  * - Vertrags-Token wird ohne frühen Abbruch verglichen (constantTimeEquals)
  */
 const BACKEND_VERSION = "4.8.19";
@@ -799,6 +800,8 @@ function doPost(e) {
   }
 
   if (payload.typ === 'LESEN') {
+    // Während running/failed ist der Stand gemischt: nicht ausliefern, nicht zwischenspeichern.
+    if (isMaintenanceActive()) return sendJSON(maintenanceResponse());
     try {
       const result = readView(SpreadsheetApp.getActiveSpreadsheet(), payload.view, principal, {
         knownStamp: payload.known_stamp
@@ -829,7 +832,7 @@ function doPost(e) {
     });
   }
 
-  // Alle Schreibwege laufen hier durch; Lesen (oben) bleibt während der Sperre möglich.
+  // Alle Schreibwege laufen hier durch; Lesen ist oben ebenso gesperrt.
   if (isMaintenanceActive()) {
     lock.releaseLock();
     return sendJSON(maintenanceResponse());

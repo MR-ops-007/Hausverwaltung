@@ -12,11 +12,14 @@
  * - failed:    Fehler nach dem ersten Schreiben; Sperre und Restore-IDs bleiben, damit derselbe
  *              Lauf wiederholt oder mit cancelRestore() bewusst abgebrochen werden kann
  * - completed: Inhalt per Hash geprüft, Ansichten und Datenstempel erneuert; IDs gelöscht
- * - abgebrochen: cancelRestore(); IDs gelöscht, Sperre aufgehoben
+ * - abgebrochen: cancelRestore(); IDs gelöscht, Datenstempel erneuert, Sperre aufgehoben
+ * Während running und failed melden auch Lesezugriffe MAINTENANCE (Code.gs, doPost), damit
+ * kein gemischter Stand gelesen oder zwischengespeichert wird.
  */
 const RESTORE_PROPERTY = {
   backupId: 'RESTORE_BACKUP_ID',
-  preCopyId: 'RESTORE_PRE_COPY_ID'
+  preCopyId: 'RESTORE_PRE_COPY_ID',
+  fingerprint: 'RESTORE_BACKUP_FINGERPRINT'
 };
 
 // ---------------------------------------------------------------- reine Funktionen
@@ -48,6 +51,17 @@ function restoreSchemaIssues(current, backup) {
   });
   backupByName.forEach((sheet, name) => issues.push('nicht mehr in der Tabelle: ' + name));
   return issues;
+}
+
+/**
+ * Gleiche Quelle wie backupFingerprintSource im Backup-Projekt (ohne abgeleitete Blätter):
+ * `sheets`: [{ name, values }]. Bindet die vorbereitete Rücksicherung an den Inhalt der Kopie.
+ */
+function restoreFingerprintSource(sheets) {
+  return JSON.stringify(sheets
+    .filter(sheet => isRestoreDataSheet(sheet.name))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map(sheet => [sheet.name, sheet.values]));
 }
 
 /** Je Zelle die Formel, wenn eine da ist, sonst der Wert. */
@@ -102,6 +116,18 @@ function restoreHashes_(spreadsheet) {
     hashes[sheet.getName()] = restoreSha256_(JSON.stringify(restoreSheetContent_(sheet)));
   });
   return hashes;
+}
+
+function restoreFingerprint_(spreadsheet) {
+  return restoreSha256_(restoreFingerprintSource(spreadsheet.getSheets().map(sheet => ({
+    name: sheet.getName(),
+    values: sheet.getDataRange().getValues()
+  }))));
+}
+
+/** Erneuert alle Datenstempel; ein Fehler bricht ab (anders als bumpDatenstandSafe). */
+function restoreBumpDatenstand_() {
+  DATENSTAND_KINDS.forEach(kind => bumpDatenstand(kind));
 }
 
 function restoreHashMismatches_(expected, actual) {
@@ -162,9 +188,10 @@ function restoreFromBackupLocked_() {
   const props = PropertiesService.getScriptProperties();
   const backupId = String(props.getProperty(RESTORE_PROPERTY.backupId) || '').trim();
   const preCopyId = String(props.getProperty(RESTORE_PROPERTY.preCopyId) || '').trim();
-  if (!backupId || !preCopyId) {
-    throw new Error('Script-Properties ' + RESTORE_PROPERTY.backupId + ' und ' + RESTORE_PROPERTY.preCopyId +
-      ' fehlen. Zuerst im Backup-Projekt prepareRestore() ausführen.');
+  const fingerprint = String(props.getProperty(RESTORE_PROPERTY.fingerprint) || '').trim();
+  if (!backupId || !preCopyId || !fingerprint) {
+    throw new Error('Script-Properties ' + RESTORE_PROPERTY.backupId + ', ' + RESTORE_PROPERTY.preCopyId + ' und ' +
+      RESTORE_PROPERTY.fingerprint + ' fehlen. Zuerst im Backup-Projekt prepareRestore() ausführen.');
   }
   const previous = readRestoreState();
   const retry = Boolean(previous && (previous.state === 'failed' || previous.state === 'running'));
@@ -189,6 +216,10 @@ function restoreFromBackupLocked_() {
   try {
     writeRestoreState_(state);
     const backup = SpreadsheetApp.openById(backupId);
+    if (restoreFingerprint_(backup) !== fingerprint) {
+      throw new Error('Die Kopie ' + backupId + ' passt nicht zum Fingerabdruck aus prepareRestore(). ' +
+        'IDs und Fingerabdruck gemeinsam aus derselben Vorbereitung übernehmen.');
+    }
     const backupSheets = restoreDataSheets_(backup);
     const schema = restoreSchemaIssues(restoreSummaries_(restoreDataSheets_(ss)), restoreSummaries_(backupSheets));
     if (schema.length) throw new Error('Schema passt nicht zur Kopie: ' + schema.join('; '));
@@ -213,7 +244,8 @@ function restoreFromBackupLocked_() {
 
     updateAktiveMieterView();
     updateVerbrauchViews();
-    bumpDatenstandSafe(DATENSTAND_KINDS);
+    // Hart: Ohne neuen Stempel würde die App bis zu sechs Stunden alte Daten aus dem Cache zeigen.
+    restoreBumpDatenstand_();
 
     state.state = 'completed';
     state.abgeschlossen = new Date(Date.now()).toISOString();
@@ -221,6 +253,7 @@ function restoreFromBackupLocked_() {
     writeRestoreState_(state);
     props.deleteProperty(RESTORE_PROPERTY.backupId);
     props.deleteProperty(RESTORE_PROPERTY.preCopyId);
+    props.deleteProperty(RESTORE_PROPERTY.fingerprint);
     return {
       status: 'success', state: 'completed', backend_version: BACKEND_VERSION,
       backup: backup.getName() + ' (' + backupId + ')', vor_restore_kopie: preCopyId,
@@ -248,14 +281,16 @@ function restoreStatus() {
     restore: readRestoreState(),
     wartungssperre: isMaintenanceActive(),
     restore_backup_id: props.getProperty(RESTORE_PROPERTY.backupId) || null,
-    restore_pre_copy_id: props.getProperty(RESTORE_PROPERTY.preCopyId) || null
+    restore_pre_copy_id: props.getProperty(RESTORE_PROPERTY.preCopyId) || null,
+    restore_backup_fingerprint: props.getProperty(RESTORE_PROPERTY.fingerprint) || null
   });
 }
 
 /**
- * Bewusster Abbruch: löscht die Restore-IDs und hebt die Wartungssperre auf. Nach einem
- * Fehler mitten im Schreiben kann die Tabelle dann gemischt sein; sicherer ist, die
- * Vor-Restore-Kopie über prepareRestore() zurückzusichern.
+ * Bewusster Abbruch: erneuert die Datenstempel, löscht die Restore-IDs und hebt die
+ * Wartungssperre auf. Scheitert der Stempel, bleibt alles unverändert. Nach einem Fehler
+ * mitten im Schreiben kann die Tabelle gemischt sein; sicherer ist, die Vor-Restore-Kopie
+ * über prepareRestore() zurückzusichern.
  */
 function cancelRestore() {
   if (arguments.length) throw new Error('cancelRestore() wird ohne Argumente im Apps-Script-Editor ausgeführt.');
@@ -265,10 +300,20 @@ function cancelRestore() {
     const props = PropertiesService.getScriptProperties();
     const previous = readRestoreState();
     const wasWriting = Boolean(previous && (previous.state === 'failed' || previous.state === 'running'));
+    // Zuerst der Stempel: Solange die Sperre steht, liest niemand, und danach ist kein alter Cache gültig.
+    try {
+      restoreBumpDatenstand_();
+    } catch (error) {
+      return restoreLog_({
+        status: 'error', state: previous ? previous.state : null, wartungssperre: isMaintenanceActive(),
+        fehler: 'Datenstempel nicht erneuert: ' + (error && error.message ? error.message : String(error)),
+        naechster_schritt: 'Nichts geändert. cancelRestore() erneut ausführen.'
+      });
+    }
     props.deleteProperty(RESTORE_PROPERTY.backupId);
     props.deleteProperty(RESTORE_PROPERTY.preCopyId);
+    props.deleteProperty(RESTORE_PROPERTY.fingerprint);
     writeRestoreState_(Object.assign({}, previous || {}, { state: 'abgebrochen', vorher: previous ? previous.state : null }));
-    bumpDatenstandSafe(DATENSTAND_KINDS);
     return restoreLog_({
       status: 'success', state: 'abgebrochen',
       warnung: wasWriting
