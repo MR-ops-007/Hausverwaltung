@@ -28,16 +28,17 @@ allen erledigten Paketen steht unverändert in
   automatische Kopien mit gestaffeltem Alter, manuelle Kopien außerhalb der Rotation,
   privater Drive-Ordner mit Freigabeprüfung, Restore-Test in eine separate Testdatei.
 - TEST eingerichtet und Restore-Test bestanden (2026-11-27, Protokoll in
-  `docs/backup-restore.md`). Offen: Einrichtung in PROD nach Freigabe; die Rotation zeigt
-  sich real erst nach einigen Sonntagsläufen.
+  `docs/backup-restore.md`). PROD eingerichtet am 2026-11-30: erste Kopie, `UNCHANGED` beim
+  zweiten Lauf, Restore-Test ohne Abweichungen. Die Rotation zeigt sich real erst nach einigen
+  Sonntagsläufen.
 - P1.3b Rücksicherung (Backup-Projekt 1.1.0, Backend 4.8.19): Auswahl der Kopie über die
   Datei-ID, Vorbereitung im Backup-Projekt (`prepareRestore`), Schreiben nur in der Web-App
   (`Restore.gs`) mit Zustandsautomat und Wartungssperre. Reihenfolge vor PROD: manuelle
   TEST-Sicherung, Restore-Test mit Stichprobe abschließen, TEST-Deploy 4.8.19, vollständige
   Restore-Abnahme in TEST, PROD nach separater Freigabe. Stand 2026-11-30: Rücksicherung in TEST
   erfolgreich; der Fehlerfall mit Wiederholung wurde bewusst nicht real provoziert (Restrisiko,
-  `docs/backup-restore.md`). Backend-Teil mit 4.8.20 in PROD; das Backup-Projekt ist in PROD
-  noch nicht eingerichtet.
+  `docs/backup-restore.md`). Backend-Teil mit 4.8.20 in PROD; Backup-Projekt 1.1.0 in PROD
+  eingerichtet.
 - Vertrags-Token mit `constantTimeEquals` vergleichen: in 4.8.19 enthalten. Offen bleibt die
   Entscheidung, ob das Repository privat gestellt und die produktive Bereitstellung rotiert
   wird (die frühere PROD-URL ist in der Git-Historie sichtbar).

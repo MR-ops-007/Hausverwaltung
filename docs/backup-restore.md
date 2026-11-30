@@ -1,6 +1,6 @@
 # Backup und Restore
 
-Stand: 2026-11-28 (Backup-Projekt 1.1.0, Backend 4.8.19)
+Stand: 2026-11-30 (Backup-Projekt 1.1.0 in TEST und PROD, Backend 4.8.20)
 
 Sicherungen der Hausverwaltungs-Tabelle laufen in einem **eigenen Apps-Script-Projekt**
 (`apps-script-backup/`), getrennt von der Web-App in `apps-script/`. Nur das Backup-Projekt
@@ -217,4 +217,9 @@ Bemerkungen:
 | 2026-11-30 | TEST | Stichprobe (über die Rücksicherung unten) | `ST_Z_STROM_KWH_WOHNUNG_1_2026-11-27 13:56` mit Messwert 1007 nach der Rücksicherung wieder in der TEST-Tabelle; ersetzt die Stichprobe in der Restore-Datei |
 | 2026-11-30 | TEST | Rücksicherung (Backup 1.1.0, Backend 4.8.19 `@16`), Kopie `HV-Backup TEST 2026-11-27 13-58 auto` | `prepareRestore()` legte `HV-Backup TEST 2026-11-30 10-33 vor-restore` an; `restoreFromBackup()`: `status: success`, `state: completed`, 24 Datenblätter zurückgeschrieben, Verbrauchsviews neu berechnet, Datenstempel erneuert, Sperre aufgehoben, drei Restore-Properties gelöscht. Nachkontrolle: Backend 4.8.19 HTTP 200, Zahlungsschema vollständig, Dashboard mit 50 aktiven Mietern, Verbrauch 4.606 Monats-, 360 Jahres-, 180 Audit-, 9 Bilanzzeilen. Durchgeführt vom Product Owner |
 | 2026-11-30 | TEST | Fehlerfall mit Wiederholung (`failed` → erneuter Lauf) | bewusst nicht real provoziert (Entscheidung Product Owner): Der Code hat keinen Testschalter, und ein Abbruch im Editor oder ein manipuliertes Blatt wäre keine verlässliche Simulation. Nur durch Unit-Tests abgedeckt; als **Restrisiko** akzeptiert, siehe „Fehler mitten im Schreiben“ |
+| 2026-11-30 | PROD | Projekt „Hausverwaltung Backup PROD“ angelegt, 1.1.0 gepusht | per `clasp` zurückgeholt: `Backup.js` und Manifest bytegleich mit `main` |
+| 2026-11-30 | PROD | `setupBackup()`, Quelle `Hausverwaltung_Daten` | Ordner „Hausverwaltung Backups PROD“ angelegt (`created_folder: true`), ein Wochen-Trigger (`trigger_already_present: false`, keine Duplikate) |
+| 2026-11-30 | PROD | `runWeeklyBackup()` zweimal | erste Kopie `HV-Backup PROD 2026-11-30 20-59 auto`, nichts gelöscht; zweiter Lauf `UNCHANGED` |
+| 2026-11-30 | PROD | `restoreLatestBackupToTestFile()` aus der 20-59-Kopie | `status: success`, `abweichungen: []`, 30 Blätter (u. a. `Vertraege` 39 Zeilen, `Zaehlerstaende` 1938, `Zahlungen` 32, `_view_verbrauch_monat` 4620; dazu Altblätter `OLD_*` und `Kopie von Zaehlerstaende`); Ziel `HV-Restore-Test PROD 2026-11-30 20-59`. Durchgeführt vom Product Owner |
+| | PROD | Stichprobe in der Restore-Testdatei (Stammdaten, Zahlungen, Zählerstände) | offen |
 | | TEST | Antwortzeiten und `LOCK_TIMEOUT` bei parallelem Lesen (Lesen unter dem Script-Lock) | zu beobachten |
