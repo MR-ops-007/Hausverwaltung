@@ -1,6 +1,6 @@
 /**
  * HAUSVERWALTUNG - BACKEND
- * Version: 4.8.18
+ * Version: 4.8.19
  * Stand: 2026-11-20
  * Deploy-Status und Historie: CHANGELOG.md im Repository
  *
@@ -143,8 +143,16 @@
  * Änderungen seit v4.8.18:
  * - Datenstand-Stempel für Stammdaten und Verbrauch: Antwort „unverändert“ ohne
  *   Lesen der Blätter, Zwischenspeicher der fertigen Antwort im CacheService
+ *
+ * Änderungen seit v4.8.19:
+ * - Rücksicherung aus einer Backup-Kopie (Restore.gs, nur im Editor) mit Zustandsautomat
+ *   und Wartungssperre: Schreib- und Lesezugriffe melden während der Sperre MAINTENANCE
+ *   (vorübergehend, die Offline-Queue sendet später erneut); Lesen läuft dafür unter dem
+ *   Script-Lock und prüft den Zustand erst dort; Datenstempel werden beim
+ *   Restore und beim Abbruch hart erneuert
+ * - Vertrags-Token wird ohne frühen Abbruch verglichen (constantTimeEquals)
  */
-const BACKEND_VERSION = "4.8.18";
+const BACKEND_VERSION = "4.8.19";
 
 function sendJSON(obj) {
   return ContentService
@@ -227,6 +235,38 @@ function canWriteType(principal, type) {
   }
   if (type === 'MIETERHOEHUNG_PRUEFUNG_SPEICHERN') return ['admin', 'erfassen'].indexOf(principal.role) !== -1;
   return principal.role === 'admin' || principal.role === 'erfassen';
+}
+
+// ---------------------------------------------------------------- Wartungssperre (Restore.gs)
+
+const RESTORE_STATE_PROPERTY = 'HV_RESTORE_STATE';
+
+/** Zustand der letzten Rücksicherung oder null. Nicht lesbar heißt gesperrt (fail-closed). */
+function readRestoreState() {
+  const raw = PropertiesService.getScriptProperties().getProperty(RESTORE_STATE_PROPERTY);
+  if (!raw) return null;
+  try {
+    const state = JSON.parse(raw);
+    return state && typeof state === 'object' ? state : { state: 'failed', fehler: 'Restore-Zustand nicht lesbar' };
+  } catch (error) {
+    return { state: 'failed', fehler: 'Restore-Zustand nicht lesbar' };
+  }
+}
+
+/** Gesperrt, solange eine Rücksicherung läuft oder nach dem ersten Schreiben fehlschlug. */
+function isMaintenanceActive() {
+  const state = readRestoreState();
+  return Boolean(state && (state.state === 'running' || state.state === 'failed'));
+}
+
+function maintenanceResponse() {
+  return {
+    status: 'error',
+    code: 'MAINTENANCE',
+    transient: true,
+    message: 'Wartung: Die Daten werden gerade wiederhergestellt. Bitte später erneut versuchen; ' +
+      'zwischengespeicherte Einträge werden automatisch erneut gesendet.'
+  };
 }
 
 function sendUnauthorized() {
@@ -761,7 +801,23 @@ function doPost(e) {
   }
 
   if (payload.typ === 'LESEN') {
+    // Lesen unter dem Script-Lock: Die Rücksicherung (Restore.gs) hält ihn während des ganzen Schreibens,
+    // und der Wartungszustand wird erst unter dem Lock geprüft. So liest keine Anfrage einen
+    // gemischten Stand, auch wenn der Restore zwischen Prüfung und Lesen beginnen würde.
+    const readLock = LockService.getScriptLock();
     try {
+      readLock.waitLock(10000);
+    } catch (err) {
+      return sendJSON(isMaintenanceActive() ? maintenanceResponse() : {
+        status: "error",
+        code: "LOCK_TIMEOUT",
+        transient: true,
+        message: "Das Backend ist gerade ausgelastet. Bitte später erneut versuchen."
+      });
+    }
+    try {
+      // Während running/failed ist der Stand gemischt: nicht ausliefern, nicht zwischenspeichern.
+      if (isMaintenanceActive()) return sendJSON(maintenanceResponse());
       const result = readView(SpreadsheetApp.getActiveSpreadsheet(), payload.view, principal, {
         knownStamp: payload.known_stamp
       });
@@ -774,6 +830,8 @@ function doPost(e) {
         status: "error",
         message: err && err.message ? err.message : String(err)
       });
+    } finally {
+      readLock.releaseLock();
     }
   }
 
@@ -783,12 +841,19 @@ function doPost(e) {
     lock.waitLock(10000);
   } catch (err) {
     // Vorübergehend: Der Client darf den Eintrag später erneut senden.
+    if (isMaintenanceActive()) return sendJSON(maintenanceResponse());
     return sendJSON({
       status: "error",
       code: "LOCK_TIMEOUT",
       transient: true,
       message: "Das Backend ist gerade ausgelastet. Bitte später erneut versuchen."
     });
+  }
+
+  // Alle Schreibwege laufen hier durch; Lesen prüft oben ebenso unter dem Lock.
+  if (isMaintenanceActive()) {
+    lock.releaseLock();
+    return sendJSON(maintenanceResponse());
   }
 
   let datenstandKinds = payload.typ === 'VERBRAUCH_VIEWS_AKTUALISIEREN' ? ['VERBRAUCH'] : ['DATEN'];
@@ -3330,6 +3395,10 @@ function refreshAktiveMieterViewDaily() {
     return { status: 'skipped', reason: 'LOCK_BUSY' };
   }
   try {
+    if (isMaintenanceActive()) {
+      if (typeof Logger !== 'undefined') Logger.log('refreshAktiveMieterViewDaily übersprungen: Wartungssperre (Restore).');
+      return { status: 'skipped', reason: 'MAINTENANCE' };
+    }
     updateAktiveMieterView();
     return { status: 'success' };
   } finally {
