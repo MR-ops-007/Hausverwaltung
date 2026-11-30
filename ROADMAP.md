@@ -56,8 +56,8 @@ Rücksicherung einzelner Blätter.
 - Stand 2026-11-30: Backend 4.8.20 in TEST als `@17` bereitgestellt und die Maske „Neuen Vertrag
   anlegen“ (Mieterwechsel und Neuvermietung in einer Maske, neue Personen mit Vor- und Nachname)
   vollständig im TEST-Objekt abgenommen. Die Ergebnisse stehen im P6.7-Testplan. PR #74 gemergt,
-  Backend 4.8.20 in PROD als `@48` (enthält 4.8.19). Offen in PROD: `prepareContractSchema()`,
-  `CONTRACT_WRITE_TOKEN` und die Abnahme im PROD-Testobjekt `TEST`.
+  Backend 4.8.20 in PROD als `@48` (enthält 4.8.19), Schema vorbereitet, Vertragsanlage in PROD
+  erfolgreich geprüft.
 
 ## Weitere offene Pakete
 
