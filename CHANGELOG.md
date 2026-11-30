@@ -40,6 +40,7 @@ Alle Deployments aktualisieren die bestehenden Bereitstellungen; die URLs bleibe
 
 | Datum | Version | Umgebung | Deployment-Version | Hinweis |
 | --- | --- | --- | --- | --- |
+| 2026-11-30 | 4.8.21 | TEST | `@18` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`b43bfa0`, 4.8.20 `@17`); Push aus dem PR-Stand von #75 (`072daa1`), neue Datei `SheetDates.js`; `npm run status`: Bereitstellung `@18`, Backend 4.8.21, anonym `UNAUTHORIZED`; offen: `formatDateColumns()` und Abnahme aller Erfassungswege in TEST; Rollback-Stand 4.8.20 `@17` |
 | 2026-11-30 | 4.8.20 | PROD | `@48` | **per `clasp` verifiziert:** PROD vorher bytegleich mit 4.8.18 (`d7fe547`, `@47`); Push aus `main` nach Merge von PR #74 (`b43bfa0`), enthält auch 4.8.19 (Restore, P1.3b); `npm run status`: Bereitstellung `@48`, Code = `main`, anonym `UNAUTHORIZED`; Pages `b43bfa0` ausgeliefert; Restore-Fehlerfall mit Wiederholung als Restrisiko akzeptiert (`docs/backup-restore.md`); `prepareContractSchema()` in PROD durch den Product Owner ausgeführt (16:13, ohne Fehler), `CONTRACT_WRITE_TOKEN` war bereits gesetzt; Vertragsanlage in PROD erfolgreich geprüft (Product Owner); Tag `v4.8.20` auf `b43bfa0`; Rollback-Stand 4.8.18 `@47` |
 | 2026-11-30 | 4.8.20 | TEST | `@17` | Bereitstellung durch den Product Owner aus dem PR-Stand von #74 (P6.7c); `npm run status`: Backend 4.8.20, Code ≠ `main` (Code, ContractService, Contracts), anonym `UNAUTHORIZED`; `prepareContractSchema()` ausgeführt; Abnahme Neuvermietung `TEST_WE_07`, Mieterwechsel `TEST_WE_08` und Maske in der TEST-Oberfläche (Protokoll in `docs/p6-7-mieterwechsel-testplan.md`); Rollback-Stand 4.8.19 `@16` |
 | 2026-11-30 | 4.8.19 | TEST | `@16` | Bereitstellung durch den Product Owner; `npm run status`: Code = `main` `8911382` (Merge von PR #73), anonym `UNAUTHORIZED`; Backup-Projekt 1.1.0 in TEST; Rücksicherung in TEST erfolgreich (Protokoll in `docs/backup-restore.md`); Fehlerfall mit Wiederholung noch nicht real provoziert; Rollback-Stand 4.8.18 `@15` |
@@ -68,7 +69,7 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
-## 4.8.21 · 2026-11-30 · lokal
+## 4.8.21 · 2026-11-30 · test
 
 Einheitliche Datumsregel für alle Tabellenblätter.
 
