@@ -40,6 +40,7 @@ Alle Deployments aktualisieren die bestehenden Bereitstellungen; die URLs bleibe
 
 | Datum | Version | Umgebung | Deployment-Version | Hinweis |
 | --- | --- | --- | --- | --- |
+| 2026-11-30 | 4.8.20 | TEST | `@17` | Bereitstellung durch den Product Owner aus dem PR-Stand von #74 (P6.7c); `npm run status`: Backend 4.8.20, Code ≠ `main` (Code, ContractService, Contracts), anonym `UNAUTHORIZED`; `prepareContractSchema()` ausgeführt; Abnahme Neuvermietung `TEST_WE_07`, Mieterwechsel `TEST_WE_08` und Maske in der TEST-Oberfläche (Protokoll in `docs/p6-7-mieterwechsel-testplan.md`); Rollback-Stand 4.8.19 `@16` |
 | 2026-11-30 | 4.8.19 | TEST | `@16` | Bereitstellung durch den Product Owner; `npm run status`: Code = `main` `8911382` (Merge von PR #73), anonym `UNAUTHORIZED`; Backup-Projekt 1.1.0 in TEST; Rücksicherung in TEST erfolgreich (Protokoll in `docs/backup-restore.md`); Fehlerfall mit Wiederholung noch nicht real provoziert; Rollback-Stand 4.8.18 `@15` |
 | 2026-11-26 | 4.8.18 | PROD | `@47` | **per `clasp` verifiziert:** PROD vorher bytegleich mit 4.8.17 (`c93b08d`, `@46`); Push aus `main` nach Merge von PR #65 (`d7fe547`), nach Push erneut gepullt und bytegleich mit `main`; Bereitstellung zeigt auf `@47`; anonyme Abrufe (GET, `LESEN stammdaten`) liefern `UNAUTHORIZED`; kein Schemaschritt nötig; Prüfung „unverändert“ mit Schlüssel durch den Product Owner; Rollback-Stand 4.8.17 `@46` |
 | 2026-11-25 | 4.8.18 | TEST | `@15` | Review 2 (Verbrauchsstempel bei Neuberechnung nur einmal); **per `clasp` verifiziert:** TEST vorher bytegleich mit `@14`, nach Push bytegleich mit dem PR-Stand; real geprüft: „unverändert“ für Stammdaten und Verbrauch, parallel, unbekannter Typ, anonym `UNAUTHORIZED`; `stammdaten` liefert alle Pflichtblätter; App-Start lokal gegen TEST mit „keine Änderungen“ und 3 Prüfungen; keine Daten geschrieben; Rollback-Stand 4.8.17 `@11` |
@@ -66,7 +67,7 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
-## 4.8.20 · 2026-11-30 · lokal
+## 4.8.20 · 2026-11-30 · test
 
 P6.7c Vertragsanlage in der Oberfläche.
 
