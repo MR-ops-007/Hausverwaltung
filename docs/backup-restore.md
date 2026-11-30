@@ -209,5 +209,7 @@ Bemerkungen:
 | 2026-11-27 | TEST | `runWeeklyBackup()` zweimal | erste Kopie `HV-Backup TEST 2026-11-27 13-54 auto`; zweiter Lauf `UNCHANGED` |
 | 2026-11-27 | TEST | Zählerstand über die App erfasst, `runWeeklyBackup()` | neue Kopie `HV-Backup TEST 2026-11-27 13-58 auto` mit dem neuen Wert; zwei Kopien behalten, nichts gelöscht |
 | 2026-11-27 | TEST | `restoreLatestBackupToTestFile()` aus der 13-58-Kopie | `status: success`, `abweichungen: []`, 30 Blätter (u. a. `Zaehlerstaende` 1926 Zeilen, `Zahlungen` 641); Ziel `HV-Restore-Test TEST 2026-11-27 14-07` |
-| 2026-11-27 | TEST | Stichprobe in der Restore-Datei | ausstehend |
-| | TEST | Rücksicherung (Backup 1.1.0, Backend 4.8.19) | ausstehend |
+| 2026-11-30 | TEST | Stichprobe (über die Rücksicherung unten) | `ST_Z_STROM_KWH_WOHNUNG_1_2026-11-27 13:56` mit Messwert 1007 nach der Rücksicherung wieder in der TEST-Tabelle; ersetzt die Stichprobe in der Restore-Datei |
+| 2026-11-30 | TEST | Rücksicherung (Backup 1.1.0, Backend 4.8.19 `@16`), Kopie `HV-Backup TEST 2026-11-27 13-58 auto` | `prepareRestore()` legte `HV-Backup TEST 2026-11-30 10-33 vor-restore` an; `restoreFromBackup()`: `status: success`, `state: completed`, 24 Datenblätter zurückgeschrieben, Verbrauchsviews neu berechnet, Datenstempel erneuert, Sperre aufgehoben, drei Restore-Properties gelöscht. Nachkontrolle: Backend 4.8.19 HTTP 200, Zahlungsschema vollständig, Dashboard mit 50 aktiven Mietern, Verbrauch 4.606 Monats-, 360 Jahres-, 180 Audit-, 9 Bilanzzeilen. Durchgeführt vom Product Owner |
+| | TEST | Fehlerfall mit Wiederholung (`failed` → erneuter Lauf) | noch nicht provoziert; nur durch Unit-Tests abgedeckt |
+| | TEST | Antwortzeiten und `LOCK_TIMEOUT` bei parallelem Lesen (Lesen unter dem Script-Lock) | zu beobachten |
