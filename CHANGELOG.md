@@ -40,6 +40,7 @@ Alle Deployments aktualisieren die bestehenden Bereitstellungen; die URLs bleibe
 
 | Datum | Version | Umgebung | Deployment-Version | Hinweis |
 | --- | --- | --- | --- | --- |
+| 2026-11-30 | 4.8.20 | PROD | `@48` | **per `clasp` verifiziert:** PROD vorher bytegleich mit 4.8.18 (`d7fe547`, `@47`); Push aus `main` nach Merge von PR #74 (`b43bfa0`), enthält auch 4.8.19 (Restore, P1.3b); `npm run status`: Bereitstellung `@48`, Code = `main`, anonym `UNAUTHORIZED`; Pages `b43bfa0` ausgeliefert; Restore-Fehlerfall mit Wiederholung als Restrisiko akzeptiert (`docs/backup-restore.md`); offen: `prepareContractSchema()` und `CONTRACT_WRITE_TOKEN` in PROD durch den Product Owner; Rollback-Stand 4.8.18 `@47` |
 | 2026-11-30 | 4.8.20 | TEST | `@17` | Bereitstellung durch den Product Owner aus dem PR-Stand von #74 (P6.7c); `npm run status`: Backend 4.8.20, Code ≠ `main` (Code, ContractService, Contracts), anonym `UNAUTHORIZED`; `prepareContractSchema()` ausgeführt; Abnahme Neuvermietung `TEST_WE_07`, Mieterwechsel `TEST_WE_08` und Maske in der TEST-Oberfläche (Protokoll in `docs/p6-7-mieterwechsel-testplan.md`); Rollback-Stand 4.8.19 `@16` |
 | 2026-11-30 | 4.8.19 | TEST | `@16` | Bereitstellung durch den Product Owner; `npm run status`: Code = `main` `8911382` (Merge von PR #73), anonym `UNAUTHORIZED`; Backup-Projekt 1.1.0 in TEST; Rücksicherung in TEST erfolgreich (Protokoll in `docs/backup-restore.md`); Fehlerfall mit Wiederholung noch nicht real provoziert; Rollback-Stand 4.8.18 `@15` |
 | 2026-11-26 | 4.8.18 | PROD | `@47` | **per `clasp` verifiziert:** PROD vorher bytegleich mit 4.8.17 (`c93b08d`, `@46`); Push aus `main` nach Merge von PR #65 (`d7fe547`), nach Push erneut gepullt und bytegleich mit `main`; Bereitstellung zeigt auf `@47`; anonyme Abrufe (GET, `LESEN stammdaten`) liefern `UNAUTHORIZED`; kein Schemaschritt nötig; Prüfung „unverändert“ mit Schlüssel durch den Product Owner; Rollback-Stand 4.8.17 `@46` |
@@ -67,7 +68,7 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
-## 4.8.20 · 2026-11-30 · test
+## 4.8.20 · 2026-11-30 · produktiv
 
 P6.7c Vertragsanlage in der Oberfläche.
 
@@ -94,7 +95,7 @@ P6.7c Vertragsanlage in der Oberfläche.
   sind nicht wählbar. Gegen ein Backend vor 4.8.20 meldet die Neuvermietung die nötige Version.
 - Mock-Backend: Mieterwechsel und Neuvermietung laufen mit dem echten Code aus `Contracts.gs`.
 
-## 4.8.19 · 2026-11-28 · test
+## 4.8.19 · 2026-11-28 · ersetzt
 
 P1.3b Rücksicherung aus einer Backup-Kopie und Vertrags-Token ohne frühen Abbruch.
 
@@ -122,7 +123,7 @@ P1.3b Rücksicherung aus einer Backup-Kopie und Vertrags-Token ohne frühen Abbr
   die Web-App bereits hat; kein `DriveApp`. Kein Schemaschritt nötig.
 - Ablauf und Abnahme: `docs/backup-restore.md`, Abschnitt „Rücksicherung“.
 
-## 4.8.18 · 2026-11-25 · produktiv
+## 4.8.18 · 2026-11-25 · ersetzt
 
 Performance Schritt 3: Datenstand-Stempel und Zwischenspeicher im Backend.
 

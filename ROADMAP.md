@@ -34,7 +34,10 @@ allen erledigten Paketen steht unverändert in
   Datei-ID, Vorbereitung im Backup-Projekt (`prepareRestore`), Schreiben nur in der Web-App
   (`Restore.gs`) mit Zustandsautomat und Wartungssperre. Reihenfolge vor PROD: manuelle
   TEST-Sicherung, Restore-Test mit Stichprobe abschließen, TEST-Deploy 4.8.19, vollständige
-  Restore-Abnahme in TEST, PROD nach separater Freigabe.
+  Restore-Abnahme in TEST, PROD nach separater Freigabe. Stand 2026-11-30: Rücksicherung in TEST
+  erfolgreich; der Fehlerfall mit Wiederholung wurde bewusst nicht real provoziert (Restrisiko,
+  `docs/backup-restore.md`). Backend-Teil mit 4.8.20 in PROD; das Backup-Projekt ist in PROD
+  noch nicht eingerichtet.
 - Vertrags-Token mit `constantTimeEquals` vergleichen: in 4.8.19 enthalten. Offen bleibt die
   Entscheidung, ob das Repository privat gestellt und die produktive Bereitstellung rotiert
   wird (die frühere PROD-URL ist in der Git-Historie sichtbar).
@@ -52,8 +55,9 @@ Rücksicherung einzelner Blätter.
 - Abnahme mit den Entenhausen-Fixtures in TEST und im PROD-Testobjekt `TEST`.
 - Stand 2026-11-30: Backend 4.8.20 in TEST als `@17` bereitgestellt und die Maske „Neuen Vertrag
   anlegen“ (Mieterwechsel und Neuvermietung in einer Maske, neue Personen mit Vor- und Nachname)
-  vollständig im TEST-Objekt abgenommen. Die Ergebnisse stehen im P6.7-Testplan; PROD wurde nicht
-  verändert.
+  vollständig im TEST-Objekt abgenommen. Die Ergebnisse stehen im P6.7-Testplan. PR #74 gemergt,
+  Backend 4.8.20 in PROD als `@48` (enthält 4.8.19). Offen in PROD: `prepareContractSchema()`,
+  `CONTRACT_WRITE_TOKEN` und die Abnahme im PROD-Testobjekt `TEST`.
 
 ## Weitere offene Pakete
 
