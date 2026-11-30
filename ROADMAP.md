@@ -39,9 +39,12 @@ allen erledigten Paketen steht unverändert in
   erfolgreich; der Fehlerfall mit Wiederholung wurde bewusst nicht real provoziert (Restrisiko,
   `docs/backup-restore.md`). Backend-Teil mit 4.8.20 in PROD; Backup-Projekt 1.1.0 in PROD
   eingerichtet.
-- Vertrags-Token mit `constantTimeEquals` vergleichen: in 4.8.19 enthalten. Offen bleibt die
-  Entscheidung, ob das Repository privat gestellt und die produktive Bereitstellung rotiert
-  wird (die frühere PROD-URL ist in der Git-Historie sichtbar).
+- Vertrags-Token mit `constantTimeEquals` vergleichen: in 4.8.19 enthalten.
+- Entschieden am 2026-11-30 (Product Owner): Das Repository bleibt öffentlich, die PROD-Bereitstellung
+  wird nicht rotiert. Die PROD-URL ist ohne Zugangsschlüssel wertlos (`UNAUTHORIZED`) und steht
+  ohnehin in der ausgelieferten `runtime-config.js`; alle älteren URLs aus der Git-Historie sind
+  nicht mehr erreichbar. Datei-, Ordner- und Script-IDs kommen nie ins Repository, nur in
+  `config.local.js` und die Script-Eigenschaften.
 
 **Nicht-Ziel:** tägliche Kopierflut, automatische Wiederherstellung der Produktion oder
 Rücksicherung einzelner Blätter.
