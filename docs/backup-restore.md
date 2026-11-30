@@ -163,7 +163,11 @@ Neuberechnung der Verbrauchs-Views) mit `MAINTENANCE`. Die Meldung ist vorüberg
 Offline-Queue behält die Einträge und sendet sie später erneut. Auch Lesen (`LESEN`) meldet
 `MAINTENANCE`, weil die Rücksicherung Blatt für Blatt schreibt und ein gemischter Stand weder
 angezeigt noch zwischengespeichert werden darf; die App zeigt die Meldung und lädt später
-erneut. Der tägliche View-Refresh setzt aus. Ein nicht lesbarer Zustand gilt als gesperrt.
+erneut. Damit das ohne Lücke gilt, läuft `LESEN` unter demselben Script-Lock wie Schreiben
+und Restore und prüft den Zustand erst unter dem Lock: Ein Restore kann nicht zwischen Prüfung
+und Lesen beginnen. Ist der Lock länger als 10 Sekunden belegt, meldet Lesen `MAINTENANCE`
+(während einer Rücksicherung) oder `LOCK_TIMEOUT`, beides vorübergehend. Folge: Lesen und
+Schreiben laufen nacheinander statt gleichzeitig. Der tägliche View-Refresh setzt aus. Ein nicht lesbarer Zustand gilt als gesperrt.
 
 **Fehler mitten im Schreiben.** Die Sperre und beide IDs bleiben. Ursache beheben und
 `restoreFromBackup()` mit denselben IDs erneut ausführen; der Vergleich mit der

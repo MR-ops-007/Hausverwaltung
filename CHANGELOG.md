@@ -81,7 +81,10 @@ P1.3b Rücksicherung aus einer Backup-Kopie und Vertrags-Token ohne frühen Abbr
   eine Wiederholung; gelöscht werden die IDs nur nach `completed` oder `cancelRestore()`.
 - Wartungssperre in `doPost`: Während `running`/`failed` melden alle Schreibwege und auch
   `LESEN` `MAINTENANCE` mit `transient: true` (die Offline-Queue behält die Einträge; kein
-  gemischter Stand wird gelesen oder zwischengespeichert). Der tägliche View-Refresh setzt aus.
+  gemischter Stand wird gelesen oder zwischengespeichert). `LESEN` nimmt dafür den Script-Lock
+  und prüft den Zustand erst darunter; bei belegtem Lock `MAINTENANCE` bzw. `LOCK_TIMEOUT`
+  (vorübergehend). Lesen und Schreiben laufen damit nacheinander. Der tägliche View-Refresh
+  setzt aus.
 - Datenstempel werden bei Restore und `cancelRestore()` hart erneuert; scheitert das, bleibt
   der Restore `failed` mit Sperre und IDs bzw. der Abbruch ändert nichts.
 - Vertrags-Token (`CONTRACT_WRITE_TOKEN`) wird in `Contracts.gs` mit `constantTimeEquals`

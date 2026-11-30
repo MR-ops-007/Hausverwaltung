@@ -10,8 +10,8 @@ const KEY = 'test-only-key';
 // Zelle mit '=' am Anfang gilt als Formel; ihr Wert ist 'calc:<Formel>'. Wie Sheets liest
 // setValues Text als Eingabe: '2026-05' ohne Textformat wird zum Datum, ein führendes
 // Apostroph erzwingt Text und wird nicht gespeichert.
-function fakeSheet(name, cells, { maxRows, failWrites } = {}) {
-  const sheet = { name, cells: cells.map(row => row.slice()), formats: {}, maxRows: maxRows || Math.max(cells.length, 3), maxColumns: 6, writes: 0, failWrites };
+function fakeSheet(name, cells, { maxRows, failWrites, onWrite } = {}) {
+  const sheet = { name, cells: cells.map(row => row.slice()), formats: {}, maxRows: maxRows || Math.max(cells.length, 3), maxColumns: 6, writes: 0, failWrites, onWrite };
   const formatOf = (r, c) => sheet.formats[`${r}:${c}`] || (name === 'Zahlungen' && c === 3 ? '@' : 'General');
   const lastRow = () => {
     for (let r = sheet.cells.length; r > 0; r--) if ((sheet.cells[r - 1] || []).some(cell => cell !== '')) return r;
@@ -36,6 +36,7 @@ function fakeSheet(name, cells, { maxRows, failWrites } = {}) {
     setValues: values => {
       if (sheet.failWrites && sheet.writes >= sheet.failWrites - 1) throw new Error('Schreiben fehlgeschlagen');
       if (row - 1 + rows > sheet.maxRows) throw new Error('Bereich außerhalb des Blatts');
+      if (sheet.onWrite) sheet.onWrite();
       sheet.writes++;
       values.forEach((line, r) => line.forEach((value, c) => {
         while (sheet.cells.length < row + r) sheet.cells.push([]);
@@ -89,11 +90,16 @@ const BACKUP = [
   ['_view_aktive_mieter', [['name'], ['damals']]]
 ];
 
-function backend({ current = CURRENT, backup = BACKUP, preCopy = current, properties = {}, lockFree = true, failWrites, failStamp = false } = {}) {
-  const ss = fakeSpreadsheet('source', current.map(([name, cells]) => [name, cells, name === 'Zahlungen' && failWrites ? { failWrites } : {}]));
+function backend({ current = CURRENT, backup = BACKUP, preCopy = current, properties = {}, lockFree = true, failWrites, failStamp = false, onWrite } = {}) {
+  const hooks = { onWrite };
+  const ss = fakeSpreadsheet('source', current.map(([name, cells]) => [name, cells, name === 'Objekte'
+    ? { onWrite: () => hooks.onWrite && hooks.onWrite() }
+    : name === 'Zahlungen' && failWrites ? { failWrites } : {}]));
   const files = { source: ss, backup1: fakeSpreadsheet('backup1', backup), backup2: fakeSpreadsheet('backup2', CURRENT), pre1: fakeSpreadsheet('pre1', preCopy) };
   const props = { APP_ACCESS_KEY: KEY, ...properties };
-  const calls = { viewUpdates: [], flushes: 0, logs: [] };
+  const calls = { viewUpdates: [], flushes: 0, logs: [], reads: 0 };
+  // Ein Script-Lock für alle Aufrufe: belegt, solange ein Aufruf ihn hält (oder lockFree false ist).
+  const lockState = { held: !lockFree };
   const stamp = { fail: failStamp };
   const globals = {
     PropertiesService: { getScriptProperties: () => ({
@@ -112,7 +118,15 @@ function backend({ current = CURRENT, backup = BACKUP, preCopy = current, proper
       base64Encode: bytes => String(bytes.reduce((sum, value, index) => (sum * 31 + value + index) % 1e12, 7))
     },
     ContentService: { createTextOutput: text => ({ text, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
-    LockService: { getScriptLock: () => ({ tryLock: () => lockFree, waitLock() {}, releaseLock() {} }) },
+    LockService: { getScriptLock: () => {
+      let mine = false;
+      const take = () => { if (lockState.held) return false; lockState.held = true; mine = true; return true; };
+      return {
+        tryLock: take,
+        waitLock() { if (!take()) throw new Error('Lock timeout'); },
+        releaseLock() { if (mine) { lockState.held = false; mine = false; } }
+      };
+    } },
     SpreadsheetApp: {
       getActiveSpreadsheet: () => ss,
       openById: id => { if (!files[id]) throw new Error('Datei nicht gefunden'); return files[id]; },
@@ -123,6 +137,12 @@ function backend({ current = CURRENT, backup = BACKUP, preCopy = current, proper
   const factory = new Function(...Object.keys(globals), 'calls', `${paymentRules}; ${code}; ${restore}
     updateAktiveMieterView = () => { calls.viewUpdates.push('aktive_mieter'); };
     updateVerbrauchViews = () => { calls.viewUpdates.push('verbrauch'); return { status: 'success' }; };
+    const realReadView = readView;
+    readView = function () {
+      calls.reads++;
+      if (calls.beforeRead) calls.beforeRead();
+      return realReadView.apply(this, arguments);
+    };
     return { doGet, doPost, restoreFromBackup, cancelRestore, restoreStatus, refreshAktiveMieterViewDaily,
       isMaintenanceActive, readRestoreState, restoreSchemaIssues, mergeFormulasAndValues, restoreWriteValues, restoreFingerprint_ };`);
   const api = factory(...Object.values(globals), calls);
@@ -131,7 +151,7 @@ function backend({ current = CURRENT, backup = BACKUP, preCopy = current, proper
     props.RESTORE_BACKUP_FINGERPRINT = api.restoreFingerprint_(files[props.RESTORE_BACKUP_ID]);
   }
   return {
-    ...api, ss, files, props, calls, stamp,
+    ...api, ss, files, props, calls, stamp, hooks, lockState,
     post: payload => JSON.parse(api.doPost({ postData: { contents: JSON.stringify({ key: KEY, ...payload }) } }).text),
     state: () => api.readRestoreState()
   };
@@ -299,9 +319,48 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
     expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }).code).not.toBe('MAINTENANCE');
   });
 
-  it('ohne Sperre liest LESEN wie bisher', () => {
+  it('ohne Sperre liest LESEN wie bisher und gibt den Lock wieder frei', () => {
     const api = backend();
     expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }).code).not.toBe('MAINTENANCE');
+    expect(api.calls.reads).toBe(1);
+    expect(api.lockState.held).toBe(false);
+  });
+
+  it('Race: eine Leseanfrage während des Schreibens liest nichts, auch wenn vorher keine Wartung aktiv war', () => {
+    const api = backend({ properties: IDS });
+    expect(api.isMaintenanceActive()).toBe(false); // Ausgangslage der Leseanfrage
+    const during = [];
+    api.hooks.onWrite = () => {
+      during.push(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }));
+      during.push(api.post(payment));
+    };
+    expect(api.restoreFromBackup()).toMatchObject({ status: 'success', state: 'completed' });
+    expect(during.length).toBeGreaterThan(0);
+    during.forEach(result => expect(result).toMatchObject({ status: 'error', code: 'MAINTENANCE', transient: true }));
+    expect(api.calls.reads).toBe(0); // readView wurde während des Restores nie aufgerufen
+    api.hooks.onWrite = undefined;
+    expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }).code).not.toBe('MAINTENANCE');
+    expect(api.calls.reads).toBe(1);
+  });
+
+  it('Race: ein Restore, der zwischen Wartungsprüfung und Lesen startet, muss auf das Lesen warten', () => {
+    const api = backend({ properties: IDS });
+    let restoreDuringRead = null;
+    api.calls.beforeRead = () => {
+      api.calls.beforeRead = null;
+      restoreDuringRead = api.restoreFromBackup(); // käme ohne Lock jetzt mitten ins Lesen
+    };
+    const read = api.post({ typ: 'LESEN', view: 'zaehlerstaende' });
+    expect(read.code).toBeUndefined();
+    expect(restoreDuringRead).toEqual({ status: 'skipped', reason: 'LOCK_BUSY' });
+    expect(api.ss.list.every(sheet => sheet.writes === 0)).toBe(true);
+    expect(api.restoreFromBackup()).toMatchObject({ status: 'success' }); // danach läuft er normal
+  });
+
+  it('belegter Lock ohne Wartung: Lesen meldet LOCK_TIMEOUT statt ungeschützt zu lesen', () => {
+    const api = backend({ lockFree: false });
+    expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' })).toMatchObject({ status: 'error', code: 'LOCK_TIMEOUT', transient: true });
+    expect(api.calls.reads).toBe(0);
   });
 
   it('scheitert der Datenstempel, bleibt der Restore failed mit Sperre und IDs; die Wiederholung schließt ab', () => {
