@@ -412,6 +412,7 @@ const contractUiService = {
           `<option value="${this.escape(row.vertrag_id)}" ${String(row.vertrag_id) === this.selectedId ? 'selected' : ''}>${this.escape(this.tenantLabel(row))} · ab ${this.escape(this.startLabel(row))}</option>`
         ).join('')}</select></label>
       </div>
+      ${typeof contractCreateUiService !== 'undefined' ? contractCreateUiService.renderSection(objectId, contract.einheit_id) : ''}
       ${!this.unit(contract) ? '<p role="status">Dieser Vertrag verweist auf eine nicht mehr vorhandene Einheit. Bitte die Zuordnung in den Stammdaten klären.</p>' : ''}
       <p><strong>${this.escape(tenant)}</strong> · ${contractService.isCurrentlyActive(contract) ? 'Aktiv' : 'Inaktiv'}</p>
       <div class="contract-documents">${link('vertragsdokument_url', 'Mietvertrag öffnen')} ${link('sondervereinbarungen_url', 'Sondervereinbarungen öffnen')}</div>
@@ -500,6 +501,7 @@ const contractUiService = {
       this.field('index_basis_wert').readOnly = true;
     }
     if (contract.erhoehungs_typ === 'Index') this.initializeIndexBasis();
+    if (typeof contractCreateUiService !== 'undefined') contractCreateUiService.afterRender();
   },
 
   updateIndexVisibility() {

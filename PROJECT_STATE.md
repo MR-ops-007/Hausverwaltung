@@ -65,7 +65,7 @@ Deployment-Historie im [`CHANGELOG.md`](CHANGELOG.md).
 | Heizöl | Tankbilanz für Haupt- und Zusatztank, Literdarstellung als gekennzeichnete Näherung |
 | Verträge | Vertragsansicht und -bearbeitung, Dokumentlinks, Indexmiete mit VPI-Abruf, Änderungshistorie in `Mietanpassungen` |
 | Mieteingänge | Monatsmatrix je Einheit, Teil-/Über-/Nachzahlung, Kaution, Erstattung, Storno, Guthaben, CSV-Import mit manueller Zuordnung, Dublettenwarnung, historisches Mietsoll |
-| Mieterwechsel | Serverseitiger Schreibweg `MIETERWECHSEL_ANLEGEN` mit Zeitraumprüfung; **keine Eingabemaske** |
+| Mieterwechsel und Neuvermietung | Schreibwege `MIETERWECHSEL_ANLEGEN` (ab 4.8.13) und `NEUVERMIETUNG_ANLEGEN` (ab 4.8.20) mit Zeitraumprüfung; Eingabemaske „Neuen Vertrag anlegen“ in der Vertragsansicht mit Anlage neuer Personen (P6.7c, noch nicht in TEST abgenommen) |
 | Mieterhöhung | Interne Prüfübersicht mit getrennten Terminen für Prüfung, Verlangen und Wirksamkeit, Kappungsgrenze je Objekt, geräteübergreifender Prüfabschluss und Wiedervorlage |
 
 ## Betriebsregeln

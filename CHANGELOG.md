@@ -84,6 +84,14 @@ P6.7c Vertragsanlage in der Oberfläche.
   abgewiesen. Bei einem Fehler werden auch die neuen Personen zurückgenommen. Ohne neue
   Personen bleibt der Fingerabdruck eines Mieterwechsels wie bisher.
 - Kein Schemaschritt nötig.
+- Frontend: Maske „Neuen Vertrag anlegen“ in der Vertragsansicht (`contract-create-ui.js`).
+  Die gewählte Einheit bestimmt den Vorgang: laufender Vertrag → Mieterwechsel, sonst
+  Neuvermietung; ein bereits angelegter Folgevertrag wird angezeigt. Haupt- und optionaler
+  Mitmieter aus `Personen` oder neu mit Vor- und Nachname. Alle Vertragsfelder werden
+  ausdrücklich gesendet, damit nichts vom Vorgänger übernommen wird. Vertrags- und Personen-IDs
+  einmal je Entwurf (`cloudService.saveNewContract`, nie in der Offline-Queue). Allgemeinflächen
+  sind nicht wählbar. Gegen ein Backend vor 4.8.20 meldet die Neuvermietung die nötige Version.
+- Mock-Backend: Mieterwechsel und Neuvermietung laufen mit dem echten Code aus `Contracts.gs`.
 
 ## 4.8.19 · 2026-11-28 · test
 

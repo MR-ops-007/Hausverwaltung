@@ -50,6 +50,9 @@ Rücksicherung einzelner Blätter.
 - Eigener, idempotenter Schreibweg für die Neuvermietung einer leerstehenden Einheit
   (kein aktiver Vorgänger) mit Zeitraumprüfung.
 - Abnahme mit den Entenhausen-Fixtures in TEST und im PROD-Testobjekt `TEST`.
+- Stand 2026-11-30: als Backend 4.8.20 und Maske „Neuen Vertrag anlegen“ gebaut (Mieterwechsel
+  und Neuvermietung in einer Maske, neue Personen mit Vor- und Nachname), lokal gegen den Mock
+  geprüft; TEST-Abnahme offen.
 
 ## Weitere offene Pakete
 

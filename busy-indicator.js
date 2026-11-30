@@ -25,6 +25,8 @@ const busyIndicator = {
     ZAHLUNG: 'Zahlung wird gespeichert …',
     ZAEHLERSTAND_NEU: 'Zählerstand wird gespeichert …',
     MIETERHOEHUNG_PRUEFUNG_SPEICHERN: 'Prüfung wird gespeichert …',
+    MIETERWECHSEL_ANLEGEN: 'Mieterwechsel wird gespeichert …',
+    NEUVERMIETUNG_ANLEGEN: 'Neuvermietung wird gespeichert …',
     VERBRAUCH_VIEWS_AKTUALISIEREN: 'Verbrauchsdaten werden neu berechnet …'
   },
   // Diese Schreibvorgänge zeigen ihre Animation selbst im Dialog.

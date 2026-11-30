@@ -371,6 +371,31 @@ const cloudService = {
     },
 
     /**
+     * Neuer Vertrag: Mieterwechsel oder Neuvermietung (ab Backend 4.8.20). Wie alle
+     * Vertragsänderungen nie in die Offline-Queue; nur eine ausdrückliche Bestätigung zählt.
+     * Ein Fehler trägt den Code des Backends (z. B. NEW_LEASE_ID_CONFLICT).
+     */
+    async saveNewContract(payload) {
+        const typ = payload && payload.typ;
+        if (typ !== 'MIETERWECHSEL_ANLEGEN' && typ !== 'NEUVERMIETUNG_ANLEGEN') throw new Error('Unbekannter Vertragsvorgang.');
+        this.assertFreshData(typ);
+        const capabilities = await this.loadCapabilities();
+        const allowed = typ === 'MIETERWECHSEL_ANLEGEN' ? capabilities.tenant_change_writes : capabilities.new_lease_writes;
+        if (allowed !== true) {
+            throw new Error(typ === 'NEUVERMIETUNG_ANLEGEN' && capabilities.new_lease_writes === undefined
+                ? 'Das Backend unterstützt die Neuvermietung noch nicht (Version 4.8.20 erforderlich).'
+                : 'Dieses Gerät darf keine Verträge anlegen.');
+        }
+        const result = await this.post(payload);
+        if (!result || result.status !== 'success' || !result.vertrag_neu) {
+            const error = new Error(result && result.message || 'Vertragsanlage nicht bestätigt.');
+            if (result && result.code) error.code = result.code;
+            throw error;
+        }
+        return result;
+    },
+
+    /**
      * Prüft die Freigabe für Prüfabschlüsse. Eine positive Antwort wird wie beim
      * Zahlungsweg fünf Minuten wiederverwendet, damit nicht jeder Klick zwei
      * Backend-Anfragen braucht. Das Backend prüft Rolle und Schema beim Schreiben

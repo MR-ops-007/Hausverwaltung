@@ -45,10 +45,13 @@ legt den neuen Vertrag und dessen Vertragsparteien an und prüft dabei den erwar
 Snapshot sowie `contractService.validateContractPeriods()`. `aktiv` wird aus dem
 Vertragszeitraum abgeleitet, die bezahlte Kaution wird nicht aus dem Client übernommen
 und doppelte Parteien werden abgewiesen. Ein Retry ist nur bei identischen Vertragsdaten
-und Parteien idempotent. Der Vorgang läuft im zentralen Script-Lock. Die UI-Maske und die
-Neuvermietung einer leerstehenden Einheit sind noch nicht enthalten; bis dahin bleibt der
-API-Aufruf ein vorbereiteter Backend-Schreibweg. Vor TEST/PROD muss die neue Apps-Script-
-Version bereitgestellt und mit einem isolierten Testobjekt abgenommen werden.
+und Parteien idempotent. Der Vorgang läuft im zentralen Script-Lock.
+
+Ab Backend 4.8.20 kommt `NEUVERMIETUNG_ANLEGEN` für Einheiten ohne laufenden Vertrag hinzu
+(ebenfalls Admin-only mit Vertrags-Token, `Contracts.gs` → `handleNewLease`). Beide
+Schreibtypen legen optional neue Personen mit an (`neue_personen`). Die Eingabemaske steht
+in der Vertragsansicht („Neuen Vertrag anlegen“, `contract-create-ui.js`). Regeln:
+`DATA_MODEL.md`, Abschnitt „Neuvermietung und neue Personen“.
 
 `prepareContractSchema()` legt zusätzlich das append-only Blatt
 `MieterwechselProtokoll` an. Darin wird der Fingerabdruck der normalisierten Anlageanfrage
