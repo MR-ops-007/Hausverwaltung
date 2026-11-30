@@ -200,6 +200,55 @@ const contractService = {
   },
 
   /**
+   * Neuer Vertrag für eine leerstehende Einheit (P6.7c): gleiche Regeln wie der neue Vertrag
+   * eines Mieterwechsels, aber ohne Vorgänger, von dem Werte übernommen würden. Ohne Angabe
+   * gilt der 3. Werktag als Zahlungsziel.
+   */
+  prepareNewLease(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Daten fuer den neuen Mietvertrag fehlen.');
+    if (this.blank(input.einheit_id)) throw new Error('Einheit des neuen Vertrags fehlt.');
+    return this.prepareTenantChange({
+      einheit_id: String(input.einheit_id).trim(), zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: 3
+    }, input);
+  },
+
+  /** Echte Verträge einer Einheit, ohne Leerstands-Platzhalter. */
+  unitContracts(contracts, unitId) {
+    return (contracts || []).filter(contract => String(contract.einheit_id) === String(unitId) && !this.isVacancyPlaceholder(contract));
+  },
+
+  /**
+   * Nächste ID im vorhandenen Schema: `37` → `38`, `P7` → `P8`. Maßgeblich ist das Präfix der
+   * höchsten Nummer; ohne passende IDs `fallbackPrefix + 1`.
+   */
+  nextSequentialId(ids, fallbackPrefix = '') {
+    let best = null;
+    (ids || []).forEach(id => {
+      const match = String(id === undefined || id === null ? '' : id).trim().match(/^([A-Za-z_]*)(\d+)$/);
+      if (!match) return;
+      const number = Number(match[2]);
+      if (!best || number > best.number) best = { prefix: match[1], number };
+    });
+    return best ? best.prefix + (best.number + 1) : fallbackPrefix + '1';
+  },
+
+  /** Neue Person für einen Vertrag: nur ID, Vor- und Nachname. */
+  prepareNewPerson(input) {
+    const text = (value, label) => {
+      const result = this.blank(value) ? '' : String(value).trim();
+      if (!result) throw new Error(label + ' fehlt.');
+      if (result.length > 100) throw new Error(label + ' ist zu lang.');
+      if (/^[=+\-@]/.test(result)) throw new Error(label + ' darf nicht mit =, +, - oder @ beginnen.');
+      return result;
+    };
+    return {
+      person_id: text(input && input.person_id, 'Personen-ID'),
+      vorname: text(input && input.vorname, 'Vorname'),
+      name: text(input && input.name, 'Nachname')
+    };
+  },
+
+  /**
    * Validates historical contract periods per unit without changing data.
    * Overlaps are errors; gaps and mid-month changes are review warnings.
    */

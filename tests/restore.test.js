@@ -293,7 +293,7 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
     expect(api.props).toMatchObject(IDS);
     expect(api.isMaintenanceActive()).toBe(true);
     for (const typ of ['ZAHLUNG', 'ZAEHLERSTAND_NEU', 'VERTRAG_AKTUALISIEREN', 'INDEX_ANWENDEN', 'MIETERWECHSEL_ANLEGEN',
-      'MIETERHOEHUNG_PRUEFUNG_SPEICHERN', 'VERBRAUCH_VIEWS_AKTUALISIEREN']) {
+      'MIETERHOEHUNG_PRUEFUNG_SPEICHERN', 'VERBRAUCH_VIEWS_AKTUALISIEREN', 'NEUVERMIETUNG_ANLEGEN']) {
       expect(api.post({ typ, data: {} }), typ).toMatchObject({ status: 'error', code: 'MAINTENANCE', transient: true });
     }
     for (const view of ['zaehlerstaende', 'dashboard', 'verbrauch', 'vertrag_capabilities']) {

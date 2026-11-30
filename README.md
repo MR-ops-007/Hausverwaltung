@@ -48,6 +48,7 @@ Das Google Apps Script Backend wird im Repository unter `apps-script/Code.gs` ve
 | `payment-ui.js` | Mieteingänge, Monatsmatrix, CSV-Import |
 | `validation-service.js` | Isolierte Plausibilitätsprüfung für Zählerstände |
 | `contract-ui.js` | Vertragsansicht, Dokumentlinks und Indexvorschau |
+| `contract-create-ui.js` | Vertragsanlage: Neuvermietung und Mieterwechsel mit neuen Personen |
 | `vpi-service.js` | Offizieller Monatsindex-Abruf mit Prüfung von Reihe und Basisjahr |
 | `apps-script/ContractService.js` | Gemeinsame Vertrags-, Index- und Mieterhöhungsregeln für Browser und Backend |
 | `apps-script/PaymentRules.js` | Gemeinsame Zahlungsregeln für Browser, Backend und Mock |

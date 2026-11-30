@@ -382,10 +382,10 @@ describe('contract domain rules', () => {
   });
 });
 
-function backendFixture({ token = 'test-only', writeFailure = false, partyWriteFailure = false } = {}) {
+function backendFixture({ token = 'test-only', writeFailure = false, partyWriteFailure = false, extraContracts = [], extraUnits = [] } = {}) {
   const headers = Object.keys(current).concat(service.fields.filter(key => !(key in current)), ['kaution_ist']);
   const row = headers.map(key => current[key] === undefined ? '' : current[key]);
-  const grid = [headers, row];
+  const grid = [headers, row].concat(extraContracts.map(item => headers.map(key => item[key] === undefined ? '' : item[key])));
   const log = [service.historyHeaders.slice()];
   const makeSheet = values => ({
     getDataRange: () => ({ getValues: () => values.map(row => row.slice()) }),
@@ -398,7 +398,10 @@ function backendFixture({ token = 'test-only', writeFailure = false, partyWriteF
         setValues(rows) {
           if (values === log && writeFailure) throw new Error('History write failed');
           if (values === parties && partyWriteFailure) throw new Error('Party write failed');
-          rows.forEach((row, i) => { values[r - 1 + i] ||= []; row.forEach((value, j) => { values[r - 1 + i][c - 1 + j] = value; }); });
+          // Wie Sheets: ein führendes Apostroph erzwingt Text und wird nicht gespeichert.
+          rows.forEach((row, i) => { values[r - 1 + i] ||= []; row.forEach((value, j) => {
+            values[r - 1 + i][c - 1 + j] = typeof value === 'string' && value.startsWith("'") ? value.slice(1) : value;
+          }); });
         },
         clearContent() { if (r <= values.length) values.splice(r - 1, 1); }
       };
@@ -409,7 +412,8 @@ function backendFixture({ token = 'test-only', writeFailure = false, partyWriteF
     [current.vertrag_id, current.hauptperson_id, 'Hauptmieter', 1, true]];
   const protocol = [service.tenantChangeProtocolHeaders.slice()];
   const sheets = {
-    Vertraege: makeSheet(grid), Mietanpassungen: makeSheet(log), Einheiten: makeSheet([Object.keys(unit), Object.values(unit)]),
+    Vertraege: makeSheet(grid), Mietanpassungen: makeSheet(log),
+    Einheiten: makeSheet([Object.keys(unit), Object.values(unit)].concat(extraUnits.map(item => Object.keys(unit).map(key => item[key] ?? '')))),
     Personen: makeSheet(people), Vertragsparteien: makeSheet(parties), MieterwechselProtokoll: makeSheet(protocol), _view_aktive_mieter: makeSheet([['vertrag_id']])
   };
   let viewUpdates = 0;
@@ -417,7 +421,7 @@ function backendFixture({ token = 'test-only', writeFailure = false, partyWriteF
   // Contracts.gs nutzt constantTimeEquals aus Code.gs (gemeinsamer globaler Scope in Apps Script).
   const code = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
   const constantTimeEquals = code.match(/function constantTimeEquals\([\s\S]*?\n}\n/)[0];
-  const factory = new Function('PropertiesService', 'Utilities', 'SpreadsheetApp', 'getSheetData', 'updateAktiveMieterView', `${shared};${constantTimeEquals};${source};return { handleContractWrite, handleTenantChange };`);
+  const factory = new Function('PropertiesService', 'Utilities', 'SpreadsheetApp', 'getSheetData', 'updateAktiveMieterView', `${shared};${constantTimeEquals};${source};return { handleContractWrite, handleTenantChange, handleNewLease };`);
   const handlers = factory({ getScriptProperties: () => ({ getProperty: () => token }) }, { getUuid: () => 'test-history-id' }, { flush() {} },
     sheet => { const rows = sheet.getDataRange().getValues(); return rows.slice(1).map(row => Object.fromEntries(rows[0].map((key, i) => [key, row[i]]))); },
     () => { viewUpdates++; });
@@ -426,7 +430,8 @@ function backendFixture({ token = 'test-only', writeFailure = false, partyWriteF
   return { grid, log, parties, protocol, people, original, headers, sheets, updates: () => viewUpdates,
     write: payload => handlers.handleContractWrite(ss, { token: 'test-only', vertrag_id: current.vertrag_id,
       erwarteter_stand: service.snapshot(original), ...payload }),
-    tenantChange: payload => handlers.handleTenantChange(ss, { ...payload, token: payload.token === undefined ? 'test-only' : payload.token }) };
+    tenantChange: payload => handlers.handleTenantChange(ss, { ...payload, token: payload.token === undefined ? 'test-only' : payload.token }),
+    newLease: payload => handlers.handleNewLease(ss, { ...payload, token: payload.token === undefined ? 'test-only' : payload.token }) };
 }
 
 describe('contract backend persistence', () => {
@@ -630,11 +635,158 @@ describe('contract backend persistence', () => {
   });
 });
 
+describe('Neuvermietung und neue Personen (P6.7c, Backend 4.8.20)', () => {
+  const VACANT = 'TEST_WE_07';
+  const lease = (overrides = {}) => ({
+    data: { vertrag_id: '39', einheit_id: VACANT, hauptperson_id: 'P_NEW', start_datum: '2026-12-01',
+      mietmodell: 'Kalt+NK', erhoehungs_typ: 'Normal', soll_kaltmiete: 700, soll_nebenkosten: 180, kaution_soll: 2100,
+      ...overrides.data },
+    ...(overrides.parteien ? { parteien: overrides.parteien } : {}),
+    ...(overrides.neue_personen ? { neue_personen: overrides.neue_personen } : {})
+  });
+  const vacantFixture = (options = {}) => backendFixture({ extraUnits: [{ einheit_id: VACANT, typ: 'Wohnung' }], ...options });
+  const cell = (fixture, row, key) => row[fixture.headers.indexOf(key)];
+
+  it('legt für eine leerstehende Einheit einen Vertrag ohne Vorgänger an', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
+    try {
+      const fixture = vacantFixture();
+      const result = fixture.newLease(lease());
+      expect(result).toMatchObject({ status: 'success', vertrag_neu: { vertrag_id: '39', einheit_id: VACANT, aktiv: true,
+        soll_gesamt: 880, kaution_ist: 0, zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: 3 } });
+      expect(fixture.grid).toHaveLength(3);
+      expect(cell(fixture, fixture.grid[1], 'end_datum')).toBe(''); // anderer Vertrag unberührt
+      expect(fixture.parties).toContainEqual(['39', 'P_NEW', 'Hauptmieter', 1, false]);
+      expect(fixture.protocol[1].slice(1, 3)).toEqual(['', '39']);
+      expect(fixture.updates()).toBe(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('übernimmt nichts von früheren Verträgen der Einheit', () => {
+    const fixture = vacantFixture({ extraContracts: [{ vertrag_id: 'V_FRUEHER', einheit_id: VACANT, hauptperson_id: 'P_OLD',
+      start_datum: '2020-01-01', end_datum: '2025-12-31', aktiv: false, mietmodell: 'Pauschal', erhoehungs_typ: 'Index',
+      soll_kaltmiete: 500, soll_nebenkosten: 100, vertragsdokument_url: 'https://drive.google.com/file/d/alt/view',
+      index_basis_wert: 100, letzte_anpassung: '2024-01-01' }] });
+    const result = fixture.newLease(lease());
+    expect(result.vertrag_neu).toMatchObject({ mietmodell: 'Kalt+NK', erhoehungs_typ: 'Normal' });
+    expect(result.vertrag_neu.vertragsdokument_url || '').toBe('');
+    expect(result.vertrag_neu.index_basis_wert || '').toBe('');
+    expect(result.vertrag_neu.letzte_anpassung || '').toBe('');
+  });
+
+  it('lehnt ab, wenn die Einheit einen laufenden Vertrag hat; Leerstands-Platzhalter zählen nicht', () => {
+    const occupied = backendFixture();
+    expect(() => occupied.newLease(lease({ data: { einheit_id: current.einheit_id } }))).toThrow(/laufenden Vertrag \(V_TEST\).*Mieterwechsel/);
+    expect(occupied.grid).toHaveLength(2);
+
+    const placeholder = vacantFixture({ extraContracts: [{ vertrag_id: 'V_LEER', einheit_id: VACANT, aktiv: true, soll_gesamt: 0 }] });
+    expect(placeholder.newLease(lease()).status).toBe('success');
+  });
+
+  it('lehnt eine Überschneidung mit einem zukünftigen oder früheren Vertrag ab', () => {
+    const future = vacantFixture({ extraContracts: [{ vertrag_id: 'V_ZUKUNFT', einheit_id: VACANT, hauptperson_id: 'P_OLD',
+      start_datum: '2027-03-01', end_datum: '', mietmodell: 'Pauschal', erhoehungs_typ: 'Normal', soll_kaltmiete: 1, soll_nebenkosten: 1 }] });
+    let error;
+    try { future.newLease(lease({ data: { end_datum: '' } })); } catch (caught) { error = caught; }
+    expect(error).toMatchObject({ code: 'CONTRACT_PERIOD_INVALID' });
+    expect(future.grid).toHaveLength(3);
+    // mit Ende vor dem künftigen Vertrag passt es
+    expect(future.newLease(lease({ data: { end_datum: '2027-02-28' } })).status).toBe('success');
+  });
+
+  it('unbekannte Einheit, fehlende Pflichtangaben, falsches Token und erfassen-Rechte werden abgewiesen', () => {
+    const fixture = vacantFixture();
+    expect(() => fixture.newLease(lease({ data: { einheit_id: 'GIBT_ES_NICHT' } }))).toThrow(/Einheit ist nicht bekannt/);
+    expect(() => fixture.newLease(lease({ data: { mietmodell: '' } }))).toThrow(/Mietmodell/);
+    expect(() => fixture.newLease(lease({ data: { start_datum: '' } }))).toThrow();
+    expect(() => fixture.newLease(lease({ data: { vertrag_id: '' } }))).toThrow(/Vertrags-ID fehlt/);
+    expect(() => fixture.newLease({ ...lease(), token: 'falsch' })).toThrow(/freigeschaltet/);
+    expect(() => fixture.newLease(lease({ data: { hauptperson_id: 'P_UNBEKANNT' } }))).toThrow(/unbekannte Person/);
+    expect(fixture.grid).toHaveLength(2);
+    expect(fixture.people).toHaveLength(3);
+  });
+
+  it('eine identische Wiederholung legt nichts doppelt an; dieselbe ID mit anderen Daten ist ein Konflikt', () => {
+    const fixture = vacantFixture();
+    const payload = lease({ neue_personen: [{ person_id: 'P8', vorname: 'Gitta', name: 'Gans' }],
+      data: { hauptperson_id: 'P8' } });
+    expect(fixture.newLease(payload).status).toBe('success');
+    expect(fixture.newLease(payload)).toMatchObject({ status: 'success', bereits_vorhanden: true });
+    expect(fixture.grid).toHaveLength(3);
+    expect(fixture.people).toHaveLength(4);
+    expect(fixture.parties).toHaveLength(3);
+    expect(() => fixture.newLease(lease({ data: { soll_kaltmiete: 701 } }))).toThrow(/bereits vergeben/);
+  });
+
+  it('legt neue Personen mit an, schützt Text vor Umdeutung und weist Namenskonflikte ab', () => {
+    const fixture = vacantFixture();
+    const result = fixture.newLease(lease({
+      data: { hauptperson_id: 'P8' },
+      neue_personen: [{ person_id: 'P8', vorname: ' Gitta ', name: 'Gans' }, { person_id: 'P9', vorname: 'Franz', name: 'Gans' }],
+      parteien: [{ person_id: 'P8', rolle: 'Hauptmieter' }, { person_id: 'P9', rolle: 'Mitmieter' }]
+    }));
+    expect(result.neue_personen).toEqual([{ person_id: 'P8', vorname: 'Gitta', name: 'Gans' }, { person_id: 'P9', vorname: 'Franz', name: 'Gans' }]);
+    expect(fixture.people.slice(3)).toEqual([['P8', 'Gans', 'Gitta'], ['P9', 'Gans', 'Franz']]);
+    expect(fixture.parties.slice(2).map(row => row.slice(0, 3))).toEqual([['39', 'P8', 'Hauptmieter'], ['39', 'P9', 'Mitmieter']]);
+
+    const conflict = vacantFixture();
+    expect(() => conflict.newLease(lease({ data: { hauptperson_id: 'P_NEW' },
+      neue_personen: [{ person_id: 'P_NEW', vorname: 'Anders', name: 'Heißend' }] }))).toThrow(/anderen Namen vergeben/);
+    expect(() => conflict.newLease(lease({ data: { hauptperson_id: 'P8' },
+      neue_personen: [{ person_id: 'P8', vorname: '=HYPERLINK("x")', name: 'Gans' }] }))).toThrow(/darf nicht mit/);
+    expect(() => conflict.newLease(lease({ data: { hauptperson_id: 'P_NEW' },
+      neue_personen: [{ person_id: 'P8', vorname: 'Ohne', name: 'Vertrag' }] }))).toThrow(/keiner Vertragspartei/);
+    expect(conflict.people).toHaveLength(3);
+    expect(conflict.grid).toHaveLength(2);
+  });
+
+  it('rollt Vertrag und neue Personen zurück, wenn die Vertragsparteien nicht geschrieben werden können', () => {
+    const fixture = vacantFixture({ partyWriteFailure: true });
+    expect(() => fixture.newLease(lease({ data: { hauptperson_id: 'P8' },
+      neue_personen: [{ person_id: 'P8', vorname: 'Gitta', name: 'Gans' }] }))).toThrow(/Party write failed/);
+    expect(fixture.grid).toHaveLength(2);
+    expect(fixture.people).toHaveLength(3);
+    expect(fixture.protocol).toHaveLength(1);
+    expect(fixture.updates()).toBe(0);
+  });
+
+  it('Mieterwechsel legt eine neue Person mit an; ohne neue Personen bleibt der Fingerabdruck wie bisher', () => {
+    const fixture = backendFixture();
+    const payload = {
+      vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(fixture.original),
+      data: { vertrag_id: 'V_NEW', einheit_id: current.einheit_id, hauptperson_id: 'P8', start_datum: '2026-06-01' },
+      neue_personen: [{ person_id: 'P8', vorname: 'Gitta', name: 'Gans' }]
+    };
+    expect(fixture.tenantChange(payload)).toMatchObject({ status: 'success', neue_personen: [{ person_id: 'P8' }] });
+    expect(fixture.people[3]).toEqual(['P8', 'Gans', 'Gitta']);
+    expect(fixture.tenantChange(payload)).toMatchObject({ status: 'success', bereits_vorhanden: true });
+    expect(fixture.people).toHaveLength(4);
+
+    const plain = backendFixture();
+    const plainPayload = { vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(plain.original),
+      data: { vertrag_id: 'V_NEW', einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2026-06-01' } };
+    plain.tenantChange(plainPayload);
+    const stored = plain.protocol[1][service.tenantChangeProtocolHeaders.indexOf('request_fingerprint')];
+    expect(stored).toBe(service.snapshot({ vertrag_alt_id: current.vertrag_id,
+      data: { einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2026-06-01', vertrag_id: 'V_NEW' },
+      parteien: [{ person_id: 'P_NEW', rolle: 'Hauptmieter', ordnet: 1, vollmacht: false }] }));
+  });
+
+  it('nextSequentialId folgt dem vorhandenen Schema', () => {
+    expect(service.nextSequentialId([12, '37', 38, 'V_TEST'])).toBe('39');
+    expect(service.nextSequentialId(['P1', 'P7', 'P_OLD'], 'P')).toBe('P8');
+    expect(service.nextSequentialId(['TEST_V1', 'TEST_V8_ALT'], 'V')).toBe('TEST_V2');
+    expect(service.nextSequentialId([], 'P')).toBe('P1');
+  });
+});
+
 describe('Vertrags-Token (constantTimeEquals, Backend 4.8.19)', () => {
   it('Contracts.gs vergleicht das Token nur über constantTimeEquals', () => {
     const source = readFileSync(new URL('../apps-script/Contracts.gs', import.meta.url), 'utf8');
     expect(source).not.toMatch(/token\s*[!=]==?\s*configuredToken|configuredToken\s*[!=]==?/);
-    expect(source.match(/constantTimeEquals\(payload\.token, configuredToken\)/g)).toHaveLength(2);
+    // Vertragsänderung/Index, Mieterwechsel, Neuvermietung (ab 4.8.20)
+    expect(source.match(/constantTimeEquals\(payload\.token, configuredToken\)/g)).toHaveLength(3);
   });
 
   it('weist gleich lange, verkürzte und fehlende Tokens ab', () => {

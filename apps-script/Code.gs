@@ -1,7 +1,7 @@
 /**
  * HAUSVERWALTUNG - BACKEND
- * Version: 4.8.19
- * Stand: 2026-11-20
+ * Version: 4.8.20
+ * Stand: 2026-11-30
  * Deploy-Status und Historie: CHANGELOG.md im Repository
  *
  * Änderungen seit v4.1:
@@ -151,8 +151,13 @@
  *   Script-Lock und prüft den Zustand erst dort; Datenstempel werden beim
  *   Restore und beim Abbruch hart erneuert
  * - Vertrags-Token wird ohne frühen Abbruch verglichen (constantTimeEquals)
+ *
+ * Änderungen seit v4.8.20:
+ * - Neuvermietung einer leerstehenden Einheit (NEUVERMIETUNG_ANLEGEN, nur admin, mit
+ *   Vertrags-Token); Mieterwechsel und Neuvermietung legen neue Personen optional mit an
+ *   (neue_personen: ID, Vor- und Nachname)
  */
-const BACKEND_VERSION = "4.8.19";
+const BACKEND_VERSION = "4.8.20";
 
 function sendJSON(obj) {
   return ContentService
@@ -230,7 +235,8 @@ function hasValidAccessKey(providedKey) {
 
 function canWriteType(principal, type) {
   if (!principal) return false;
-  if (type === 'VERTRAG_AKTUALISIEREN' || type === 'INDEX_ANWENDEN' || type === 'MIETERWECHSEL_ANLEGEN') {
+  if (type === 'VERTRAG_AKTUALISIEREN' || type === 'INDEX_ANWENDEN' || type === 'MIETERWECHSEL_ANLEGEN' ||
+      type === 'NEUVERMIETUNG_ANLEGEN') {
     return principal.role === 'admin';
   }
   if (type === 'MIETERHOEHUNG_PRUEFUNG_SPEICHERN') return ['admin', 'erfassen'].indexOf(principal.role) !== -1;
@@ -286,6 +292,7 @@ function readView(ss, view, principal, options) {
       backend_version: BACKEND_VERSION,
       contract_writes: Boolean(principal && principal.role === 'admin'),
       tenant_change_writes: Boolean(principal && principal.role === 'admin'),
+      new_lease_writes: Boolean(principal && principal.role === 'admin'),
       rent_increase_review_writes: Boolean(principal && ['admin', 'erfassen'].indexOf(principal.role) !== -1),
       payment_writes: Boolean(principal && (principal.role === 'admin' || principal.role === 'erfassen')),
       payment_schema_ready: paymentSchema.ready,
@@ -866,6 +873,10 @@ function doPost(e) {
 
     if (payload.typ === 'MIETERWECHSEL_ANLEGEN') {
       return sendJSON(handleTenantChange(ss, payload));
+    }
+
+    if (payload.typ === 'NEUVERMIETUNG_ANLEGEN') {
+      return sendJSON(handleNewLease(ss, payload));
     }
 
     if (payload.typ === 'MIETERHOEHUNG_PRUEFUNG_SPEICHERN') {

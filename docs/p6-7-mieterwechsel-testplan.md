@@ -182,6 +182,29 @@ Verbrauchsviews verwenden derzeit den aktiven Mieter aus
 `_view_aktive_mieter`. Eine abrechnungsfähige Verbrauchsaufteilung nach alten
 Vertragszeiträumen bleibt deshalb ebenfalls Bestandteil der späteren Umsetzung.
 
+## P6.7c – TEST-Abnahme der Vertragsanlage (2026-11-30)
+
+Backend 4.8.20 wurde in TEST als `@17` bereitgestellt und `prepareContractSchema()`
+wurde erfolgreich ausgeführt. Die Abnahme lief ausschließlich im Objekt `TEST`;
+PROD blieb unverändert. Der TEST-Schreibzugriff war nur für diesen Abnahmelauf
+freigeschaltet.
+
+| Prüffall | Ergebnis |
+|---|---|
+| Neuvermietung auf `TEST_WE_07` | Vertrag angelegt, neue Person und Vertragspartei gespeichert; Soll 880,00 EUR. |
+| Identischer Neuvermietungs-Request | Erfolg mit `bereits_vorhanden`; keine zweite Vertrags-, Personen- oder Parteienzeile. |
+| Gleiche Neuvermietungs-ID mit geänderter Miete | `NEW_LEASE_ID_CONFLICT`; keine Änderung. |
+| Zweite Neuvermietung auf belegter Einheit | `NEW_LEASE_UNIT_OCCUPIED`; keine Änderung. |
+| API-Mieterwechsel auf `TEST_WE_08` | Vertrag 38 endet am 31.12.2026, Folgevertrag beginnt am 01.01.2027 und bleibt bis dahin inaktiv. |
+| Identischer Mieterwechsel-Request | Erfolg mit `bereits_vorhanden`; keine Duplikate. |
+| Gleiche Mieterwechsel-ID mit geänderter Miete | `TENANT_CHANGE_ID_CONFLICT`; keine Änderung. |
+| Vertragsanlage über die TEST-UI | Mieterwechsel mit neuer Person gespeichert; UI zeigte „Mieterwechsel gespeichert“, der Folgevertrag ab 01.06.2027 wurde als inaktiv angezeigt. |
+| Persistenz nach Reload/Lesen | Drei neue Testverträge, drei Personen, drei Parteien und drei Protokollzeilen nachvollziehbar gespeichert. |
+
+Die neuen TEST-Zeilen sind mit `P6.7c` gekennzeichnet und bleiben als wiedererkennbare
+Abnahmedaten bestehen. Der lokale Lauf gegen den aktuellen Branch umfasste `810` Tests
+in `35` Dateien; PROD wurde weder gelesen noch beschrieben.
+
 ## Technische Prüfung der Vorbereitung
 
 - `npm test`: Die Testzahl wird beim Commit aktualisiert; die P6.7b-Regressionen decken

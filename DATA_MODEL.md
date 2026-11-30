@@ -286,8 +286,24 @@ unbekannte Fremdschlüsselreferenz wird abgewiesen. `aktiv` wird für den aktuel
 `start_datum` und `end_datum` abgeleitet. `kaution_ist` wird beim Anlegen nicht aus dem Client
 übernommen, sondern aus den Zahlungsdaten abgeleitet. Doppelte Personenverknüpfungen werden
 abgewiesen. Ein Mieterwechsel innerhalb eines Monats wird nicht automatisch anteilig berechnet,
-sondern als fachlicher Hinweis zurückgegeben. Eine UI-Maske und die Neuvermietung einer
-leerstehenden Einheit folgen in eigenen Paketen.
+sondern als fachlicher Hinweis zurückgegeben.
+
+### Neuvermietung und neue Personen (P6.7c, ab Backend 4.8.20)
+
+`NEUVERMIETUNG_ANLEGEN` (Admin-only, Vertrags-Token, Script-Lock) legt für eine Einheit ohne
+laufenden Vertrag einen neuen Vertrag ohne Vorgänger an. Abgewiesen werden eine Einheit mit
+laufendem Vertrag (dafür gilt der Mieterwechsel) und jede Überschneidung mit einem früheren oder
+bereits angelegten künftigen Vertrag. Leerstands-Platzhalter (kein Start, keine Person, Beträge 0)
+zählen dabei nicht und bleiben unverändert stehen. Es werden keine Werte früherer Verträge
+übernommen. Das Protokoll steht ebenfalls in `MieterwechselProtokoll`, mit leerer
+`vertrag_alt_id`.
+
+Beide Schreibtypen nehmen optional `neue_personen` entgegen (`person_id`, `vorname`, `name`) und
+legen diese Zeilen in `Personen` im selben Vorgang an; jede neue Person muss Vertragspartei
+werden. Eine bestehende `person_id` mit gleichem Namen gilt als bereits angelegt, mit anderem
+Namen als Konflikt. Die Oberfläche vergibt Vertrags- und Personen-IDs fortlaufend im vorhandenen
+Schema (`38` → `39`, `P9` → `P10`) einmal je Entwurf, damit eine Wiederholung nichts doppelt
+anlegt.
 
 Das append-only Blatt `MieterwechselProtokoll` speichert `mieterwechsel_id`, die alte und neue
 Vertrags-ID, den Fingerabdruck der normalisierten Anlageanfrage und `erfasst_am`. Dieser

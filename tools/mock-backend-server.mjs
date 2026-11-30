@@ -6,6 +6,10 @@ import { baselineRentalFixture, tenantChangeFixture } from './mock-rental-fixtur
 const port = Number(process.env.PORT || 8787);
 const paymentRulesSource = readFileSync(new URL('../apps-script/PaymentRules.js', import.meta.url), 'utf8');
 const paymentRules = new Function(`${paymentRulesSource}; return paymentRules;`)();
+const contractServiceSource = readFileSync(new URL('../apps-script/ContractService.js', import.meta.url), 'utf8');
+const contractsSource = readFileSync(new URL('../apps-script/Contracts.gs', import.meta.url), 'utf8');
+const constantTimeEqualsSource = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8')
+  .match(/function constantTimeEquals\([\s\S]*?\n}\n/)[0];
 
 const rent = (zahlung_id, vertrag_id, mietmonat, betrag, datum, art = 'Miete', extra = {}) => ({
   zahlung_id, vertrag_id, mietmonat, betrag, datum, art, ...extra
@@ -81,6 +85,7 @@ const state = {
   ],
   Haustechnik: [],
   'MieterhöhungsPrüfungen': [],
+  MieterwechselProtokoll: [],
   _view_aktive_mieter: [1, 2, 3, 4, 5, 6].map(index => ({ objekt_id: 'TEST', einheit_id: `TEST_WE_0${index}`, vertrag_id: `TEST_V${index}`, mieter_name: ['Donald Duck', 'Mickey Mouse', 'Daisy Duck', 'Dagobert Duck', 'Gustav Gans', 'Tick Duck / Trick Duck'][index - 1], soll_gesamt: [650, 900, 750, 1450, 500, 800][index - 1] })).concat({ objekt_id: 'TEST', einheit_id: 'TEST_WE_07', vertrag_id: '', mieter_name: 'Leerstand', soll_gesamt: 0 }, tenantChangeFixture.activeViewRow),
   _view_verbrauch_monat: consumptionFixture._view_verbrauch_monat,
   _view_verbrauch_jahr: consumptionFixture._view_verbrauch_jahr,
@@ -107,6 +112,7 @@ function readView(view) {
     access_role: 'admin',
     contract_writes: true,
     tenant_change_writes: true,
+    new_lease_writes: true,
     rent_increase_review_writes: true,
     payment_writes: true,
     payment_schema_ready: true,
@@ -230,7 +236,73 @@ function writePayments(items) {
   return { status: 'success', message: append.length ? 'Zahlung gespeichert.' : 'Zahlung war bereits gespeichert.', angelegt: append.length, bereits_vorhanden: alreadyPresent };
 }
 
+// Mieterwechsel und Neuvermietung laufen mit dem echten Code aus Contracts.gs gegen
+// Tabellen im Speicher. Jeder nicht leere Vertragsschlüssel wird akzeptiert (nur synthetische Daten).
+const SHEET_HEADERS = {
+  Vertraege: ['vertrag_id', 'einheit_id', 'hauptperson_id', 'start_datum', 'end_datum', 'aktiv', 'mietmodell', 'erhoehungs_typ',
+    'letzte_anpassung', 'soll_kaltmiete', 'soll_nebenkosten', 'soll_gesamt', 'kaution_soll', 'kaution_ist', 'zahlungsziel_typ',
+    'zahlungsziel_wert', 'vertragsdokument_url', 'sondervereinbarungen_url', 'vertrag_hinweis', 'nk_betriebskosten',
+    'nk_heizung_warmwasser', 'index_basis_monat', 'index_basis_wert', 'index_reihe'],
+  Vertragsparteien: ['vertrag_id', 'person_id', 'rolle', 'ordnet', 'vollmacht'],
+  Personen: ['person_id', 'name', 'vorname'],
+  Einheiten: ['einheit_id', 'objekt_id', 'typ', 'nummer'],
+  MieterwechselProtokoll: ['mieterwechsel_id', 'vertrag_alt_id', 'vertrag_neu_id', 'request_fingerprint', 'erfasst_am']
+};
+
+function memorySheet(name) {
+  const headers = SHEET_HEADERS[name].slice();
+  state[name].forEach(row => Object.keys(row).forEach(key => { if (!headers.includes(key)) headers.push(key); }));
+  const grid = [headers].concat(state[name].map(row => headers.map(key => row[key] === undefined ? '' : row[key])));
+  const cellRange = (r, c, h, w) => ({
+    getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => grid[r - 1 + i]?.[c - 1 + j] ?? '')),
+    getValue: () => grid[r - 1]?.[c - 1] ?? '',
+    getFormula: () => '',
+    setValue(value) { grid[r - 1][c - 1] = value; },
+    setValues(rows) {
+      rows.forEach((row, i) => {
+        grid[r - 1 + i] ||= headers.map(() => '');
+        row.forEach((value, j) => { grid[r - 1 + i][c - 1 + j] = typeof value === 'string' && value.startsWith("'") ? value.slice(1) : value; });
+      });
+    },
+    clearContent() { for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) if (grid[r - 1 + i]) grid[r - 1 + i][c - 1 + j] = ''; }
+  });
+  return {
+    grid,
+    getDataRange: () => cellRange(1, 1, grid.length, headers.length),
+    getLastRow: () => grid.length,
+    getLastColumn: () => headers.length,
+    getRange: (r, c, h = 1, w = 1) => cellRange(r, c, h, w),
+    save() {
+      state[name] = grid.slice(1).filter(row => row.some(value => value !== ''))
+        .map(row => Object.fromEntries(headers.map((key, index) => [key, row[index]])));
+    }
+  };
+}
+
+function runContractHandler(handlerName, payload) {
+  const sheets = Object.fromEntries(Object.keys(SHEET_HEADERS).map(name => [name, memorySheet(name)]));
+  const token = String(payload.token || '');
+  const handlers = new Function('PropertiesService', 'Utilities', 'SpreadsheetApp', 'getSheetData', 'updateAktiveMieterView',
+    `${contractServiceSource};${constantTimeEqualsSource};${contractsSource};return { handleTenantChange, handleNewLease };`)(
+    { getScriptProperties: () => ({ getProperty: () => token || null }) },
+    { getUuid: () => `mock-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },
+    { flush() {} },
+    sheet => { const rows = sheet.getDataRange().getValues(); return rows.slice(1).map(row => Object.fromEntries(rows[0].map((key, i) => [key, row[i]]))); },
+    () => {});
+  try {
+    const result = handlers[handlerName]({ getSheetByName: name => sheets[name] || null }, payload);
+    Object.values(sheets).forEach(sheet => sheet.save());
+    return result;
+  } catch (error) {
+    // Rücknahme hat Contracts.gs erledigt; den Speicher trotzdem nachziehen.
+    Object.values(sheets).forEach(sheet => sheet.save());
+    return { status: 'error', code: error.code, message: error.message, details: error.details };
+  }
+}
+
 function handle(payload) {
+  if (payload?.typ === 'MIETERWECHSEL_ANLEGEN') return runContractHandler('handleTenantChange', payload);
+  if (payload?.typ === 'NEUVERMIETUNG_ANLEGEN') return runContractHandler('handleNewLease', payload);
   if (payload?.typ === 'LESEN') return readView(payload.view);
   if (payload?.typ === 'VERBRAUCH_VIEWS_AKTUALISIEREN') return { status: 'success', message: 'Mock-Verbrauchsviews aktualisiert.' };
   if (payload?.typ === 'ZAHLUNG') return writePayments(Array.isArray(payload.data) ? payload.data : [payload.data]);

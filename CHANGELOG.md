@@ -40,6 +40,8 @@ Alle Deployments aktualisieren die bestehenden Bereitstellungen; die URLs bleibe
 
 | Datum | Version | Umgebung | Deployment-Version | Hinweis |
 | --- | --- | --- | --- | --- |
+| 2026-11-30 | 4.8.20 | TEST | `@17` | Bereitstellung durch den Product Owner aus dem PR-Stand von #74 (P6.7c); `npm run status`: Backend 4.8.20, Code ≠ `main` (Code, ContractService, Contracts), anonym `UNAUTHORIZED`; `prepareContractSchema()` ausgeführt; Abnahme Neuvermietung `TEST_WE_07`, Mieterwechsel `TEST_WE_08` und Maske in der TEST-Oberfläche (Protokoll in `docs/p6-7-mieterwechsel-testplan.md`); Rollback-Stand 4.8.19 `@16` |
+| 2026-11-30 | 4.8.19 | TEST | `@16` | Bereitstellung durch den Product Owner; `npm run status`: Code = `main` `8911382` (Merge von PR #73), anonym `UNAUTHORIZED`; Backup-Projekt 1.1.0 in TEST; Rücksicherung in TEST erfolgreich (Protokoll in `docs/backup-restore.md`); Fehlerfall mit Wiederholung noch nicht real provoziert; Rollback-Stand 4.8.18 `@15` |
 | 2026-11-26 | 4.8.18 | PROD | `@47` | **per `clasp` verifiziert:** PROD vorher bytegleich mit 4.8.17 (`c93b08d`, `@46`); Push aus `main` nach Merge von PR #65 (`d7fe547`), nach Push erneut gepullt und bytegleich mit `main`; Bereitstellung zeigt auf `@47`; anonyme Abrufe (GET, `LESEN stammdaten`) liefern `UNAUTHORIZED`; kein Schemaschritt nötig; Prüfung „unverändert“ mit Schlüssel durch den Product Owner; Rollback-Stand 4.8.17 `@46` |
 | 2026-11-25 | 4.8.18 | TEST | `@15` | Review 2 (Verbrauchsstempel bei Neuberechnung nur einmal); **per `clasp` verifiziert:** TEST vorher bytegleich mit `@14`, nach Push bytegleich mit dem PR-Stand; real geprüft: „unverändert“ für Stammdaten und Verbrauch, parallel, unbekannter Typ, anonym `UNAUTHORIZED`; `stammdaten` liefert alle Pflichtblätter; App-Start lokal gegen TEST mit „keine Änderungen“ und 3 Prüfungen; keine Daten geschrieben; Rollback-Stand 4.8.17 `@11` |
 | 2026-11-25 | 4.8.18 | TEST | `@14` | Review-Fixes (Stempel je Blatt bei `onEdit`, unbekannter Typ ohne neuen Stempel); **per `clasp` verifiziert:** TEST vorher bytegleich mit `@13`, nach Push bytegleich mit dem PR-Stand; real geprüft: Version 4.8.18, „unverändert“ für Stammdaten (1,4 s) und Verbrauch (1,2 s), unbekannter Typ lässt den Stempel stehen, drei parallele Anfragen „unverändert“, anonym `UNAUTHORIZED` ohne Stempel; keine Daten geschrieben; Rollback-Stand 4.8.17 `@11` |
@@ -65,7 +67,34 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
-## 4.8.19 · 2026-11-28 · lokal
+## 4.8.20 · 2026-11-30 · test
+
+P6.7c Vertragsanlage in der Oberfläche.
+
+- Neuer Schreibtyp `NEUVERMIETUNG_ANLEGEN` (nur `admin`, zusätzlich `CONTRACT_WRITE_TOKEN`,
+  im Script-Lock): legt für eine leerstehende Einheit einen Vertrag ohne Vorgänger an. Abgelehnt,
+  wenn die Einheit einen laufenden Vertrag hat (dafür gibt es den Mieterwechsel) oder sich der
+  Zeitraum mit einem früheren oder künftigen Vertrag überschneidet; Leerstands-Platzhalter
+  zählen nicht. Nichts wird von früheren Verträgen der Einheit übernommen. Eine identische
+  Wiederholung legt nichts doppelt an (Fingerabdruck in `MieterwechselProtokoll`, dort mit
+  leerer `vertrag_alt_id`). Capability `new_lease_writes`.
+- `MIETERWECHSEL_ANLEGEN` und `NEUVERMIETUNG_ANLEGEN` legen optional neue Personen mit an
+  (`neue_personen`: `person_id`, `vorname`, `name`). Eine bestehende ID mit gleichem Namen gilt
+  als bereits angelegt, mit anderem Namen als Konflikt. Text wird mit führendem Apostroph
+  geschrieben, damit Sheets nichts umdeutet; Werte mit `=`, `+`, `-` oder `@` am Anfang werden
+  abgewiesen. Bei einem Fehler werden auch die neuen Personen zurückgenommen. Ohne neue
+  Personen bleibt der Fingerabdruck eines Mieterwechsels wie bisher.
+- Kein Schemaschritt nötig.
+- Frontend: Maske „Neuen Vertrag anlegen“ in der Vertragsansicht (`contract-create-ui.js`).
+  Die gewählte Einheit bestimmt den Vorgang: laufender Vertrag → Mieterwechsel, sonst
+  Neuvermietung; ein bereits angelegter Folgevertrag wird angezeigt. Haupt- und optionaler
+  Mitmieter aus `Personen` oder neu mit Vor- und Nachname. Alle Vertragsfelder werden
+  ausdrücklich gesendet, damit nichts vom Vorgänger übernommen wird. Vertrags- und Personen-IDs
+  einmal je Entwurf (`cloudService.saveNewContract`, nie in der Offline-Queue). Allgemeinflächen
+  sind nicht wählbar. Gegen ein Backend vor 4.8.20 meldet die Neuvermietung die nötige Version.
+- Mock-Backend: Mieterwechsel und Neuvermietung laufen mit dem echten Code aus `Contracts.gs`.
+
+## 4.8.19 · 2026-11-28 · test
 
 P1.3b Rücksicherung aus einer Backup-Kopie und Vertrags-Token ohne frühen Abbruch.
 
