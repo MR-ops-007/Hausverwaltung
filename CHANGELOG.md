@@ -66,6 +66,25 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
+## 4.8.20 · 2026-11-30 · lokal
+
+P6.7c Vertragsanlage in der Oberfläche.
+
+- Neuer Schreibtyp `NEUVERMIETUNG_ANLEGEN` (nur `admin`, zusätzlich `CONTRACT_WRITE_TOKEN`,
+  im Script-Lock): legt für eine leerstehende Einheit einen Vertrag ohne Vorgänger an. Abgelehnt,
+  wenn die Einheit einen laufenden Vertrag hat (dafür gibt es den Mieterwechsel) oder sich der
+  Zeitraum mit einem früheren oder künftigen Vertrag überschneidet; Leerstands-Platzhalter
+  zählen nicht. Nichts wird von früheren Verträgen der Einheit übernommen. Eine identische
+  Wiederholung legt nichts doppelt an (Fingerabdruck in `MieterwechselProtokoll`, dort mit
+  leerer `vertrag_alt_id`). Capability `new_lease_writes`.
+- `MIETERWECHSEL_ANLEGEN` und `NEUVERMIETUNG_ANLEGEN` legen optional neue Personen mit an
+  (`neue_personen`: `person_id`, `vorname`, `name`). Eine bestehende ID mit gleichem Namen gilt
+  als bereits angelegt, mit anderem Namen als Konflikt. Text wird mit führendem Apostroph
+  geschrieben, damit Sheets nichts umdeutet; Werte mit `=`, `+`, `-` oder `@` am Anfang werden
+  abgewiesen. Bei einem Fehler werden auch die neuen Personen zurückgenommen. Ohne neue
+  Personen bleibt der Fingerabdruck eines Mieterwechsels wie bisher.
+- Kein Schemaschritt nötig.
+
 ## 4.8.19 · 2026-11-28 · test
 
 P1.3b Rücksicherung aus einer Backup-Kopie und Vertrags-Token ohne frühen Abbruch.

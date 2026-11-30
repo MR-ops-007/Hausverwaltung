@@ -8,7 +8,7 @@ const KEY = 'test-only-key';
 function backend({ key, accessKeys, paymentRows, cacheService, utilities } = {}) {
   const paymentRules = readFileSync(new URL('../apps-script/PaymentRules.js', import.meta.url), 'utf8');
   const code = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
-  const calls = { locks: 0, viewUpdates: 0, sheetReads: 0, propertyWrites: [], contractWrites: [], tenantChanges: [] };
+  const calls = { locks: 0, viewUpdates: 0, sheetReads: 0, propertyWrites: [], contractWrites: [], tenantChanges: [], newLeases: [] };
   const rows = {
     Zaehlerstaende: [['stand_id', 'zaehler_id', 'wert']],
     Zahlungen: paymentRows || [['zahlung_id', 'betrag']]
@@ -61,6 +61,7 @@ function backend({ key, accessKeys, paymentRows, cacheService, utilities } = {})
     updateVerbrauchViews = () => { calls.viewUpdates++; bumpDatenstandSafe(['VERBRAUCH']); return { status: 'success', message: 'Verbrauchsviews aktualisiert' }; };
     handleContractWrite = (spreadsheet, payload) => { calls.contractWrites.push(payload); return { status: 'success', vertrag: {}, anpassung: {} }; };
     handleTenantChange = (spreadsheet, payload) => { calls.tenantChanges.push(payload); return { status: 'success', vertrag_neu: payload.data }; };
+    handleNewLease = (spreadsheet, payload) => { calls.newLeases.push(payload); return { status: 'success', vertrag_neu: payload.data }; };
     return { doGet, doPost, constantTimeEquals, getAccessPrincipal, canWriteType, onEdit, getDatenstand, bumpDatenstand, datenstandKindsForSheet, DATENSTAND_MAX_AGE_MS };`);
   const api = factory(...Object.values(globals), calls);
   const parse = output => JSON.parse(output.text);
@@ -168,7 +169,7 @@ describe('Zugriff mit gesetztem APP_ACCESS_KEY', () => {
     }
     expect(api.rows.Zaehlerstaende).toHaveLength(1);
     expect(api.rows.Zahlungen).toHaveLength(1);
-    expect(api.calls).toEqual({ locks: 0, viewUpdates: 0, sheetReads: 0, propertyWrites: [], contractWrites: [], tenantChanges: [] });
+    expect(api.calls).toEqual({ locks: 0, viewUpdates: 0, sheetReads: 0, propertyWrites: [], contractWrites: [], tenantChanges: [], newLeases: [] });
   });
 
   it('schreibt mit richtigem Schlüssel und reicht Vertragsänderungen weiter', () => {
@@ -194,6 +195,20 @@ describe('Zugriff mit gesetztem APP_ACCESS_KEY', () => {
       data: { vertrag_id: 'NEU' } })).toMatchObject({ status: 'error', code: 'FORBIDDEN' });
     expect(capture.calls.tenantChanges).toHaveLength(0);
     expect(capture.post({ typ: 'LESEN', view: 'vertrag_capabilities', key: 'capture-key' })).toMatchObject({ tenant_change_writes: false });
+  });
+
+  it('routet Neuvermietungen nur für Admin-Geräte und meldet die Capability (4.8.20)', () => {
+    const admin = backend({ key: KEY });
+    expect(admin.post({ typ: 'NEUVERMIETUNG_ANLEGEN', key: KEY, token: 'vertrag', data: { vertrag_id: 'NEU' } }))
+      .toMatchObject({ status: 'success' });
+    expect(admin.calls.newLeases).toHaveLength(1);
+    expect(admin.post({ typ: 'LESEN', view: 'vertrag_capabilities', key: KEY })).toMatchObject({ new_lease_writes: true });
+
+    const capture = backend({ accessKeys: [{ id: 'father', key: 'capture-key', role: 'erfassen', aktiv: true }] });
+    expect(capture.post({ typ: 'NEUVERMIETUNG_ANLEGEN', key: 'capture-key', token: 'vertrag', data: { vertrag_id: 'NEU' } }))
+      .toMatchObject({ status: 'error', code: 'FORBIDDEN' });
+    expect(capture.calls.newLeases).toHaveLength(0);
+    expect(capture.post({ typ: 'LESEN', view: 'vertrag_capabilities', key: 'capture-key' })).toMatchObject({ new_lease_writes: false });
   });
 
   it('behandelt Zahlungen über zahlung_id idempotent und weist abweichende Wiederholungen ab', () => {
