@@ -257,6 +257,8 @@ function memorySheet(name) {
     getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => grid[r - 1 + i]?.[c - 1 + j] ?? '')),
     getValue: () => grid[r - 1]?.[c - 1] ?? '',
     getFormula: () => '',
+    getNumberFormat: () => 'General',
+    setNumberFormat() {},
     setValue(value) { grid[r - 1][c - 1] = value; },
     setValues(rows) {
       rows.forEach((row, i) => {

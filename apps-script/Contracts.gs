@@ -189,6 +189,84 @@ function resolveNewContractParties_(peopleSheet, payload, next, newId, codePrefi
  * The surrounding doPost lock prevents two changes for the same unit from
  * interleaving; the local rollback covers failures while appending rows.
  */
+/**
+ * Datumsfelder in `Vertraege` werden als echtes Datum mit dem Format `dd.MM.yyyy` geschrieben,
+ * wie die von Hand gepflegten Zeilen. Ein ISO-Text (`2027-01-31`) würde Sheets zwar meist als
+ * Datum deuten, aber im ISO-Format anzeigen.
+ */
+const CONTRACT_DATE_FIELDS_ = ['start_datum', 'end_datum', 'letzte_anpassung'];
+const CONTRACT_DATE_FORMAT_ = 'dd.MM.yyyy';
+
+function contractSheetValue_(header, value) {
+  if (CONTRACT_DATE_FIELDS_.indexOf(header) < 0) return value;
+  const match = typeof value === 'string' ? value.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+  if (!match) return value;
+  // Lokale Mitternacht in der Script-Zeitzone (Europe/Berlin), damit Sheets den Kalendertag zeigt.
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const valid = date.getFullYear() === Number(match[1]) && date.getMonth() === Number(match[2]) - 1 && date.getDate() === Number(match[3]);
+  return valid ? date : value;
+}
+
+/**
+ * Antwort wie gespeichert: die geschriebenen Datumsfelder als Date, damit `snapshot` mit dem
+ * nächsten Lesen übereinstimmt. Nicht geschriebene Felder bleiben, wie sie gelesen wurden.
+ */
+function contractStoredRecord_(record, writtenFields) {
+  const result = Object.assign({}, record);
+  (writtenFields || CONTRACT_DATE_FIELDS_).forEach(field => {
+    if (field in result) result[field] = contractSheetValue_(field, result[field]);
+  });
+  return result;
+}
+
+function formatContractDateCells_(sheet, rowNumber, headers) {
+  CONTRACT_DATE_FIELDS_.forEach(field => {
+    const index = headers.indexOf(field);
+    if (index >= 0) sheet.getRange(rowNumber, index + 1).setNumberFormat(CONTRACT_DATE_FORMAT_);
+  });
+}
+
+/**
+ * Einmalig im Editor (Datei `Contracts.gs`): stellt die Datumsspalten in `Vertraege` auf echte
+ * Daten im Format `dd.MM.yyyy` um. Wandelt ISO-Text (`2027-01-31`) in ein Datum, ändert keine
+ * anderen Werte und ist wiederholbar.
+ */
+function formatContractDates() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('LOCK_TIMEOUT: Bitte später erneut ausführen.');
+  try {
+    if (isMaintenanceActive()) throw new Error('MAINTENANCE: Rücksicherung aktiv.');
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Vertraege');
+    if (!sheet) throw new Error('Vertraege fehlt.');
+    const rows = sheet.getDataRange().getValues();
+    const headers = rows[0].map(String);
+    let converted = 0;
+    let formatted = 0;
+    CONTRACT_DATE_FIELDS_.forEach(field => {
+      const column = headers.indexOf(field);
+      if (column < 0 || rows.length < 2) return;
+      const range = sheet.getRange(2, column + 1, rows.length - 1, 1);
+      const values = range.getValues();
+      const next = values.map(row => {
+        const value = typeof row[0] === 'string' ? row[0].trim() : row[0];
+        const date = contractSheetValue_(field, value);
+        if (date !== value) converted++;
+        return [date];
+      });
+      range.setValues(next);
+      range.setNumberFormat(CONTRACT_DATE_FORMAT_);
+      formatted += values.length;
+    });
+    SpreadsheetApp.flush();
+    if (converted) bumpDatenstandSafe(['DATEN']);
+    const result = { status: 'success', umgewandelt: converted, formatiert: formatted };
+    console.log(JSON.stringify(result));
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function handleTenantChange(ss, payload) {
   const configuredToken = PropertiesService.getScriptProperties().getProperty('CONTRACT_WRITE_TOKEN');
   if (!configuredToken || !constantTimeEquals(payload.token, configuredToken)) {
@@ -347,10 +425,11 @@ function handleTenantChange(ss, payload) {
   const oldEndCell = contractSheet.getRange(oldIndex + 2, contractHeaders.indexOf('end_datum') + 1);
   const oldActiveCell = contractSheet.getRange(oldIndex + 2, contractHeaders.indexOf('aktiv') + 1);
   const previous = {
-    end: { value: oldEndCell.getValue(), formula: oldEndCell.getFormula ? oldEndCell.getFormula() : '' },
+    end: { value: oldEndCell.getValue(), formula: oldEndCell.getFormula ? oldEndCell.getFormula() : '',
+      format: oldEndCell.getNumberFormat() },
     active: { value: oldActiveCell.getValue(), formula: oldActiveCell.getFormula ? oldActiveCell.getFormula() : '' }
   };
-  const contractValues = contractHeaders.map(header => next[header] === undefined ? '' : next[header]);
+  const contractValues = contractHeaders.map(header => next[header] === undefined ? '' : contractSheetValue_(header, next[header]));
   const partyValues = parties.map(party => partyHeaders.map(header => party[header] === undefined ? '' : party[header]));
   const protocolRecord = {
     mieterwechsel_id: Utilities.getUuid(), vertrag_alt_id: oldId, vertrag_neu_id: newId,
@@ -358,15 +437,18 @@ function handleTenantChange(ss, payload) {
   };
   const protocolValues = protocolHeaders.map(header => protocolRecord[header] === undefined ? '' : protocolRecord[header]);
   try {
-    oldEndCell.setValue(closed.end_datum);
+    oldEndCell.setValue(contractSheetValue_('end_datum', closed.end_datum));
+    oldEndCell.setNumberFormat(CONTRACT_DATE_FORMAT_);
     oldActiveCell.setValue(closed.aktiv);
     if (personValues.length) peopleSheet.getRange(personRowNumber, 1, personValues.length, resolved.peopleHeaders.length).setValues(personValues);
     contractSheet.getRange(contractRowNumber, 1, 1, contractHeaders.length).setValues([contractValues]);
+    formatContractDateCells_(contractSheet, contractRowNumber, contractHeaders);
     partySheet.getRange(partyRowNumber, 1, partyValues.length, partyHeaders.length).setValues(partyValues);
     protocolSheet.getRange(protocolRowNumber, 1, 1, protocolHeaders.length).setValues([protocolValues]);
     SpreadsheetApp.flush();
   } catch (error) {
     oldEndCell.setValue(previous.end.formula || previous.end.value);
+    oldEndCell.setNumberFormat(previous.end.format);
     oldActiveCell.setValue(previous.active.formula || previous.active.value);
     protocolSheet.getRange(protocolRowNumber, 1, 1, protocolHeaders.length).clearContent();
     partySheet.getRange(partyRowNumber, 1, partyValues.length, partyHeaders.length).clearContent();
@@ -378,7 +460,7 @@ function handleTenantChange(ss, payload) {
   let viewWarning = '';
   try { updateAktiveMieterView(); } catch (error) { viewWarning = error && error.message ? error.message : String(error); }
   const warnings = periodResult.warnings || [];
-  return { status: 'success', message: 'Mieterwechsel gespeichert.', vertrag_alt: closed, vertrag_neu: next,
+  return { status: 'success', message: 'Mieterwechsel gespeichert.', vertrag_alt: contractStoredRecord_(closed, ['end_datum']), vertrag_neu: contractStoredRecord_(next),
     parteien: parties, neue_personen: resolved.newPersons, warnings, view_warning: viewWarning };
 }
 
@@ -477,7 +559,7 @@ function handleNewLease(ss, payload) {
   const protocolRowNumber = protocolSheet.getLastRow() + 1;
   const personRowNumber = peopleSheet.getLastRow() + 1;
   const personValues = newPersonRowValues_(resolved);
-  const contractValues = contractHeaders.map(header => next[header] === undefined ? '' : next[header]);
+  const contractValues = contractHeaders.map(header => next[header] === undefined ? '' : contractSheetValue_(header, next[header]));
   const partyValues = resolved.parties.map(party => partyHeaders.map(header => party[header] === undefined ? '' : party[header]));
   const protocolRecord = {
     mieterwechsel_id: Utilities.getUuid(), vertrag_alt_id: '', vertrag_neu_id: newId,
@@ -487,6 +569,7 @@ function handleNewLease(ss, payload) {
   try {
     if (personValues.length) peopleSheet.getRange(personRowNumber, 1, personValues.length, resolved.peopleHeaders.length).setValues(personValues);
     contractSheet.getRange(contractRowNumber, 1, 1, contractHeaders.length).setValues([contractValues]);
+    formatContractDateCells_(contractSheet, contractRowNumber, contractHeaders);
     partySheet.getRange(partyRowNumber, 1, partyValues.length, partyHeaders.length).setValues(partyValues);
     protocolSheet.getRange(protocolRowNumber, 1, 1, protocolHeaders.length).setValues([protocolValues]);
     SpreadsheetApp.flush();
@@ -500,7 +583,7 @@ function handleNewLease(ss, payload) {
 
   let viewWarning = '';
   try { updateAktiveMieterView(); } catch (error) { viewWarning = error && error.message ? error.message : String(error); }
-  return { status: 'success', message: 'Neuvermietung gespeichert.', vertrag_neu: next, parteien: resolved.parties,
+  return { status: 'success', message: 'Neuvermietung gespeichert.', vertrag_neu: contractStoredRecord_(next), parteien: resolved.parties,
     neue_personen: resolved.newPersons, warnings: periodResult.warnings || [], view_warning: viewWarning };
 }
 
@@ -551,22 +634,26 @@ function handleContractWrite(ss, payload) {
   // Sheets has no transactions. Restore only touched cells (including formulas) on failure.
   const previousCells = keys.map(key => {
     const cell = sheet.getRange(rowIndex + 1, headers.indexOf(key) + 1);
-    return { cell: cell, value: cell.getValue(), formula: cell.getFormula() };
+    return { cell: cell, value: cell.getValue(), formula: cell.getFormula(), format: cell.getNumberFormat(), date: CONTRACT_DATE_FIELDS_.indexOf(key) >= 0 };
   });
   const historyRow = history.getLastRow() + 1;
   try {
     keys.forEach((key, index) => {
       const value = patch[key];
-      previousCells[index].cell.setValue(typeof value === 'string' && value.startsWith('=') ? "'" + value : value);
+      previousCells[index].cell.setValue(typeof value === 'string' && value.startsWith('=') ? "'" + value : contractSheetValue_(key, value));
+      if (previousCells[index].date) previousCells[index].cell.setNumberFormat(CONTRACT_DATE_FORMAT_);
     });
     history.getRange(historyRow, 1, 1, historyHeaders.length).setValues([historyHeaders.map(header => entry[header] === undefined ? '' : entry[header])]);
     SpreadsheetApp.flush();
   } catch (error) {
-    previousCells.forEach(previous => { previous.cell.setValue(previous.formula || previous.value); });
+    previousCells.forEach(previous => {
+      previous.cell.setValue(previous.formula || previous.value);
+      if (previous.date) previous.cell.setNumberFormat(previous.format);
+    });
     history.getRange(historyRow, 1, 1, historyHeaders.length).clearContent();
     throw error;
   }
   let viewWarning = '';
   try { updateAktiveMieterView(); } catch (error) { viewWarning = error && error.message ? error.message : String(error); }
-  return { status: 'success', vertrag: next, anpassung: entry, view_warning: viewWarning };
+  return { status: 'success', vertrag: contractStoredRecord_(next, keys), anpassung: entry, view_warning: viewWarning };
 }

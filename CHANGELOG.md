@@ -68,6 +68,23 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
+## 4.8.21 · 2026-11-30 · lokal
+
+Datumsformat der Vertragsdaten.
+
+- Mieterwechsel, Neuvermietung und Vertragsänderungen schreiben `start_datum`, `end_datum` und
+  `letzte_anpassung` in `Vertraege` als echtes Datum mit dem Format `dd.MM.yyyy`. Bisher entstand
+  ISO-Text (`2027-01-31`), der in der Tabelle anders aussah als die übrigen Zeilen (gefunden bei
+  der Stichprobe in der PROD-Restore-Testdatei). Ungültige Kalendertage bleiben unverändert.
+- Bei einem Fehler wird neben dem Wert auch das Zahlenformat der geänderten Zelle zurückgesetzt.
+- Die Antwort enthält die geschriebenen Datumsfelder so, wie sie gespeichert sind. Eine zweite
+  Änderung ohne Neuladen meldet daher keinen Konflikt „Vertrag wurde inzwischen geändert“.
+- Neue manuelle Funktion `formatContractDates()` (Datei `Contracts.gs`): wandelt bestehenden
+  ISO-Text in den drei Datumsspalten in ein Datum und setzt dort das Format `dd.MM.yyyy`; andere
+  Spalten bleiben unberührt. Wiederholbar, im Script-Lock, gesperrt während einer Rücksicherung;
+  erneuert den Datenstempel nur, wenn etwas umgewandelt wurde.
+- Kein Schemaschritt nötig.
+
 ## 4.8.20 · 2026-11-30 · produktiv
 
 P6.7c Vertragsanlage in der Oberfläche.

@@ -288,6 +288,11 @@ unbekannte Fremdschlüsselreferenz wird abgewiesen. `aktiv` wird für den aktuel
 abgewiesen. Ein Mieterwechsel innerhalb eines Monats wird nicht automatisch anteilig berechnet,
 sondern als fachlicher Hinweis zurückgegeben.
 
+Ab Backend 4.8.21 schreiben Mieterwechsel, Neuvermietung und Vertragsänderungen `start_datum`,
+`end_datum` und `letzte_anpassung` als echtes Datum mit dem Format `dd.MM.yyyy`, wie die von Hand
+gepflegten Zeilen. Davor entstand ISO-Text (`2027-01-31`). `formatContractDates()` in
+`Contracts.gs` stellt bestehende Zeilen einmalig um.
+
 ### Neuvermietung und neue Personen (P6.7c, ab Backend 4.8.20)
 
 `NEUVERMIETUNG_ANLEGEN` (Admin-only, Vertrags-Token, Script-Lock) legt für eine Einheit ohne

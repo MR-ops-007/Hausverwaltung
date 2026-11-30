@@ -1,6 +1,6 @@
 /**
  * HAUSVERWALTUNG - BACKEND
- * Version: 4.8.20
+ * Version: 4.8.21
  * Stand: 2026-11-30
  * Deploy-Status und Historie: CHANGELOG.md im Repository
  *
@@ -156,8 +156,13 @@
  * - Neuvermietung einer leerstehenden Einheit (NEUVERMIETUNG_ANLEGEN, nur admin, mit
  *   Vertrags-Token); Mieterwechsel und Neuvermietung legen neue Personen optional mit an
  *   (neue_personen: ID, Vor- und Nachname)
+ *
+ * Änderungen seit v4.8.21:
+ * - Vertragsdaten (start_datum, end_datum, letzte_anpassung) werden als echtes Datum im Format
+ *   dd.MM.yyyy geschrieben statt als ISO-Text; formatContractDates() (Contracts.gs) stellt
+ *   bestehende Zeilen einmalig um
  */
-const BACKEND_VERSION = "4.8.20";
+const BACKEND_VERSION = "4.8.21";
 
 function sendJSON(obj) {
   return ContentService
