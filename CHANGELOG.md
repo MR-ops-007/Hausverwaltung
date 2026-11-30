@@ -101,6 +101,10 @@ die übrigen Zeilen als `31.12.2025`. Die Prüfung aller Schreibwege ergab fünf
 - Regeltest `tests/date-rule.test.js`: schlägt fehl, wenn eine Datums- oder Zeitspalte der App nicht
   eingetragen ist oder eine neue schreibende Funktion die Regel weder anwendet noch begründet
   ausgenommen ist.
+- `formatDateColumns()` lässt Formeln in Datumsspalten als Formeln stehen und normalisiert vorhandene
+  Datumswerte nicht.
+- Betriebsannahme Europe/Berlin (Manifest, Tests, Geräte) dokumentiert und per Test geprüft. Die
+  älteren Datumshelfer in `ui-service.js` sind als Folgepunkt in der ROADMAP vermerkt.
 - Kein Schemaschritt nötig. Nach dem Deploy `formatDateColumns()` einmal ausführen.
 
 ## 4.8.20 · 2026-11-30 · produktiv

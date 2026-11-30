@@ -40,6 +40,13 @@ Funktion die Regel nicht anwendet. Bestandsdaten stellt `formatDateColumns()` (D
 einmalig um; nicht lesbare Werte bleiben stehen und werden gemeldet. Von Hand gepflegte
 Datumsfelder in `Objekte` und `Parameter` schreibt die App nicht.
 
+**Betriebsannahme Europe/Berlin.** Apps Script (Manifest `timeZone`), Tests (`TZ=Europe/Berlin`)
+und die Geräte laufen in deutscher Zeit. Text ohne Zeitzone wird in der Zeitzone der Laufzeit
+gelesen; auf einem Gerät in einer anderen Zeitzone könnten sich Tag oder Uhrzeit verschieben.
+Der Regeltest prüft Manifest und Testlauf. Ältere Datumshelfer in `ui-service.js` (Verbrauch,
+Zählerstände) nutzen die Regel noch nicht; sie arbeiten ebenfalls in Gerätezeit (Folgepunkt in
+`ROADMAP.md`).
+
 ---
 
 ## 3. Transaktions-Daten (Dynamisch)

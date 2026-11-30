@@ -48,6 +48,17 @@ describe('SheetDates: Lesen, Schlüssel und Anzeige', () => {
   });
 });
 
+describe('Betriebsannahme Europe/Berlin', () => {
+  it('Apps Script und Testlauf stehen auf Europe/Berlin', () => {
+    const manifest = JSON.parse(read('appsscript.json'));
+    expect(manifest.timeZone).toBe('Europe/Berlin');
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    expect(pkg.scripts.test).toMatch(/^TZ=Europe\/Berlin /);
+    expect(new Date(2026, 6, 1).getTimezoneOffset()).toBe(-120); // dieser Lauf: Sommerzeit Berlin
+    expect(new Date(2026, 0, 1).getTimezoneOffset()).toBe(-60);
+  });
+});
+
 describe('Datumsregel gilt für alle Blätter', () => {
   const code = read('Code.gs');
   const constant = name => new Function(`${code}; return ${name};`)();
@@ -120,12 +131,16 @@ describe('formatDateColumns() stellt Bestandsdaten um', () => {
       Zahlungen: [['zahlung_id', 'datum', 'mietmonat'], ['Z1', '2026-11-11', '2026-11'], ['Z2', '11.11.2026', '2026-10']],
       'MieterhöhungsPrüfungen': [['pruefung_id', 'erledigt_am', 'wiedervorlage_ab', 'aktualisiert_am'],
         ['VERTRAG:1', '2026-11-30 20:59:00', '2027-11-30', '2026-11-30 20:59:00']],
-      Mietanpassungen: [['anpassung_id', 'erfasst_am', 'wirksam_ab'], ['A1', '2026-11-30T19:59:02.735Z', '2026-09-01']]
+      Mietanpassungen: [['anpassung_id', 'erfasst_am', 'wirksam_ab'], ['A1', '2026-11-30T19:59:02.735Z', '2026-09-01']],
+      // Formel in einer Datumsspalte: berechneter Wert ist Text, darf aber nicht ersetzt werden.
+      Zaehlerstaende: [['stand_id', 'zeitstempel'], ['S1', '2026-11-30 20:59']]
     };
+    const formulaCells = { 'Zaehlerstaende.2.2': '=TEXT(NOW();"yyyy-mm-dd hh:mm")' };
     const formats = {};
     const sheetFor = name => ({
       getDataRange: () => ({ getValues: () => data[name].map(row => row.slice()) }),
       getRange: (r, c, h) => ({
+        getFormulas: () => Array.from({ length: h }, (_, i) => [formulaCells[`${name}.${r + i}.${c}`] || '']),
         setValues: rows => rows.forEach((row, i) => { data[name][r - 1 + i][c - 1] = row[0]; }),
         setNumberFormat: format => { formats[`${name}.${data[name][0][c - 1]}`] = format; }
       })
@@ -149,13 +164,15 @@ describe('formatDateColumns() stellt Bestandsdaten um', () => {
     const h = harness();
     const result = h.run();
     expect(result).toMatchObject({ status: 'success', umgewandelt: 9 });
-    expect(result.blaetter).toEqual({ Vertraege: 2, Zahlungen: 2, 'MieterhöhungsPrüfungen': 3, Mietanpassungen: 2 });
+    expect(result.blaetter).toEqual({ Vertraege: 2, Zahlungen: 2, Zaehlerstaende: 0, 'MieterhöhungsPrüfungen': 3, Mietanpassungen: 2 });
     expect(result.nicht_lesbar).toEqual([{ blatt: 'Vertraege', zeile: 3, spalte: 'letzte_anpassung', wert: 'unbekannt' }]);
     expect(sheetDates.dateKey(h.data.Vertraege[1][2])).toBe('2027-01-31');
     expect(h.data.Vertraege[1][4]).toBe('2027-01-31'); // andere Spalte unberührt
     expect(h.data.Vertraege[1][3]).toBe('');
     expect(h.data.Zahlungen[2][1]).toBeInstanceOf(Date);
     expect(h.data.Zahlungen[1][2]).toBe('2026-11');
+    expect(h.data.Zaehlerstaende[1][1]).toBe('=TEXT(NOW();"yyyy-mm-dd hh:mm")'); // Formel bleibt erhalten
+    expect(result.blaetter.Zaehlerstaende).toBe(0);
     expect(sheetDates.timestampKey(h.data.Mietanpassungen[1][1])).toBe('2026-11-30 20:59:02');
     expect(h.formats).toMatchObject({
       'Vertraege.start_datum': 'dd.MM.yyyy', 'Zahlungen.datum': 'dd.MM.yyyy',

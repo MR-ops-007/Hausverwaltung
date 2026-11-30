@@ -93,6 +93,11 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
   Matrix-Skript `--explain`; Cache-Busting über zentrale Asset-Version; verbleibende
   `innerHTML`-Ausgaben auf Escaping prüfen; ungenutzte Dateien `js/app.js` und
   `js/ui/navigation.js` entfernen; Dependabot; Node-/Toolchain-Upgrade getrennt prüfen.
+- **Datumsregel in der Oberfläche vervollständigen:** die älteren Datumshelfer in `ui-service.js`
+  (`parseGermanDate`, `formatGermanDateOnly`, Verbrauchszeiträume, Jahresableitung aus
+  Zählerständen) auf `sheetDates` umstellen und `SheetDates.js` von der Laufzeit-Zeitzone lösen.
+  Unter der Betriebsannahme Europe/Berlin kein Fehler, nur ein Randfall für Geräte in anderen
+  Zeitzonen (Review PR #75, vom Product Owner als nicht blockierend eingestuft).
 - **Manueller QA-Rest:** expliziter Abbruchpfad der Dublettenwarnung (native `confirm()`-Dialoge
   sind in der Browser-Automation nicht prüfbar).
 

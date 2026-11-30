@@ -7,6 +7,11 @@
  *
  * Gemeinsam für Apps Script, Browser und Tests; ohne Zugriff auf Sheets. Welche Spalte
  * welche Art hat, steht ausschließlich in `columns`.
+ *
+ * Betriebsannahme: Die Laufzeit steht auf Europe/Berlin (Apps-Script-Manifest `timeZone`, Tests
+ * mit TZ=Europe/Berlin, Geräte in Deutschland). Text ohne Zone wird in der Laufzeit-Zeitzone
+ * gelesen; außerhalb von Europe/Berlin können sich Tag oder Uhrzeit verschieben. Geprüft in
+ * tests/date-rule.test.js.
  */
 var sheetDates = (() => {
   const TIME_ZONE = 'Europe/Berlin';

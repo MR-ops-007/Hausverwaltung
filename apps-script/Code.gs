@@ -3229,8 +3229,9 @@ function applyCanonicalZaehlerstandMigration() {
 /**
  * Einmalig im Editor (Datei `Code.gs`): stellt alle Datumsspalten aus `sheetDates.columns`
  * (SheetDates.js) auf echte Daten mit einheitlichem Format um. Text in einem lesbaren Datums-
- * oder Zeitformat wird umgewandelt, vorhandene Datumswerte bleiben unverändert, leere Zellen
- * bleiben leer. Nicht lesbarer Text bleibt stehen und wird gemeldet. Wiederholbar.
+ * oder Zeitformat wird umgewandelt. Vorhandene Datumswerte bleiben unverändert (auch nicht auf
+ * Mitternacht normalisiert), leere Zellen bleiben leer, Formeln bleiben Formeln. Nicht lesbarer
+ * Text bleibt stehen und wird gemeldet. Wiederholbar.
  */
 function formatDateColumns() {
   const lock = LockService.getScriptLock();
@@ -3248,8 +3249,11 @@ function formatDateColumns() {
       let converted = 0;
       sheetDates.formatColumns(sheetName, headers).forEach(item => {
         const range = sheet.getRange(2, item.column, rows.length - 1, 1);
+        // Formeln bleiben Formeln: setValues schreibt den Formeltext zurück, nicht den berechneten Wert.
+        const formulas = range.getFormulas();
         const next = rows.slice(1).map((row, index) => {
           const value = row[item.column - 1];
+          if (formulas[index] && formulas[index][0]) return [formulas[index][0]];
           if (value instanceof Date || value === '' || value === null) return [value];
           const cell = sheetDates.toCell(value, item.kind);
           if (cell instanceof Date) {
