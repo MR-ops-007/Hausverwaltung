@@ -52,6 +52,7 @@ Das Google Apps Script Backend wird im Repository unter `apps-script/Code.gs` ve
 | `vpi-service.js` | Offizieller Monatsindex-Abruf mit Prüfung von Reihe und Basisjahr |
 | `apps-script/ContractService.js` | Gemeinsame Vertrags-, Index- und Mieterhöhungsregeln für Browser und Backend |
 | `apps-script/PaymentRules.js` | Gemeinsame Zahlungsregeln für Browser, Backend und Mock |
+| `apps-script/SheetDates.js` | Datumsregel: welche Spalte Datum oder Zeitpunkt ist, Lesen, Vergleichen, Anzeigen, Schreiben |
 | `apps-script/Contracts.gs` | Vertragsupdates, Änderungshistorie und explizite Schema-Vorbereitung |
 | `docs/contracts-index-plan.md` | Analyse, Datenmodell-Diff und freizugebende Migration |
 | `docs/offline-sync-und-korrekturen.md` | Offline-Queue, Konflikte, Überschreiben mit Grund, Protokoll |

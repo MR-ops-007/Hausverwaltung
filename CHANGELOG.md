@@ -70,20 +70,38 @@ Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
 ## 4.8.21 · 2026-11-30 · lokal
 
-Datumsformat der Vertragsdaten.
+Einheitliche Datumsregel für alle Tabellenblätter.
 
-- Mieterwechsel, Neuvermietung und Vertragsänderungen schreiben `start_datum`, `end_datum` und
-  `letzte_anpassung` in `Vertraege` als echtes Datum mit dem Format `dd.MM.yyyy`. Bisher entstand
-  ISO-Text (`2027-01-31`), der in der Tabelle anders aussah als die übrigen Zeilen (gefunden bei
-  der Stichprobe in der PROD-Restore-Testdatei). Ungültige Kalendertage bleiben unverändert.
-- Bei einem Fehler wird neben dem Wert auch das Zahlenformat der geänderten Zelle zurückgesetzt.
-- Die Antwort enthält die geschriebenen Datumsfelder so, wie sie gespeichert sind. Eine zweite
-  Änderung ohne Neuladen meldet daher keinen Konflikt „Vertrag wurde inzwischen geändert“.
-- Neue manuelle Funktion `formatContractDates()` (Datei `Contracts.gs`): wandelt bestehenden
-  ISO-Text in den drei Datumsspalten in ein Datum und setzt dort das Format `dd.MM.yyyy`; andere
-  Spalten bleiben unberührt. Wiederholbar, im Script-Lock, gesperrt während einer Rücksicherung;
-  erneuert den Datenstempel nur, wenn etwas umgewandelt wurde.
-- Kein Schemaschritt nötig.
+Anlass: Bei der Stichprobe in der PROD-Restore-Testdatei stand ein Vertragsende als `2027-01-31`,
+die übrigen Zeilen als `31.12.2025`. Die Prüfung aller Schreibwege ergab fünf verschiedene Formen
+(ISO-Text, deutscher Text, Text mit Uhrzeit, UTC-Zeitpunkt als Text, als Text formatierte Spalten).
+
+- Neue gemeinsame Datei `apps-script/SheetDates.js` (Apps Script, Browser, Mock, Tests): Datum als
+  echtes Datum mit `dd.MM.yyyy`, Zeitpunkt als echtes Datum mit `dd.MM.yyyy HH:mm:ss`, beides in
+  Europe/Berlin; Monate (`mietmonat`, `index_*_monat`) bleiben Text `YYYY-MM`. Welche Spalte welche
+  Art hat, steht nur dort (`sheetDates.columns`).
+- Umgestellt: `Vertraege` (Beginn, Ende, letzte Anpassung), `Zahlungen.datum`,
+  `Zaehlerstaende.zeitstempel`, `Zaehlerstand_Korrekturen.korrigiert_am`,
+  `MieterhöhungsPrüfungen` (Abschluss, Wiedervorlage, Aktualisierung; Spalten nicht mehr als Text
+  formatiert), `Mietanpassungen` (Erfassung, wirksam ab, Zugang), `MieterwechselProtokoll.erfasst_am`
+  sowie die Views `_view_aktive_mieter` und `_view_verbrauch_*`. Erfassungszeitpunkte stehen damit in
+  deutscher Zeit statt als UTC-Text.
+- Vergleiche laufen über den Kalendertag bzw. Zeitpunkt in Europe/Berlin: Wiederholungen von
+  Zahlungen und Mieterhöhungsprüfungen werden auch gegen bereits als Datum gespeicherte Werte erkannt.
+- Bei einem Fehler im Vertragsschreibweg wird neben dem Wert auch das Zahlenformat zurückgesetzt.
+  Die Antwort enthält die geschriebenen Vertragsdaten so, wie sie gespeichert sind; eine zweite
+  Änderung ohne Neuladen meldet daher keinen Konflikt.
+- Oberfläche: Wiedervorlage, Prüfdatum, Änderungsverlauf und „Verbrauch berechnet am“ werden über
+  die Regel gelesen und deutsch angezeigt (bisher zeigte der Berechnungszeitpunkt die UTC-Stunde,
+  sobald Sheets ihn als Datum gespeichert hatte).
+- Neue manuelle Funktion `formatDateColumns()` (Datei `Code.gs`): stellt alle eingetragenen Spalten
+  auf allen Blättern einmalig um. Lesbarer Text wird zum Datum, vorhandene Datumswerte und leere
+  Zellen bleiben, nicht lesbare Werte bleiben stehen und werden gemeldet (höchstens 50). Wiederholbar,
+  im Script-Lock, gesperrt während einer Rücksicherung; erneuert die Datenstempel nur bei Änderungen.
+- Regeltest `tests/date-rule.test.js`: schlägt fehl, wenn eine Datums- oder Zeitspalte der App nicht
+  eingetragen ist oder eine neue schreibende Funktion die Regel weder anwendet noch begründet
+  ausgenommen ist.
+- Kein Schemaschritt nötig. Nach dem Deploy `formatDateColumns()` einmal ausführen.
 
 ## 4.8.20 · 2026-11-30 · produktiv
 

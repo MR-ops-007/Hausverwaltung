@@ -19,6 +19,27 @@ sortieren, nicht einzelne Spalten gegeneinander verschieben.
 Schreiboperationen lösen die aktuelle Zeilenposition anhand der eindeutigen ID auf.
 Der Vertrags-Schreibweg verweigert Änderungen bei doppelter `vertrag_id`.
 
+### Datumsregel (ab Backend 4.8.21)
+
+Für alle Blätter gilt dieselbe Speicherform. Die App schreibt Datums- und Zeitwerte nie als Text:
+
+| Art | Gespeichert als | Zahlenformat | Beispiel |
+| --- | --- | --- | --- |
+| Datum | echtes Datum, Mitternacht Europe/Berlin | `dd.MM.yyyy` | `31.12.2025` |
+| Zeitpunkt | echtes Datum mit Uhrzeit, Europe/Berlin | `dd.MM.yyyy HH:mm:ss` | `30.11.2026 20:59:00` |
+| Monat | Text | – | `2026-05` (`mietmonat`, `index_*_monat`) |
+
+Welche Spalte welche Art hat, steht ausschließlich in `apps-script/SheetDates.js`
+(`sheetDates.columns`). Dort sind die Datums- und Zeitspalten aus `Vertraege`, `Zahlungen`,
+`Zaehlerstaende`, `Zaehlerstand_Korrekturen`, `MieterhöhungsPrüfungen`, `Mietanpassungen`,
+`MieterwechselProtokoll` und den Views `_view_*` eingetragen. Gelesen werden alle bisherigen
+Formen (Date, `YYYY-MM-DD`, `dd.MM.yyyy`, mit oder ohne Uhrzeit, ISO-Zeitpunkt mit Zone);
+verglichen wird über den Kalendertag bzw. Zeitpunkt in Europe/Berlin. `tests/date-rule.test.js`
+schlägt fehl, wenn eine neue Datumsspalte nicht eingetragen ist oder eine neue schreibende
+Funktion die Regel nicht anwendet. Bestandsdaten stellt `formatDateColumns()` (Datei `Code.gs`)
+einmalig um; nicht lesbare Werte bleiben stehen und werden gemeldet. Von Hand gepflegte
+Datumsfelder in `Objekte` und `Parameter` schreibt die App nicht.
+
 ---
 
 ## 3. Transaktions-Daten (Dynamisch)
@@ -32,7 +53,7 @@ Speichert jeden Zählerstand (nicht mehr `Transaktionen`).
 | **B** | `objekt_id` | String | Fremdschlüssel (FK) (verknüpft mit Objekte) FK -> Zaehler.objekt_id |
 | **C** | `einheit_id` | String | Fremdschlüssel (FK) (verknüpft mit Einheiten) FK -> Zaehler.einheit_id |
 | **D** | `zaehler_id` | String | ID des konkreten Zählers/Messpunkts; für neue Daten nach `Z_{einheit_id}_{medium}` oder `Z_{einheit_id}_{medium}_{messpunkt}` |
-| **E** | `zeitstempel` | Datum/Zeit | Format: `DD.MM.YYYY HH:mm` |
+| **E** | `zeitstempel` | Zeitpunkt | echtes Datum, Format `dd.MM.yyyy HH:mm:ss` (Datumsregel); die App sendet `DD.MM.YYYY HH:mm` |
 | **F** | `wert` | Zahl | Gemessener Wert (m³, kWh, l) |
 | **G** | `quelle` | String | `UI`, `Import`, `Korrektur` |
 
@@ -43,7 +64,7 @@ Wird beim ersten Überschreiben eines Zählerstands automatisch angelegt. Nur Hi
 
 | Feldname | Datentyp | Beschreibung |
 | :--- | :--- | :--- |
-| `korrigiert_am` | Text | `YYYY-MM-DD HH:mm:ss`, Europe/Berlin |
+| `korrigiert_am` | Zeitpunkt | echtes Datum, Format `dd.MM.yyyy HH:mm:ss` (Datumsregel; bis 4.8.20 Text `YYYY-MM-DD HH:mm:ss`) |
 | `stand_id` | String | überschriebener Zählerstand (FK -> Zaehlerstaende.stand_id) |
 | `zaehler_id` | String | betroffener Zähler |
 | `alter_wert` / `neuer_wert` | Zahl | Wert vor und nach der Korrektur |
@@ -288,10 +309,8 @@ unbekannte Fremdschlüsselreferenz wird abgewiesen. `aktiv` wird für den aktuel
 abgewiesen. Ein Mieterwechsel innerhalb eines Monats wird nicht automatisch anteilig berechnet,
 sondern als fachlicher Hinweis zurückgegeben.
 
-Ab Backend 4.8.21 schreiben Mieterwechsel, Neuvermietung und Vertragsänderungen `start_datum`,
-`end_datum` und `letzte_anpassung` als echtes Datum mit dem Format `dd.MM.yyyy`, wie die von Hand
-gepflegten Zeilen. Davor entstand ISO-Text (`2027-01-31`). `formatContractDates()` in
-`Contracts.gs` stellt bestehende Zeilen einmalig um.
+Ab Backend 4.8.21 gilt auch hier die Datumsregel (Abschnitt „Datumsregel“); davor entstand
+ISO-Text (`2027-01-31`).
 
 ### Neuvermietung und neue Personen (P6.7c, ab Backend 4.8.20)
 
@@ -327,7 +346,8 @@ nicht automatisch ersetzt. Der Abruf ändert keine produktiven Vertragsdaten.
 
 Geräteübergreifender Status der internen Mieterhöhungsprüfung. Genau eine Zeile je Vertrag;
 die Zeile wird beim Abschließen oder Wiederöffnen aktualisiert. Das Blatt wird ausschließlich
-über `prepareContractSchema()` angelegt; Datumsfelder werden dabei als Text formatiert.
+über `prepareContractSchema()` angelegt; Datums- und Zeitspalten werden dabei nach der Datumsregel
+formatiert (bis 4.8.20 als Text).
 Vertragsdaten und Mietbeträge ändern sich durch diesen Schreibweg nicht.
 
 | Feld | Typ | Bedeutung |
@@ -336,11 +356,11 @@ Vertragsdaten und Mietbeträge ändern sich durch diesen Schreibweg nicht.
 | `vertrag_id` | String | FK -> Vertraege.vertrag_id |
 | `signatur` | String | Signatur der Erinnerung inklusive Regelbasis; ändert sie sich, gilt der Abschluss nicht mehr |
 | `status` | String | `ERLEDIGT` oder `OFFEN` |
-| `erledigt_am` | Text `YYYY-MM-DD` | Abschlussdatum (Europe/Berlin) |
-| `wiedervorlage_ab` | Text `YYYY-MM-DD` | Wiedervorlage; Standard zwölf Monate nach Abschluss, individuell wählbar, nicht in der Vergangenheit |
+| `erledigt_am` | Zeitpunkt | Abschluss (Datumsregel) |
+| `wiedervorlage_ab` | Datum | Wiedervorlage; Standard zwölf Monate nach Abschluss, individuell wählbar, nicht in der Vergangenheit |
 | `erfasst_von` | String | Bezeichnung des Geräteschlüssels |
 | `notiz` | String, optional | Prüfnotiz |
-| `aktualisiert_am` | Text `YYYY-MM-DD HH:mm:ss` | Letzte Änderung |
+| `aktualisiert_am` | Zeitpunkt | Letzte Änderung |
 
 Schreibtyp: `MIETERHOEHUNG_PRUEFUNG_SPEICHERN` mit den Aktionen `ABSCHLIESSEN` und
 `WIEDER_OEFFNEN` (Feld `aktion`); ein identischer Abschluss ist idempotent. Erlaubt für die Rollen `admin`

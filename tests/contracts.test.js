@@ -858,7 +858,8 @@ describe('contract schema preparation', () => {
     expect(sheets.MieterwechselProtokoll.headers).toEqual(service.tenantChangeProtocolHeaders);
     expect(sheets['MieterhöhungsPrüfungen'].headers).toEqual(service.rentIncreaseReviewHeaders);
     expect(sheets.Objekte.headers).toEqual(service.objectRuleFields);
-    expect(sheets['MieterhöhungsPrüfungen'].formatCalls).toEqual(['@', '@', '@']);
+    // Datumsregel: Datums- und Zeitspalten als Datum formatiert, nicht als Text.
+    expect(sheets['MieterhöhungsPrüfungen'].formatCalls).toEqual(['dd.MM.yyyy HH:mm:ss', 'dd.MM.yyyy', 'dd.MM.yyyy HH:mm:ss']);
   });
 });
 
@@ -1295,54 +1296,28 @@ describe('Datumsfelder in Vertraege als echtes Datum (Backend 4.8.21)', () => {
       expect(format(failing, 2, 'letzte_anpassung')).toBe('General');
     } finally { vi.useRealTimers(); }
   });
+  it('schreibt Änderungshistorie und Mieterwechsel-Protokoll nach der Datumsregel', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    try {
+      const fixture = backendFixture();
+      fixture.write({ typ: 'INDEX_ANWENDEN', data: input });
+      const [header, entry] = fixture.log;
+      const at = name => entry[header.indexOf(name)];
+      expect(at('erfasst_am')).toBeInstanceOf(Date);
+      expect(at('erfasst_am').getTime()).toBe(now.getTime());
+      expect(day(at('wirksam_ab'))).toBe('2026-09-01');
+      expect(day(at('zugang_datum'))).toBe('2026-07-15');
+      expect(at('index_neu_monat')).toBe('2026-07'); // Monat bleibt Text
+      expect(fixture.log.formats['2,' + (header.indexOf('erfasst_am') + 1)]).toBe('dd.MM.yyyy HH:mm:ss');
+      expect(fixture.log.formats['2,' + (header.indexOf('wirksam_ab') + 1)]).toBe('dd.MM.yyyy');
 
-  function repairHarness({ maintenance = false, lockFree = true } = {}) {
-    const values = [['vertrag_id', 'start_datum', 'end_datum', 'letzte_anpassung', 'vertrag_hinweis'],
-      ['1', new Date(2020, 0, 1), '2027-01-31', '', '2027-01-31'],
-      ['2', ' 2024-03-01 ', new Date(2025, 11, 31), new Date(2024, 2, 1), ''],
-      ['3', 'unbekannt', '', '2023-13-40', '']];
-    const formats = {};
-    const bumps = [];
-    let released = false;
-    const sheet = {
-      getDataRange: () => ({ getValues: () => values.map(row => row.slice()) }),
-      getRange: (r, c, h) => ({
-        getValues: () => values.slice(r - 1, r - 1 + h).map(row => [row[c - 1]]),
-        setValues: rows => rows.forEach((row, i) => { values[r - 1 + i][c - 1] = row[0]; }),
-        setNumberFormat: value => { formats[c] = value; }
-      })
-    };
-    const source = readFileSync(new URL('../apps-script/Contracts.gs', import.meta.url), 'utf8');
-    const run = new Function('SpreadsheetApp', 'LockService', 'isMaintenanceActive', 'bumpDatenstandSafe', 'console',
-      `${shared};${source};return formatContractDates;`)(
-      { getActiveSpreadsheet: () => ({ getSheetByName: name => name === 'Vertraege' ? sheet : null }), flush() {} },
-      { getScriptLock: () => ({ tryLock: () => lockFree, releaseLock: () => { released = true; } }) },
-      () => maintenance, kinds => bumps.push(kinds), { log() {} });
-    return { run, values, formats, bumps, released: () => released };
-  }
-
-  it('formatContractDates wandelt ISO-Text in Datumswerte und formatiert die drei Datumsspalten', () => {
-    const harness = repairHarness();
-    const result = harness.run();
-    expect(result).toEqual({ status: 'success', umgewandelt: 2, formatiert: 9 });
-    expect(day(harness.values[1][2])).toBe('2027-01-31');
-    expect(day(harness.values[2][1])).toBe('2024-03-01');
-    expect(harness.values[1][4]).toBe('2027-01-31'); // andere Spalten unberührt
-    expect(harness.values[3][1]).toBe('unbekannt');
-    expect(harness.values[3][3]).toBe('2023-13-40'); // ungültiger Kalendertag bleibt Text
-    expect(harness.formats).toEqual({ 2: 'dd.MM.yyyy', 3: 'dd.MM.yyyy', 4: 'dd.MM.yyyy' });
-    expect(harness.bumps).toEqual([['DATEN']]);
-    expect(harness.released()).toBe(true);
-    const again = harness.run();
-    expect(again.umgewandelt).toBe(0);
-    expect(harness.bumps).toHaveLength(1);
-  });
-
-  it('formatContractDates ändert nichts während einer Rücksicherung oder ohne Lock', () => {
-    const blocked = repairHarness({ maintenance: true });
-    expect(() => blocked.run()).toThrow('MAINTENANCE');
-    expect(blocked.formats).toEqual({});
-    expect(blocked.released()).toBe(true);
-    expect(() => repairHarness({ lockFree: false }).run()).toThrow('LOCK_TIMEOUT');
+      const change = backendFixture();
+      change.tenantChange({ vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(change.original),
+        data: { vertrag_id: 'V_NEW', einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2027-02-01' } });
+      const protocolHeader = change.protocol[0];
+      expect(change.protocol[1][protocolHeader.indexOf('erfasst_am')]).toBeInstanceOf(Date);
+      expect(change.protocol.formats['2,' + (protocolHeader.indexOf('erfasst_am') + 1)]).toBe('dd.MM.yyyy HH:mm:ss');
+    } finally { vi.useRealTimers(); }
   });
 });

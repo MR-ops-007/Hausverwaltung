@@ -136,9 +136,11 @@ const contractUiService = {
     if (String(record.signatur || '') !== this.rentIncreaseReviewSignature(contract, reminder)) {
       return { reviewedAt: '', dueAgain: false, record };
     }
-    const dueAgain = Boolean(record.wiedervorlage_ab && reminder.today && String(record.wiedervorlage_ab) <= String(reminder.today));
+    // Datumsfelder kommen je nach Stand als Date-JSON (ISO mit Zone) oder als Text; Vergleich über den Kalendertag.
+    const resurface = sheetDates.dateKey(record.wiedervorlage_ab);
+    const dueAgain = Boolean(resurface && reminder.today && resurface <= String(reminder.today));
     return {
-      reviewedAt: dueAgain ? '' : String(record.erledigt_am || ''),
+      reviewedAt: dueAgain ? '' : sheetDates.timestampKey(record.erledigt_am),
       dueAgain,
       record
     };
@@ -198,7 +200,7 @@ const contractUiService = {
       this.selectedId = String(id);
       this.render();
       this.message(result.review && result.review.wiedervorlage_ab
-        ? `Prüfung gespeichert. Wiedervorlage ab ${result.review.wiedervorlage_ab.split('-').reverse().join('.')}.`
+        ? `Prüfung gespeichert. Wiedervorlage ab ${sheetDates.display(result.review.wiedervorlage_ab, 'date')}.`
         : 'Prüfung gespeichert.', 'success');
     } catch (error) {
       this.message(error && error.message || 'Prüfstatus konnte nicht gespeichert werden.', 'error');
@@ -266,7 +268,7 @@ const contractUiService = {
   renderRentIncreaseItem(row, reviewState = {}) {
     const { contract, tenant, unit, reminder } = row;
     const reviewedAt = reviewState.reviewedAt || '';
-    const reviewedLabel = reviewedAt ? new Date(reviewedAt).toLocaleDateString('de-DE') : '';
+    const reviewedLabel = reviewedAt ? sheetDates.display(reviewedAt, 'date') : '';
     const dateLabel = value => value ? this.escape(String(value).split('-').reverse().join('.')) : '';
     const amountLabel = value => value === '' || value === undefined || value === null ? '' : `${this.escape(String(value))} EUR`;
     const status = reviewedAt
@@ -477,7 +479,7 @@ const contractUiService = {
       <section><h3>Änderungsverlauf</h3>${history.length ? history.map(row => {
         let before = {}, after = {};
         try { before = JSON.parse(row.vorher_json); after = JSON.parse(row.nachher_json); } catch (error) { /* Preserve legacy history display. */ }
-        return `<details><summary>${this.escape(row.art)} · ${this.escape(row.wirksam_ab || row.erfasst_am)}</summary><p>Nettokaltmiete: ${this.escape(before.soll_kaltmiete)} → ${this.escape(after.soll_kaltmiete)} EUR</p><p>Nebenkosten: ${this.escape(after.soll_nebenkosten)} EUR · Gesamt: ${this.escape(after.soll_gesamt)} EUR</p></details>`;
+        return `<details><summary>${this.escape(row.art)} · ${this.escape(row.wirksam_ab ? sheetDates.display(row.wirksam_ab, 'date') : sheetDates.display(row.erfasst_am, 'timestamp'))}</summary><p>Nettokaltmiete: ${this.escape(before.soll_kaltmiete)} → ${this.escape(after.soll_kaltmiete)} EUR</p><p>Nebenkosten: ${this.escape(after.soll_nebenkosten)} EUR · Gesamt: ${this.escape(after.soll_gesamt)} EUR</p></details>`;
       }).join('') : '<p>Noch keine dokumentierten Änderungen.</p>'}</section>`;
     ['soll_kaltmiete', 'soll_nebenkosten', 'nk_betriebskosten', 'nk_heizung_warmwasser'].forEach(name => {
       this.field(name).addEventListener('input', () => this.updateTotals());

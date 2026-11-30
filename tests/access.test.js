@@ -281,7 +281,7 @@ describe('Zugriff mit gesetztem APP_ACCESS_KEY', () => {
       data: [{ zahlung_id: 'STORNO_1', vertrag_id: 'V1', datum: '2026-11-11', mietmonat: '2026-11', betrag: -250, art: 'Storno', storno_von: 'ORIGINAL_1', gegen_art: 'Kaution', zahlungsgruppe_id: 'WRONG_GROUP' }]
     })).toMatchObject({ status: 'success', angelegt: 1 });
 
-    expect(api.rows.Zahlungen[2]).toEqual(['STORNO_1', 'V1', '2026-11-11', -250, 'Storno', '2026-02', 'ORIGINAL_1', 'Miete', 'ZG_1']);
+    expect(api.rows.Zahlungen[2]).toEqual(['STORNO_1', 'V1', new Date(2026, 10, 11), -250, 'Storno', '2026-02', 'ORIGINAL_1', 'Miete', 'ZG_1']);
   });
 
   it('ordnet das Storno einer historischen Altzahlung dem Eingangsmonat zu', () => {
@@ -297,7 +297,7 @@ describe('Zugriff mit gesetztem APP_ACCESS_KEY', () => {
       data: [{ zahlung_id: 'STORNO_LEGACY_1', vertrag_id: 'V1', datum: '2026-11-12', mietmonat: '2026-11', betrag: -650, art: 'Storno', storno_von: 'LEGACY_1', gegen_art: 'Kaution' }]
     })).toMatchObject({ status: 'success', angelegt: 1 });
 
-    expect(api.rows.Zahlungen[2]).toEqual(['STORNO_LEGACY_1', 'V1', '2026-11-12', -650, 'Storno', '2026-03', 'LEGACY_1', 'Miete', '']);
+    expect(api.rows.Zahlungen[2]).toEqual(['STORNO_LEGACY_1', 'V1', new Date(2026, 10, 12), -650, 'Storno', '2026-03', 'LEGACY_1', 'Miete', '']);
   });
 
   it('akzeptiert einen Retry desselben Stornos auch mit ungeeigneten Client-Metadaten', () => {
@@ -328,6 +328,20 @@ describe('Zugriff mit gesetztem APP_ACCESS_KEY', () => {
     })).toMatchObject({ status: 'error', code: 'STORNO_AMOUNT_MISMATCH' });
   });
 
+  it('speichert das Buchungsdatum als Datum und erkennt die Wiederholung trotzdem (Datumsregel)', () => {
+    const api = backend({
+      key: KEY,
+      paymentRows: [['zahlung_id', 'vertrag_id', 'datum', 'betrag', 'art', 'mietmonat', 'storno_von', 'gegen_art']]
+    });
+    const payment = { zahlung_id: 'DATE_1', vertrag_id: 'V1', datum: '2026-11-11', mietmonat: '2026-11', betrag: 150, art: 'Miete' };
+    expect(api.post({ typ: 'ZAHLUNG', key: KEY, data: [payment] })).toMatchObject({ status: 'success', angelegt: 1 });
+    expect(api.rows.Zahlungen[1][2]).toBeInstanceOf(Date);
+    expect(api.rows.Zahlungen[1][5]).toBe('2026-11'); // Mietmonat bleibt Text
+    expect(api.post({ typ: 'ZAHLUNG', key: KEY, data: [payment] })).toMatchObject({ status: 'success', angelegt: 0, bereits_vorhanden: 1 });
+    expect(api.post({ typ: 'ZAHLUNG', key: KEY, data: [{ ...payment, datum: '2026-11-12' }] }))
+      .toMatchObject({ status: 'error', code: 'PAYMENT_ID_CONFLICT' });
+  });
+
   it('speichert fachlichen Mietmonat und negative Erstattung nur mit erweitertem Zahlungen-Schema', () => {
     const api = backend({
       key: KEY,
@@ -338,7 +352,7 @@ describe('Zugriff mit gesetztem APP_ACCESS_KEY', () => {
       key: KEY,
       data: [{ zahlung_id: 'FEB_1', vertrag_id: 'V1', datum: '2026-11-11', mietmonat: '2026-02', betrag: 150, art: 'Miete' }]
     })).toMatchObject({ status: 'success', angelegt: 1 });
-    expect(api.rows.Zahlungen[1]).toEqual(['FEB_1', 'V1', '2026-11-11', 150, 'Miete', '2026-02', '', '']);
+    expect(api.rows.Zahlungen[1]).toEqual(['FEB_1', 'V1', new Date(2026, 10, 11), 150, 'Miete', '2026-02', '', '']);
 
     expect(api.post({
       typ: 'ZAHLUNG',

@@ -5,6 +5,7 @@ import { baselineRentalFixture, tenantChangeFixture } from './mock-rental-fixtur
 
 const port = Number(process.env.PORT || 8787);
 const paymentRulesSource = readFileSync(new URL('../apps-script/PaymentRules.js', import.meta.url), 'utf8');
+const sheetDatesSource = readFileSync(new URL('../apps-script/SheetDates.js', import.meta.url), 'utf8');
 const paymentRules = new Function(`${paymentRulesSource}; return paymentRules;`)();
 const contractServiceSource = readFileSync(new URL('../apps-script/ContractService.js', import.meta.url), 'utf8');
 const contractsSource = readFileSync(new URL('../apps-script/Contracts.gs', import.meta.url), 'utf8');
@@ -285,7 +286,7 @@ function runContractHandler(handlerName, payload) {
   const sheets = Object.fromEntries(Object.keys(SHEET_HEADERS).map(name => [name, memorySheet(name)]));
   const token = String(payload.token || '');
   const handlers = new Function('PropertiesService', 'Utilities', 'SpreadsheetApp', 'getSheetData', 'updateAktiveMieterView',
-    `${contractServiceSource};${constantTimeEqualsSource};${contractsSource};return { handleTenantChange, handleNewLease };`)(
+    `${sheetDatesSource};${contractServiceSource};${constantTimeEqualsSource};${contractsSource};return { handleTenantChange, handleNewLease };`)(
     { getScriptProperties: () => ({ getProperty: () => token || null }) },
     { getUuid: () => `mock-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },
     { flush() {} },

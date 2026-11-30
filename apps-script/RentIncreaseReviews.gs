@@ -94,7 +94,7 @@ function handleRentIncreaseReviewWrite(ss, payload, principal) {
     const sameCompletion = completed && existing.status === 'ERLEDIGT'
       && String(existing.signatur || '') === record.signatur
       && String(existing.notiz || '') === record.notiz
-      && String(existing.wiedervorlage_ab || '') === record.wiedervorlage_ab;
+      && sheetDates.dateKey(existing.wiedervorlage_ab) === record.wiedervorlage_ab;
     const sameReopen = !completed && existing.status === 'OFFEN';
     if (sameCompletion || sameReopen) {
       return {
@@ -105,12 +105,17 @@ function handleRentIncreaseReviewWrite(ss, payload, principal) {
       };
     }
   }
-  const values = prepared.headers.map(header => record[header] === undefined ? '' : record[header]);
+  // Gespeichert nach der Datumsregel (SheetDates.js); die Antwort behält die Textform.
+  const values = sheetDates.rowToCells(RENT_INCREASE_REVIEW_SHEET_NAME, prepared.headers,
+    prepared.headers.map(header => record[header] === undefined ? '' : record[header]));
+  let rowNumber = rowIndex + 1;
   if (rowIndex >= 0) {
-    prepared.sheet.getRange(rowIndex + 1, 1, 1, prepared.headers.length).setValues([values]);
+    prepared.sheet.getRange(rowNumber, 1, 1, prepared.headers.length).setValues([values]);
   } else {
     prepared.sheet.appendRow(values);
+    rowNumber = prepared.sheet.getLastRow();
   }
+  applySheetDateFormats(prepared.sheet, RENT_INCREASE_REVIEW_SHEET_NAME, prepared.headers, rowNumber, 1);
   SpreadsheetApp.flush();
   return {
     status: 'success',

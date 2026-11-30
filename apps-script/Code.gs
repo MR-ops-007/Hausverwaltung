@@ -158,9 +158,9 @@
  *   (neue_personen: ID, Vor- und Nachname)
  *
  * Änderungen seit v4.8.21:
- * - Vertragsdaten (start_datum, end_datum, letzte_anpassung) werden als echtes Datum im Format
- *   dd.MM.yyyy geschrieben statt als ISO-Text; formatContractDates() (Contracts.gs) stellt
- *   bestehende Zeilen einmalig um
+ * - Einheitliche Datumsregel für alle Blätter (SheetDates.js): Datum als echtes Datum mit
+ *   dd.MM.yyyy, Zeitpunkt mit dd.MM.yyyy HH:mm:ss, Monate bleiben Text YYYY-MM;
+ *   formatDateColumns() (Code.gs) stellt bestehende Zeilen einmalig um
  */
 const BACKEND_VERSION = "4.8.21";
 
@@ -676,10 +676,6 @@ function ensureKorrekturSheet(ss) {
   return sheet;
 }
 
-function formatKorrekturTimestamp(date) {
-  return Utilities.formatDate(date, "Europe/Berlin", "yyyy-MM-dd HH:mm:ss");
-}
-
 /**
  * Schreibt Zählerstände idempotent. Bei abweichendem Wert zur selben stand_id wird nichts
  * geschrieben (CONFLICT), außer der Client übergibt ueberschreiben.grund. Überschreibungen
@@ -746,7 +742,7 @@ function writeZaehlerstaende(ss, items, ueberschreiben, options) {
     const logSheet = ensureKorrekturSheet(ss);
     plan.conflicts.forEach(conflict => {
       logSheet.appendRow([
-        formatKorrekturTimestamp(now),
+        now,
         conflict.stand_id,
         conflict.zaehler_id,
         conflict.alter_wert,
@@ -755,6 +751,7 @@ function writeZaehlerstaende(ss, items, ueberschreiben, options) {
         conflict.quelle || "",
         conflict.art
       ]);
+      applySheetDateFormats(logSheet, KORREKTUR_SHEET_NAME, KORREKTUR_HEADERS, logSheet.getLastRow(), 1);
     });
     SpreadsheetApp.flush();
     plan.conflicts.forEach(conflict => {
@@ -763,7 +760,8 @@ function writeZaehlerstaende(ss, items, ueberschreiben, options) {
   }
 
   plan.append.forEach(item => {
-    sheet.appendRow(headers.map(h => getItemValueForHeader(item, h)));
+    sheet.appendRow(sheetDates.rowToCells('Zaehlerstaende', headers, headers.map(h => getItemValueForHeader(item, h))));
+    applySheetDateFormats(sheet, 'Zaehlerstaende', headers, sheet.getLastRow(), 1);
   });
 
   if (plan.append.length > 0 || plan.conflicts.length > 0) {
@@ -1088,7 +1086,8 @@ function writePayments(ss, payloadData) {
 }
 
 function appendPaymentRow(sheet, headers, item) {
-  sheet.appendRow(headers.map(header => getItemValueForHeader(item, header)));
+  sheet.appendRow(sheetDates.rowToCells('Zahlungen', headers, headers.map(header => getItemValueForHeader(item, header))));
+  if (typeof sheet.getLastRow === 'function') applySheetDateFormats(sheet, 'Zahlungen', headers, sheet.getLastRow(), 1);
   const monthColumn = headers.indexOf('mietmonat');
   if (monthColumn < 0 || typeof sheet.getLastRow !== 'function' || typeof sheet.getRange !== 'function') return;
 
@@ -3227,6 +3226,57 @@ function applyCanonicalZaehlerstandMigration() {
   };
 }
 
+/**
+ * Einmalig im Editor (Datei `Code.gs`): stellt alle Datumsspalten aus `sheetDates.columns`
+ * (SheetDates.js) auf echte Daten mit einheitlichem Format um. Text in einem lesbaren Datums-
+ * oder Zeitformat wird umgewandelt, vorhandene Datumswerte bleiben unverändert, leere Zellen
+ * bleiben leer. Nicht lesbarer Text bleibt stehen und wird gemeldet. Wiederholbar.
+ */
+function formatDateColumns() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('LOCK_TIMEOUT: Bitte später erneut ausführen.');
+  try {
+    if (isMaintenanceActive()) throw new Error('MAINTENANCE: Rücksicherung aktiv.');
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const result = { status: 'success', umgewandelt: 0, formatiert: 0, blaetter: {}, nicht_lesbar: [] };
+    Object.keys(sheetDates.columns).forEach(sheetName => {
+      const sheet = ss.getSheetByName(sheetName);
+      if (!sheet) return;
+      const rows = sheet.getDataRange().getValues();
+      if (rows.length < 2) return;
+      const headers = rows[0].map(header => String(header).trim());
+      let converted = 0;
+      sheetDates.formatColumns(sheetName, headers).forEach(item => {
+        const range = sheet.getRange(2, item.column, rows.length - 1, 1);
+        const next = rows.slice(1).map((row, index) => {
+          const value = row[item.column - 1];
+          if (value instanceof Date || value === '' || value === null) return [value];
+          const cell = sheetDates.toCell(value, item.kind);
+          if (cell instanceof Date) {
+            converted++;
+            return [cell];
+          }
+          if (result.nicht_lesbar.length < 50) {
+            result.nicht_lesbar.push({ blatt: sheetName, zeile: index + 2, spalte: headers[item.column - 1], wert: String(value) });
+          }
+          return [value];
+        });
+        range.setValues(next);
+        range.setNumberFormat(item.format);
+        result.formatiert += next.length;
+      });
+      result.umgewandelt += converted;
+      result.blaetter[sheetName] = converted;
+    });
+    SpreadsheetApp.flush();
+    if (result.umgewandelt) bumpDatenstandSafe();
+    console.log(JSON.stringify(result));
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function rowsToValues(rows, headers) {
   return rows.map(row => headers.map(header => row[header] === undefined ? "" : row[header]));
 }
@@ -3242,7 +3292,9 @@ function writeViewSheet(ss, sheetName, headers, rows) {
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
 
   if (rows.length > 0) {
-    sheet.getRange(2, 1, rows.length, headers.length).setValues(rowsToValues(rows, headers));
+    const values = rowsToValues(rows, headers).map(row => sheetDates.rowToCells(sheetName, headers, row));
+    sheet.getRange(2, 1, rows.length, headers.length).setValues(values);
+    applySheetDateFormats(sheet, sheetName, headers, 2, rows.length);
   }
 }
 
@@ -3397,9 +3449,12 @@ function updateAktiveMieterView(now) {
   sView.clearContents();
 
   if (output.length > 0) {
+    const viewHeaders = output[0];
+    const values = [viewHeaders].concat(output.slice(1).map(row => sheetDates.rowToCells('_view_aktive_mieter', viewHeaders, row)));
     sView
-      .getRange(1, 1, output.length, output[0].length)
-      .setValues(output);
+      .getRange(1, 1, values.length, viewHeaders.length)
+      .setValues(values);
+    applySheetDateFormats(sView, '_view_aktive_mieter', viewHeaders, 2, values.length - 1);
   }
 }
 

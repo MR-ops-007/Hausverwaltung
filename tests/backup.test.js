@@ -125,7 +125,7 @@ describe('Backup: Projekt-Manifest', () => {
   });
 
   it('die Web-App im Projekt apps-script nutzt kein DriveApp', () => {
-    for (const name of ['Code.gs', 'Restore.gs', 'Contracts.gs', 'ContractService.js', 'Payments.gs', 'PaymentRules.js', 'RentIncreaseReviews.gs', 'StandIdMigration.gs', 'Migration.gs.gs']) {
+    for (const name of ['Code.gs', 'Restore.gs', 'Contracts.gs', 'ContractService.js', 'Payments.gs', 'PaymentRules.js', 'SheetDates.js', 'RentIncreaseReviews.gs', 'StandIdMigration.gs', 'Migration.gs.gs']) {
       const source = readFileSync(new URL(`../apps-script/${name}`, import.meta.url), 'utf8');
       expect(source, name).not.toMatch(/\bDriveApp\b/);
     }

@@ -1546,12 +1546,8 @@ const uiService = {
 
   formatConsumptionRefreshTimestamp(value) {
     if (!value) return '';
-    const text = String(value).trim();
-    const match = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
-    if (match) {
-      return `${match[3]}.${match[2]}.${match[1]} ${match[4] || '00'}:${match[5] || '00'}`;
-    }
-    return text;
+    // berechnet_am kommt als Date-JSON (UTC) oder als Text; Anzeige in deutscher Zeit (SheetDates.js).
+    return sheetDates.display(value, 'timestamp');
   },
 
   updateConsumptionRefreshStatus(data) {

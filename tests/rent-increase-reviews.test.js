@@ -6,26 +6,26 @@ const source = readFileSync(new URL('../apps-script/RentIncreaseReviews.gs', imp
 
 function fixture() {
   const rows = [['pruefung_id', 'vertrag_id', 'signatur', 'status', 'erledigt_am', 'wiedervorlage_ab', 'erfasst_von', 'notiz', 'aktualisiert_am']];
+  const formats = {};
   const sheet = {
     getDataRange: () => ({ getValues: () => rows.map(row => row.slice()) }),
+    getLastRow: () => rows.length,
     appendRow: row => rows.push(row.slice()),
     getRange: (row, column, height, width) => ({
-      setValues: values => values.forEach((value, index) => { rows[row - 1 + index] = value.slice(); })
+      setValues: values => values.forEach((value, index) => { rows[row - 1 + index] = value.slice(); }),
+      setNumberFormat: format => { formats[row + ',' + column] = format; }
     })
   };
   const properties = { getProperty: name => name === 'CONTRACT_WRITE_TOKEN' ? 'contract-token' : '' };
+  // Wie Apps Script: Formatierung in Europe/Berlin.
   const Utilities = {
-    formatDate: (date, timezone, pattern) => {
-      const iso = date.toISOString();
-      if (pattern === 'yyyy-MM-dd') return iso.slice(0, 10);
-      return iso.slice(0, 19).replace('T', ' ');
-    }
+    formatDate: (date, timezone, pattern) => pattern === 'yyyy-MM-dd' ? sheetDates.dateKey(date) : sheetDates.timestampKey(date)
   };
   const runtime = new Function('PropertiesService', 'Utilities', 'SpreadsheetApp',
     `${shared};${source};return { handleRentIncreaseReviewWrite, addRentIncreaseReviewMonths };`
   )( { getScriptProperties: () => properties }, Utilities, { flush() {} } );
   const ss = { getSheetByName: name => name === 'MieterhöhungsPrüfungen' ? sheet : null };
-  return { rows, sheet, ss, runtime };
+  return { rows, sheet, ss, runtime, formats };
 }
 
 describe('Apps-Script Mieterhöhungsprüfungen', () => {
@@ -40,6 +40,26 @@ describe('Apps-Script Mieterhöhungsprüfungen', () => {
     expect(result.review.erledigt_am).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     expect(result.review.wiedervorlage_ab).toBe(runtime.addRentIncreaseReviewMonths(result.review.erledigt_am.slice(0, 10), 12));
     expect(rows).toHaveLength(2);
+  });
+
+  it('speichert Abschluss, Wiedervorlage und Aktualisierung als echte Daten (Datumsregel)', () => {
+    const { rows, ss, runtime, formats } = fixture();
+    const result = runtime.handleRentIncreaseReviewWrite(ss, { vertrag_id: 'V_1', signatur: 'sig' },
+      { id: 'd1', label: 'Admin', role: 'admin' });
+    const [header, stored] = rows;
+    const at = name => stored[header.indexOf(name)];
+    expect(at('erledigt_am')).toBeInstanceOf(Date);
+    expect(at('aktualisiert_am')).toBeInstanceOf(Date);
+    expect(at('wiedervorlage_ab')).toBeInstanceOf(Date);
+    expect(sheetDates.timestampKey(at('erledigt_am'))).toBe(result.review.erledigt_am);
+    expect(sheetDates.dateKey(at('wiedervorlage_ab'))).toBe(result.review.wiedervorlage_ab);
+    const col = name => '2,' + (header.indexOf(name) + 1);
+    expect(formats[col('erledigt_am')]).toBe('dd.MM.yyyy HH:mm:ss');
+    expect(formats[col('wiedervorlage_ab')]).toBe('dd.MM.yyyy');
+    expect(formats[col('aktualisiert_am')]).toBe('dd.MM.yyyy HH:mm:ss');
+    // Wiederholung erkennt die als Datum gespeicherte Wiedervorlage.
+    expect(runtime.handleRentIncreaseReviewWrite(ss, { vertrag_id: 'V_1', signatur: 'sig' },
+      { id: 'd1', label: 'Admin', role: 'admin' })).toMatchObject({ bereits_vorhanden: true });
   });
 
   it('erlaubt auch der Rolle erfassen den Prüfabschluss ohne Vertrags-Schreibrecht', () => {
