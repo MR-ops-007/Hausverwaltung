@@ -1092,6 +1092,36 @@ describe('contract view', () => {
       expect(fields['contract-message'].textContent).toBe('Bitte die markierten Felder prüfen.');
     });
 
+    it('Wechsel von Kalendertag (31) auf Werktag setzt den Wert auf den Standard 3', () => {
+      const { ui, fields } = setup({ ...current, erhoehungs_typ: 'Normal' }, { zahlungsziel_typ: 'KALENDERTAG', zahlungsziel_wert: '31' });
+      ui.updateDeadlineField();
+      expect(fields['contract-zahlungsziel_wert'].value).toBe('31');
+      expect(fields['contract-zahlungsziel_wert'].max).toBe('31');
+      fields['contract-zahlungsziel_typ'].value = 'WERKTAG';
+      ui.updateDeadlineField();
+      expect(fields['contract-zahlungsziel_wert'].value).toBe('3');
+      expect(fields['contract-zahlungsziel_wert'].max).toBe('23');
+    });
+
+    it('ungültiger Werktag wird beim Speichern am Feld markiert, nichts gesendet', async () => {
+      const contract = { ...current, erhoehungs_typ: 'Normal' };
+      const { ui, fields, saveContract } = setup(contract, { zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: '31', token: 'x' });
+      await ui.save(false);
+      expect(saveContract).not.toHaveBeenCalled();
+      expect(fields['contract-zahlungsziel_wert'].classes.has('field-invalid')).toBe(true);
+      expect(fields['contract-message'].textContent).toBe('Bitte einen Werktag zwischen 1 und 23 eingeben.');
+    });
+
+    it('der Schließen-Button leert die Meldung (echter Button mit Beschriftung)', () => {
+      const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+      const markup = source.match(/<button type="button" class="contract-status-close"[^>]*>/)[0];
+      expect(markup).toContain('aria-label="Meldung schließen"');
+      const handler = markup.match(/onclick="([^"]*)"/)[1];
+      const message = { textContent: 'Bitte die markierten Felder prüfen.' };
+      new Function('document', handler)({ getElementById: id => (id === 'contract-message' ? message : null) });
+      expect(message.textContent).toBe('');
+    });
+
     it('vorbelegtes Standard-Zahlungsziel gilt nicht als Änderung', () => {
       const { ui } = setup({ ...current }, {});
       const stored = { zahlungsziel_typ: '', zahlungsziel_wert: '' };

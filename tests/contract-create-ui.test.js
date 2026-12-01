@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const contractService = new Function(`${read('apps-script/ContractService.js')}; return contractService;`)();
-const realContractUi = new Function(`${read('contract-ui.js')}; return contractUiService;`)();
+const realContractUi = new Function('contractService', `${read('contract-ui.js')}; return contractUiService;`)(contractService);
 const NOW = new Date('2026-11-30T12:00:00Z');
 
 function setup({ vertraege, personen, einheiten } = {}) {
@@ -36,6 +36,8 @@ function setup({ vertraege, personen, einheiten } = {}) {
       return false;
     },
     deadlineLabel: type => realContractUi.deadlineLabel(type),
+    applyDeadlineType: (...args) => realContractUi.applyDeadlineType(...args),
+    deadlineProblem: (...args) => realContractUi.deadlineProblem(...args),
     render: () => { calls.renders++; },
     tenantLabel: contract => `Mieter ${contract.hauptperson_id}`,
     startLabel: contract => String(contract.start_datum).split('-').reverse().join('.')
@@ -258,5 +260,26 @@ describe('Vertragsanlage: Zahlungsziel (UX-1, U7)', () => {
     ui.updateDynamicParts();
     expect(fields['contract-create-zahlungsziel_wert-label'].textContent).toBe('Werktag (1–23)');
     expect(fields['contract-create-zahlungsziel_wert'].max).toBe('23');
+  });
+
+  it('setzt 31 beim Wechsel von Kalendertag auf Werktag auf den Standard 3 zurück', () => {
+    const { ui, fields } = setup();
+    fields['contract-create-zahlungsziel_typ'] = { value: 'KALENDERTAG' };
+    fields['contract-create-zahlungsziel_wert'] = { value: '31', max: '31' };
+    ui.updateDynamicParts();
+    expect(fields['contract-create-zahlungsziel_wert'].value).toBe('31');
+    fields['contract-create-zahlungsziel_typ'].value = 'WERKTAG';
+    ui.updateDynamicParts();
+    expect(fields['contract-create-zahlungsziel_wert'].value).toBe('3');
+  });
+
+  it('ungültiger Werktag wird beim Speichern am Feld markiert, nichts gesendet', async () => {
+    const { ui, calls, fields } = setup();
+    Object.entries({ ...baseValues, einheit_id: 'TEST_WE_07', zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: '31', token: 'x' })
+      .forEach(([name, value]) => { fields['contract-create-' + name] = { value: value ?? '' }; });
+    await ui.save();
+    expect(calls.saved).toHaveLength(0);
+    expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-zahlungsziel_wert']]);
+    expect(calls.invalid[0].text).toBe('Bitte einen Werktag zwischen 1 und 23 eingeben.');
   });
 });

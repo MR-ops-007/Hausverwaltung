@@ -195,11 +195,8 @@ const contractCreateUiService = {
     });
     const index = this.field('index');
     if (index) index.hidden = (this.field('erhoehungs_typ') || {}).value !== 'Index';
-    const deadlineType = (this.field('zahlungsziel_typ') || {}).value || 'WERKTAG';
-    const deadlineLabel = this.field('zahlungsziel_wert-label');
-    if (deadlineLabel) deadlineLabel.textContent = contractUiService.deadlineLabel(deadlineType);
-    const deadlineValue = this.field('zahlungsziel_wert');
-    if (deadlineValue) deadlineValue.max = deadlineType === 'KALENDERTAG' ? '31' : '23';
+    contractUiService.applyDeadlineType((this.field('zahlungsziel_typ') || {}).value || 'WERKTAG',
+      this.field('zahlungsziel_wert'), this.field('zahlungsziel_wert-label'));
     const total = this.field('total');
     if (total) {
       try {
@@ -301,13 +298,16 @@ const contractCreateUiService = {
     const staleBlock = dataService.staleWriteBlock ? dataService.staleWriteBlock() : '';
     if (staleBlock) { contractUiService.message(staleBlock, 'info'); return; }
     try {
-      const { mode, payload } = this.buildRequest(this.readValues(), this.ensureDraftIds());
-      const token = (this.field('token') || {}).value || '';
-      if (!token) {
-        contractUiService.reportInvalid([{ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um den Vertrag anzulegen.',
-          message: 'Bitte den Zugangsschlüssel für Vertragsänderungen eingeben (unten im Formular).' }]);
-        return;
+      const problems = [];
+      const deadline = contractUiService.deadlineProblem((this.field('zahlungsziel_typ') || {}).value || 'WERKTAG', this.field('zahlungsziel_wert'));
+      if (deadline) problems.push(deadline);
+      if (!((this.field('token') || {}).value || '')) {
+        problems.push({ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um den Vertrag anzulegen.',
+          message: 'Bitte den Zugangsschlüssel für Vertragsänderungen eingeben (unten im Formular).' });
       }
+      if (problems.length) { contractUiService.reportInvalid(problems); return; }
+      const { mode, payload } = this.buildRequest(this.readValues(), this.ensureDraftIds());
+      const token = this.field('token').value;
       this.busy = true;
       contractUiService.message(mode === 'MIETERWECHSEL' ? 'Mieterwechsel wird gespeichert …' : 'Neuvermietung wird gespeichert …', 'info');
       const result = await cloudService.saveNewContract({ ...payload, token });

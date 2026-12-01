@@ -95,6 +95,10 @@ const contractUiService = {
           text: 'Bitte einen Erhöhungstyp wählen (Normal, Staffel oder Index). Ohne ihn kann der Vertrag nicht gespeichert werden.' });
       }
     }
+    if (!isIndex && this.field('zahlungsziel_typ')) {
+      const deadline = this.deadlineProblem(this.field('zahlungsziel_typ').value, this.field('zahlungsziel_wert'));
+      if (deadline) problems.push(deadline);
+    }
     if (!this.field('token').value) {
       problems.push({ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
         message: 'Bitte den Zugangsschlüssel unter „Administratorzugang“ eingeben.' });
@@ -118,16 +122,44 @@ const contractUiService = {
     return type === 'KALENDERTAG' ? 'Kalendertag (1–31)' : 'Werktag (1–23)';
   },
 
-  updateDeadlineField() {
-    const type = this.field('zahlungsziel_typ').value;
-    const valueField = this.field('zahlungsziel_wert');
-    const label = document.getElementById('contract-zahlungsziel_wert-label');
-    if (label) label.textContent = this.deadlineLabel(type);
-    if (valueField) {
-      valueField.max = type === 'KALENDERTAG' ? '31' : '23';
-      valueField.min = '1';
-      valueField.step = '1';
+  deadlineMax(type) { return type === 'KALENDERTAG' ? 31 : 23; },
+
+  /**
+   * Beschriftung und Obergrenze an die Art des Zahlungsziels anpassen. Passt der bisherige Wert
+   * nicht mehr (z. B. 31 nach Wechsel auf Werktag), wird er auf den Standard der Art gesetzt.
+   * Gemeinsam für Vertragsbearbeitung und Vertragsanlage.
+   */
+  applyDeadlineType(type, valueField, label) {
+    const effective = type || 'WERKTAG';
+    const max = this.deadlineMax(effective);
+    if (label) label.textContent = this.deadlineLabel(effective);
+    if (!valueField) return;
+    valueField.max = String(max);
+    valueField.min = '1';
+    valueField.step = '1';
+    const number = Number(String(valueField.value || '').trim().replace(',', '.'));
+    if (String(valueField.value || '').trim() !== '' && (!Number.isInteger(number) || number < 1 || number > max)) {
+      valueField.value = String(contractService.paymentDeadlineValue('', effective));
     }
+  },
+
+  /** Feldbezogene Prüfung des Zahlungsziels; null, wenn der Wert passt. */
+  deadlineProblem(type, valueField) {
+    if (!valueField) return null;
+    const effective = type || 'WERKTAG';
+    try {
+      contractService.paymentDeadlineValue(valueField.value, effective);
+      return null;
+    } catch (error) {
+      return { element: valueField, text: effective === 'KALENDERTAG'
+        ? 'Bitte einen Kalendertag zwischen 1 und 31 eingeben.'
+        : 'Bitte einen Werktag zwischen 1 und 23 eingeben.' };
+    }
+  },
+
+  updateDeadlineField() {
+    this.applyDeadlineType(this.field('zahlungsziel_typ').value, this.field('zahlungsziel_wert'),
+      document.getElementById('contract-zahlungsziel_wert-label'));
   },
 
   objectId(contract) {
