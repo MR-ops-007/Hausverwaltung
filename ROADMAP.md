@@ -104,6 +104,10 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
   `Code.gs` auch in `Contracts.gs`, `RentIncreaseReviews.gs`, `Restore.gs` und
   `StandIdMigration.gs` interne Funktionen mit `_` kennzeichnen und die erlaubten
   Editor-Funktionen in `tests/backend-files.test.js` aufnehmen (Review PR #77).
+- **Zählerstand-Fehler mit Feldbezug im Backend:** `writeZaehlerstaende_` soll bei Eingabefehlern
+  `field` und `zaehler_id` zurückgeben; die App markiert dann das Eingabefeld des Zählers
+  (Oberfläche seit 4.8.23 vorbereitet und getestet). Abnahme mit einem echten Fehlerfall in TEST
+  (Review PR #79).
 - **Technische Pflege (P5):** Sheets-Spalte `monat` dauerhaft als Text `YYYY-MM`;
   Matrix-Skript `--explain`; Cache-Busting über zentrale Asset-Version; verbleibende
   `innerHTML`-Ausgaben auf Escaping prüfen; ungenutzte Dateien `js/app.js` und

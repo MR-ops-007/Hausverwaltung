@@ -40,6 +40,7 @@ Alle Deployments aktualisieren die bestehenden Bereitstellungen; die URLs bleibe
 
 | Datum | Version | Umgebung | Deployment-Version | Hinweis |
 | --- | --- | --- | --- | --- |
+| 2026-12-01 | 4.8.23 | TEST | `@20` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`a07e758`, 4.8.22 `@19`, alle Dateien und Manifest einzeln verglichen); Push aus dem PR-Stand von #79 (`283dfa6`); `npm run status`: Bereitstellung `@20`, Backend 4.8.23, anonym `UNAUTHORIZED`; offen: Abnahme der Fehlerfälle (falscher Vertragsschlüssel, Text im Betragsfeld, Indexanpassung ohne Häkchen, Zahlung mit Betrag 0, neue Person ohne Nachnamen) lokal gegen TEST; Rollback-Stand 4.8.22 `@19` |
 | 2026-12-01 | 4.8.22 | PROD | `@50` | **per `clasp` verifiziert:** PROD vorher bytegleich mit `main` vor dem Merge (`7ecbadf`, 4.8.21 `@49`, alle Dateien und Manifest einzeln verglichen); Push aus `main` nach Merge von PR #77 (`dd295c7`), 18 Dateien; `npm run status`: Bereitstellung `@50`, Backend 4.8.22, Code = `main`, anonym `UNAUTHORIZED`; Pages `dd295c7` ausgeliefert; keine Sicherungskopie und keine manuelle Funktion nötig (Verhalten unverändert); Trigger unverändert; Rollback-Stand 4.8.21 `@49` |
 | 2026-12-01 | 4.8.22 | TEST | `@19` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`7ecbadf`, 4.8.21 `@18`); Push aus dem PR-Stand von #77 (`6bc8842`), 18 Dateien inklusive der sieben neuen; `npm run status`: Bereitstellung `@19`, Backend 4.8.22 (Antwort aus der echten Apps-Script-Laufzeit mit allen Dateien), anonym `UNAUTHORIZED`; Smoke-Test am 2026-12-01 durch den Product Owner: Lesen, Zählerstand im Objekt `TEST` und Auswahlliste im Editor in Ordnung; Trigger unverändert; Rollback-Stand 4.8.21 `@18` |
 | 2026-12-01 | 4.8.21 | PROD | `@49` | **per `clasp` verifiziert:** PROD vorher bytegleich mit `main` vor dem Merge (`b43bfa0`, 4.8.20 `@48`); Push aus `main` nach Merge von PR #75 (`7ecbadf`), neue Datei `SheetDates.js`; `npm run status`: Bereitstellung `@49`, Backend 4.8.21, Code = `main`, anonym `UNAUTHORIZED`; Pages `7ecbadf` ausgeliefert; Sicherungskopie und `formatDateColumns()` am 2026-12-01 durch den Product Owner: 15 Werte umgewandelt (`Vertraege` 9, `Mietanpassungen` 4, `MieterhöhungsPrüfungen` 1, `MieterwechselProtokoll` 1; `Zahlungen`, `Zaehlerstaende`, Korrekturen und Views waren bereits Datumswerte), 16.545 Zellen formatiert, keine nicht lesbaren Werte; Rollback-Stand 4.8.20 `@48` |
@@ -72,7 +73,7 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
-## 4.8.23 · 2026-12-01 · lokal
+## 4.8.23 · 2026-12-01 · test
 
 Verständliche Fehlermeldungen mit Feldbezug (Paket UX-2 aus `docs/ux-check-20261201.md`).
 
