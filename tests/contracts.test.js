@@ -38,8 +38,8 @@ describe('contract domain rules', () => {
   it('supports legacy rows without new fields and preserves deposit fields', () => {
     const legacy = { ...current, erhoehungs_typ: 'Staffel', kaution_ist: 300 };
     delete legacy.index_basis_wert;
-    const patch = service.preparePatch(legacy, { vertrag_hinweis: 'Test', soll_nebenkosten: '210,50' });
-    expect(patch.soll_gesamt).toBe(810.5);
+    const patch = service.preparePatch(legacy, { vertrag_hinweis: 'Test', soll_nebenkosten: '200,00' });
+    expect(patch.soll_gesamt).toBe(800);
     expect({ ...legacy, ...patch }.kaution_ist).toBe(300);
     expect(patch).not.toHaveProperty('aktiv');
   });
@@ -963,7 +963,7 @@ describe('contract view', () => {
     const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, { value: first[key] ?? '' }]));
     fields['contract-token'] = { value: 'test-only' };
     fields['contract-message'] = { textContent: '' };
-    fields['contract-soll_nebenkosten'].value = '220';
+    fields['contract-vertrag_hinweis'].value = 'Neuer Hinweis';
     const ui = new Function('dataService', 'contractService', 'cloudService', 'document', `${source};return contractUiService;`)(
       dataService, service, { saveContract }, { getElementById: id => fields[id] });
     ui.selectedId = first.vertrag_id;
@@ -971,11 +971,11 @@ describe('contract view', () => {
     ui.render = vi.fn();
     const pending = ui.save(false);
     ui.selectedId = second.vertrag_id;
-    const changed = { ...first, soll_nebenkosten: 220, soll_gesamt: 820 };
+    const changed = { ...first, vertrag_hinweis: 'Neuer Hinweis', soll_gesamt: 820 };
     resolveSave({ vertrag: changed, anpassung: { anpassung_id: 'TEST_LOG' } });
     await pending;
     expect(saveContract.mock.calls[0][0].vertrag_id).toBe(first.vertrag_id);
-    expect(saveContract.mock.calls[0][0].data.soll_nebenkosten).toBe('220');
+    expect(saveContract.mock.calls[0][0].data).toEqual({ vertrag_hinweis: 'Neuer Hinweis' });
     expect(dataService.state.vertraege[0].soll_gesamt).toBe(820);
     expect(dataService.state.vertraege[1]).toEqual(second);
     expect(dataService.state.view_aktive_mieter[0].soll_gesamt).toBe(820);
@@ -991,7 +991,7 @@ describe('contract view', () => {
     const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, { value: first[key] ?? '' }]));
     fields['contract-token'] = { value: 'falsch' };
     fields['contract-message'] = { textContent: '' };
-    fields['contract-soll_nebenkosten'].value = '220';
+    fields['contract-vertrag_hinweis'].value = 'Neuer Hinweis';
     const saveContract = vi.fn().mockRejectedValue(new Error('Vertrags-Schreibzugriff nicht freigeschaltet.'));
     const ui = new Function('dataService', 'contractService', 'cloudService', 'document', `${source};return contractUiService;`)(
       dataService, service, { saveContract }, { getElementById: id => fields[id] });
@@ -1079,7 +1079,7 @@ describe('contract view', () => {
 
     it('fehlender Zugangsschlüssel: Bereich aufklappen, Feld markieren, nichts senden', async () => {
       const contract = { ...current, erhoehungs_typ: 'Normal' };
-      const { ui, fields, details, saveContract } = setup(contract, { soll_nebenkosten: '99' });
+      const { ui, fields, details, saveContract } = setup(contract, { vertrag_hinweis: 'Neu' });
       await ui.save(false);
       expect(saveContract).not.toHaveBeenCalled();
       expect(details.open).toBe(true);
@@ -1092,7 +1092,7 @@ describe('contract view', () => {
 
     it('fehlender Erhöhungstyp wird am Feld markiert und erklärt', async () => {
       const contract = { ...current, erhoehungs_typ: '' };
-      const { ui, fields, saveContract } = setup(contract, { soll_nebenkosten: '99', token: 'x' });
+      const { ui, fields, saveContract } = setup(contract, { vertrag_hinweis: 'Neu', token: 'x' });
       await ui.save(false);
       expect(saveContract).not.toHaveBeenCalled();
       expect(fields['contract-erhoehungs_typ'].classes.has('field-invalid')).toBe(true);
@@ -1102,7 +1102,7 @@ describe('contract view', () => {
 
     it('mehrere Probleme: alle markieren, erstes Feld fokussieren', async () => {
       const contract = { ...current, erhoehungs_typ: '' };
-      const { ui, fields } = setup(contract, { soll_nebenkosten: '99' });
+      const { ui, fields } = setup(contract, { vertrag_hinweis: 'Neu' });
       await ui.save(false);
       expect(fields['contract-erhoehungs_typ'].classes.has('field-invalid')).toBe(true);
       expect(fields['contract-token'].classes.has('field-invalid')).toBe(true);
@@ -1142,17 +1142,17 @@ describe('contract view', () => {
 
     it('unlesbare Eingabe im Zahlenfeld: „Bitte eine Zahl eingeben“ statt „fehlt“, nichts senden', async () => {
       const contract = { ...current, erhoehungs_typ: 'Normal' };
-      const { ui, fields, saveContract } = setup(contract, { soll_nebenkosten: '', token: 'x' });
-      fields['contract-soll_nebenkosten'].validity = { badInput: true };
+      const { ui, fields, saveContract } = setup(contract, { nk_betriebskosten: '', token: 'x' });
+      fields['contract-nk_betriebskosten'].validity = { badInput: true };
       await ui.save(false);
       expect(saveContract).not.toHaveBeenCalled();
-      expect(fields['contract-soll_nebenkosten'].classes.has('field-invalid')).toBe(true);
-      expect(fields['contract-message'].textContent).toBe('Nebenkosten gesamt: Bitte eine Zahl eingeben.');
+      expect(fields['contract-nk_betriebskosten'].classes.has('field-invalid')).toBe(true);
+      expect(fields['contract-message'].textContent).toBe('Betriebskosten: Bitte eine Zahl eingeben.');
     });
 
     it('ausgeblendete Indexbasis mit unlesbarer Eingabe blockiert einen Normal-Vertrag nicht', async () => {
       const contract = { ...current, erhoehungs_typ: 'Normal' };
-      const { ui, fields, saveContract } = setup(contract, { erhoehungs_typ: 'Normal', soll_nebenkosten: '210', token: 'x' });
+      const { ui, fields, saveContract } = setup(contract, { erhoehungs_typ: 'Normal', vertrag_hinweis: 'Neu', token: 'x' });
       fields['contract-index_basis_wert'].validity = { badInput: true };
       await ui.save(false);
       expect(saveContract).toHaveBeenCalledTimes(1);
@@ -1161,7 +1161,7 @@ describe('contract view', () => {
 
     it('bei Erhöhungstyp Index wird eine unlesbare Indexbasis markiert', async () => {
       const contract = { ...current, erhoehungs_typ: 'Index' };
-      const { ui, fields, saveContract } = setup(contract, { erhoehungs_typ: 'Index', soll_nebenkosten: '210', token: 'x' });
+      const { ui, fields, saveContract } = setup(contract, { erhoehungs_typ: 'Index', vertrag_hinweis: 'Neu', token: 'x' });
       fields['contract-index_basis_wert'].validity = { badInput: true };
       await ui.save(false);
       expect(saveContract).not.toHaveBeenCalled();
@@ -1494,10 +1494,12 @@ describe('UX-2: Fehler mit Feldbezug und verständliche Meldungen', () => {
   const fieldOf = fn => { try { fn(); } catch (error) { return { field: error.field, message: error.message }; } return null; };
 
   it('ContractService nennt das betroffene Feld', () => {
-    expect(fieldOf(() => service.preparePatch({ ...current, erhoehungs_typ: '' }, { soll_nebenkosten: 210 })))
+    expect(fieldOf(() => service.preparePatch({ ...current, erhoehungs_typ: '' }, { vertrag_hinweis: 'Neu' })))
       .toMatchObject({ field: 'erhoehungs_typ', message: expect.stringMatching(/Erhöhungstyp wählen/) });
+    expect(fieldOf(() => service.preparePatch(current, { nk_betriebskosten: 'abc' })))
+      .toMatchObject({ field: 'nk_betriebskosten', message: expect.stringMatching(/^Betriebskosten: Bitte eine Zahl ab 0/) });
     expect(fieldOf(() => service.preparePatch(current, { soll_nebenkosten: 'abc' })))
-      .toMatchObject({ field: 'soll_nebenkosten', message: expect.stringMatching(/^Nebenkosten gesamt: Bitte eine Zahl ab 0/) });
+      .toMatchObject({ field: 'soll_nebenkosten', message: expect.stringMatching(/^Nebenkosten gesamt lässt sich hier nicht ändern\. Bitte den Bereich „Miete ändern“/) });
     expect(fieldOf(() => service.preparePatch(current, { vertragsdokument_url: 'http://x.de' })))
       .toMatchObject({ field: 'vertragsdokument_url', message: expect.stringMatching(/https:\/\//) });
     expect(fieldOf(() => service.preparePatch(current, { zahlungsziel_typ: 'KALENDERTAG', zahlungsziel_wert: 40 })))
@@ -1550,7 +1552,7 @@ describe('UX-2: Fehler mit Feldbezug und verständliche Meldungen', () => {
     const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, { ...element('contract-' + key), value: first[key] ?? '' }]));
     fields['contract-token'] = { ...element('contract-token'), value: 'falsch' };
     fields['contract-message'] = { textContent: '', setAttribute() {} };
-    fields['contract-soll_nebenkosten'].value = '220';
+    fields['contract-vertrag_hinweis'].value = 'Neuer Hinweis';
     const failure = Object.assign(new Error('Der Zugangsschlüssel für Vertragsänderungen ist falsch. Bitte prüfen und erneut speichern.'), { field: 'token' });
     const saveContract = vi.fn().mockRejectedValue(failure);
     const document = { getElementById: id => fields[id] || null, createElement: () => ({ textContent: '', remove() {} }) };

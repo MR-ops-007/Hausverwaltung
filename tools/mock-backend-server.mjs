@@ -87,6 +87,7 @@ const state = {
   Haustechnik: [],
   'MieterhöhungsPrüfungen': [],
   MieterwechselProtokoll: [],
+  Mietanpassungen: [],
   _view_aktive_mieter: [1, 2, 3, 4, 5, 6].map(index => ({ objekt_id: 'TEST', einheit_id: `TEST_WE_0${index}`, vertrag_id: `TEST_V${index}`, mieter_name: ['Donald Duck', 'Mickey Mouse', 'Daisy Duck', 'Dagobert Duck', 'Gustav Gans', 'Tick Duck / Trick Duck'][index - 1], soll_gesamt: [650, 900, 750, 1450, 500, 800][index - 1] })).concat({ objekt_id: 'TEST', einheit_id: 'TEST_WE_07', vertrag_id: '', mieter_name: 'Leerstand', soll_gesamt: 0 }, tenantChangeFixture.activeViewRow),
   _view_verbrauch_monat: consumptionFixture._view_verbrauch_monat,
   _view_verbrauch_jahr: consumptionFixture._view_verbrauch_jahr,
@@ -114,13 +115,17 @@ function readView(view) {
     contract_writes: true,
     tenant_change_writes: true,
     new_lease_writes: true,
+    rent_change_writes: true,
     rent_increase_review_writes: true,
     payment_writes: true,
     payment_schema_ready: true,
     payment_schema_missing: [],
     stammdaten_view: true
   };
-  return Object.fromEntries(Object.entries(state).filter(([key]) => !key.startsWith('_')));
+  // Wie Sheets: jede Zeile hat alle Spalten des Blatts, leere als ''.
+  const complete = (name, rows) => SHEET_HEADERS[name]
+    ? rows.map(row => ({ ...Object.fromEntries(SHEET_HEADERS[name].map(key => [key, ''])), ...row })) : rows;
+  return Object.fromEntries(Object.entries(state).filter(([key]) => !key.startsWith('_')).map(([key, rows]) => [key, complete(key, rows)]));
 }
 
 function addMonths(dateText, months) {
@@ -247,7 +252,8 @@ const SHEET_HEADERS = {
   Vertragsparteien: ['vertrag_id', 'person_id', 'rolle', 'ordnet', 'vollmacht'],
   Personen: ['person_id', 'name', 'vorname'],
   Einheiten: ['einheit_id', 'objekt_id', 'typ', 'nummer'],
-  MieterwechselProtokoll: ['mieterwechsel_id', 'vertrag_alt_id', 'vertrag_neu_id', 'request_fingerprint', 'erfasst_am']
+  MieterwechselProtokoll: ['mieterwechsel_id', 'vertrag_alt_id', 'vertrag_neu_id', 'request_fingerprint', 'erfasst_am'],
+  Mietanpassungen: new Function(`${contractServiceSource}; return contractService.historyHeaders;`)()
 };
 
 function memorySheet(name) {
@@ -284,9 +290,9 @@ function memorySheet(name) {
 
 function runContractHandler(handlerName, payload) {
   const sheets = Object.fromEntries(Object.keys(SHEET_HEADERS).map(name => [name, memorySheet(name)]));
-  const token = String(payload.token || '');
+  const token = String(payload && payload.token || '');
   const handlers = new Function('PropertiesService', 'Utilities', 'SpreadsheetApp', 'getSheetData_', 'updateAktiveMieterView',
-    `${sheetDatesSource};${contractServiceSource};${constantTimeEqualsSource};${contractsSource};return { handleTenantChange, handleNewLease };`)(
+    `${sheetDatesSource};${contractServiceSource};${constantTimeEqualsSource};${contractsSource};return { handleTenantChange, handleNewLease, handleContractWrite, handleRentChange, applyDueRentChangesTo_ };`)(
     { getScriptProperties: () => ({ getProperty: () => token || null }) },
     { getUuid: () => `mock-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },
     { flush() {} },
@@ -299,7 +305,7 @@ function runContractHandler(handlerName, payload) {
   } catch (error) {
     // Rücknahme hat Contracts.gs erledigt; den Speicher trotzdem nachziehen.
     Object.values(sheets).forEach(sheet => sheet.save());
-    return { status: 'error', code: error.code, message: error.message, details: error.details };
+    return { status: 'error', code: error.code, field: error.field, message: error.message, details: error.details };
   }
 }
 
@@ -316,7 +322,12 @@ function handle(payload) {
     return { status: 'success', message: 'Mock-Zählerstand gespeichert.', angelegt: items.length, bereits_vorhanden: 0, ueberschrieben: 0 };
   }
   if (payload?.typ === 'VERTRAG_AKTUALISIEREN' || payload?.typ === 'INDEX_ANWENDEN') {
-    return { status: 'success', message: 'Mock-Vertrag gespeichert.', vertrag: {}, anpassung: {} };
+    return runContractHandler('handleContractWrite', payload);
+  }
+  if (payload?.typ === 'MIETE_AENDERN') return runContractHandler('handleRentChange', payload);
+  // Nur im Mock: tägliche Übernahme manuell auslösen (optional mit `heute`, z. B. '2027-01-01').
+  if (payload?.typ === 'MOCK_MIETAENDERUNGEN_UEBERNEHMEN') {
+    return runContractHandler('applyDueRentChangesTo_', payload.heute ? new Date(payload.heute + 'T12:00:00') : new Date());
   }
   return { status: 'error', code: 'UNKNOWN_TYPE', message: 'Unbekannter Mock-Vorgang.' };
 }

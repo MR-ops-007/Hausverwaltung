@@ -75,6 +75,8 @@ vorbelegt) umgesetzt; UX-2 (Feldbezug, verständliche Texte) in Arbeit (Backend 
 **Ziel:** Mietänderungen, Indexanpassungen und Staffeln mit „gilt ab“ erfassen, auch im Voraus
 und rückwirkend. Plan und Entscheidungen des Product Owners: `docs/p6-8-mietaenderung-wirksamkeit.md`.
 Das Cockpit (P6.8d) ist optional und wird erst nach Erklärung des Konzepts umgesetzt.
+Stand 2026-12-02: P6.8a (Backend 4.8.24, „Miete ändern“, Korrektur, Stornieren, tägliche Übernahme)
+liegt als PR vor; P6.8b (Saldo) bis P6.8d folgen.
 
 ## Weitere offene Pakete
 

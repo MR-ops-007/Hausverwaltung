@@ -24,7 +24,7 @@ var sheetDates = (() => {
     Zaehlerstaende: { zeitstempel: 'timestamp' },
     Zaehlerstand_Korrekturen: { korrigiert_am: 'timestamp' },
     'MieterhöhungsPrüfungen': { erledigt_am: 'timestamp', wiedervorlage_ab: 'date', aktualisiert_am: 'timestamp' },
-    Mietanpassungen: { erfasst_am: 'timestamp', wirksam_ab: 'date', zugang_datum: 'date' },
+    Mietanpassungen: { erfasst_am: 'timestamp', wirksam_ab: 'date', zugang_datum: 'date', status_am: 'timestamp' },
     MieterwechselProtokoll: { erfasst_am: 'timestamp' },
     _view_aktive_mieter: { start_datum: 'date' },
     _view_verbrauch_monat: VERBRAUCH_VIEW,

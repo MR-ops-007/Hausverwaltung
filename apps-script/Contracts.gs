@@ -25,10 +25,25 @@ function prepareContractSchema() {
     }
     objectSheet.getRange(1, objectHeaders.length + 1, 1, missingObjectFields.length).setValues([missingObjectFields]);
   }
-  if (!ss.getSheetByName('Mietanpassungen')) {
-    ss.insertSheet('Mietanpassungen').getRange(1, 1, 1, contractService.historyHeaders.length)
-      .setValues([contractService.historyHeaders]);
+  let historySheet = ss.getSheetByName('Mietanpassungen');
+  let missingHistoryHeaders = [];
+  if (!historySheet) {
+    historySheet = ss.insertSheet('Mietanpassungen');
+    historySheet.getRange(1, 1, 1, contractService.historyHeaders.length).setValues([contractService.historyHeaders]);
+  } else {
+    // P6.8a (4.8.24): status, grund, korrigiert_id, status_am ergänzen. Bestandszeilen ohne Status gelten als WIRKSAM.
+    const lastColumn = historySheet.getLastColumn();
+    const existing = lastColumn ? historySheet.getRange(1, 1, 1, lastColumn).getValues()[0].map(String) : [];
+    missingHistoryHeaders = contractService.historyHeaders.filter(header => existing.indexOf(header) === -1);
+    if (missingHistoryHeaders.length) {
+      if (historySheet.getMaxColumns() < existing.length + missingHistoryHeaders.length) {
+        historySheet.insertColumnsAfter(historySheet.getMaxColumns(), existing.length + missingHistoryHeaders.length - historySheet.getMaxColumns());
+      }
+      historySheet.getRange(1, existing.length + 1, 1, missingHistoryHeaders.length).setValues([missingHistoryHeaders]);
+    }
   }
+  const historyHeaders = historySheet.getRange(1, 1, 1, historySheet.getLastColumn()).getValues()[0].map(String);
+  applySheetDateFormats(historySheet, 'Mietanpassungen', historyHeaders, 2, Math.max(0, historySheet.getMaxRows() - 1));
   if (!ss.getSheetByName('MieterwechselProtokoll')) {
     ss.insertSheet('MieterwechselProtokoll').getRange(1, 1, 1, contractService.tenantChangeProtocolHeaders.length)
       .setValues([contractService.tenantChangeProtocolHeaders]);
@@ -43,7 +58,7 @@ function prepareContractSchema() {
     .getValues()[0].map(String);
   // Datumsregel (SheetDates.js): Datums- und Zeitspalten als Datum formatieren, nicht als Text.
   applySheetDateFormats(reviewSheet, 'MieterhöhungsPrüfungen', reviewHeaders, 2, Math.max(0, reviewSheet.getMaxRows() - 1));
-  return { addedHeaders: missing, addedObjectHeaders: missingObjectFields };
+  return { addedHeaders: missing, addedObjectHeaders: missingObjectFields, addedHistoryHeaders: missingHistoryHeaders };
 }
 
 function contractWriteFailure(code, message, details, field) {
@@ -535,9 +550,77 @@ function handleNewLease(ss, payload) {
     neue_personen: resolved.newPersons, warnings: periodResult.warnings || [], view_warning: viewWarning };
 }
 
-function handleContractWrite(ss, payload) {
+/** Vertrags-Schreibschlüssel prüfen (nur Rolle admin erreicht die Vertragswege, siehe canWriteType_). */
+function assertContractWriteToken_(payload) {
   const configuredToken = PropertiesService.getScriptProperties().getProperty('CONTRACT_WRITE_TOKEN');
-  if (!configuredToken || !constantTimeEquals_(payload.token, configuredToken)) throw contractWriteFailure('CONTRACT_WRITE_FORBIDDEN', 'Der Zugangsschlüssel für Vertragsänderungen ist falsch. Bitte prüfen und erneut speichern.', null, 'token');
+  if (!configuredToken || !constantTimeEquals_(payload.token, configuredToken)) {
+    throw contractWriteFailure('CONTRACT_WRITE_FORBIDDEN', 'Der Zugangsschlüssel für Vertragsänderungen ist falsch. Bitte prüfen und erneut speichern.', null, 'token');
+  }
+}
+
+/** Zeilen eines Blatts als Datensätze mit Zeilennummer (`_row`, 1-basiert). */
+function contractSheetRecords_(rows) {
+  const headers = (rows[0] || []).map(String);
+  return rows.slice(1).map((row, index) => {
+    const item = { _row: index + 2 };
+    headers.forEach((header, column) => { item[header] = row[column]; });
+    return item;
+  });
+}
+
+/** Verlaufszeile ohne interne Felder (Antwort an die App). */
+function historyRecordPublic_(record) {
+  const result = Object.assign({}, record);
+  delete result._row;
+  return result;
+}
+
+/**
+ * Schreibt eine Vertragsänderung mit Verlauf. Sheets kennt keine Transaktionen: Bei einem Fehler
+ * werden nur die berührten Zellen (inklusive Formeln und Format) zurückgesetzt und eine angehängte
+ * Verlaufszeile entfernt.
+ * change = { sheet, rowNumber, headers, patch, history, historyHeaders,
+ *            appendEntry?, historyRowNumber?, historyUpdate? }
+ */
+function writeContractChange_(change) {
+  const patch = change.patch || {};
+  const update = change.historyUpdate || {};
+  const remember = (cell, kind) => ({ cell, kind, value: cell.getValue(), formula: cell.getFormula ? cell.getFormula() : '', format: cell.getNumberFormat() });
+  const contractCells = Object.keys(patch).map(key => Object.assign(
+    remember(change.sheet.getRange(change.rowNumber, change.headers.indexOf(key) + 1), sheetDates.kind('Vertraege', key)), { key }));
+  const historyCells = Object.keys(update).map(key => Object.assign(
+    remember(change.history.getRange(change.historyRowNumber, change.historyHeaders.indexOf(key) + 1), sheetDates.kind('Mietanpassungen', key)), { key }));
+  const appendRow = change.appendEntry ? change.history.getLastRow() + 1 : 0;
+  try {
+    contractCells.forEach(item => {
+      const value = patch[item.key];
+      item.cell.setValue(typeof value === 'string' && value.startsWith('=') ? "'" + value : contractSheetValue_(item.key, value));
+      if (item.kind === 'date') item.cell.setNumberFormat(sheetDates.FORMATS.date);
+    });
+    historyCells.forEach(item => {
+      item.cell.setValue(sheetDates.toCell(update[item.key], item.kind));
+      if (item.kind) item.cell.setNumberFormat(sheetDates.FORMATS[item.kind]);
+    });
+    if (appendRow) {
+      const entry = change.appendEntry;
+      change.history.getRange(appendRow, 1, 1, change.historyHeaders.length).setValues([sheetDates.rowToCells('Mietanpassungen', change.historyHeaders,
+        change.historyHeaders.map(header => entry[header] === undefined ? '' : entry[header]))]);
+      applySheetDateFormats(change.history, 'Mietanpassungen', change.historyHeaders, appendRow, 1);
+    }
+    SpreadsheetApp.flush();
+  } catch (error) {
+    contractCells.concat(historyCells).forEach(item => {
+      item.cell.setValue(item.formula || item.value);
+      if (item.kind) item.cell.setNumberFormat(item.format);
+    });
+    if (appendRow) change.history.getRange(appendRow, 1, 1, change.historyHeaders.length).clearContent();
+    throw error;
+  }
+  return Object.keys(patch);
+}
+
+function handleContractWrite(ss, payload) {
+  assertContractWriteToken_(payload);
   const sheet = ss.getSheetByName('Vertraege');
   const history = ss.getSheetByName('Mietanpassungen');
   if (!sheet || !history) throw contractSetupFailure_('CONTRACT_SCHEMA_MISSING', 'Blatt Vertraege oder Mietanpassungen fehlt');
@@ -557,17 +640,14 @@ function handleContractWrite(ss, payload) {
     ? contractService.prepareIndex(current, input, unit)
     : contractService.preparePatch(current, input);
   if (isIndex && !contractService.isCurrentlyActive(current)) throw new Error('Die Indexanpassung ist nur bei einem aktiven Vertrag möglich.');
-  const rentChanged = String(patch.soll_kaltmiete) !== String(current.soll_kaltmiete);
-  if (!isIndex && rentChanged && current.soll_kaltmiete !== '' && current.soll_kaltmiete != null) {
-    patch.letzte_anpassung = contractService.iso(contractService.date(new Date()));
-  }
   // Write real changes only; a save without changes must not create a history entry.
   Object.keys(patch).forEach(key => { if (contractService.same(patch[key], current[key])) delete patch[key]; });
   if (!Object.keys(patch).length) throw new Error('Keine Änderungen zu speichern.');
   const keys = Object.keys(patch);
   keys.forEach(key => { if (headers.indexOf(key) < 0) throw contractSetupFailure_('CONTRACT_SCHEMA_MISSING', 'Spalte ' + key + ' fehlt im Blatt Vertraege'); });
-  const historyHeaders = history.getRange(1, 1, 1, history.getLastColumn()).getValues()[0];
-  contractService.historyHeaders.forEach(header => {
+  const historyHeaders = history.getRange(1, 1, 1, history.getLastColumn()).getValues()[0].map(String);
+  // Die Spalten aus 4.8.24 (status …) sind hier nicht Pflicht, damit dieser Weg auch vor prepareContractSchema() läuft.
+  contractService.historyBaseHeaders.forEach(header => {
     if (!historyHeaders.includes(header)) throw contractSetupFailure_('CONTRACT_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt Mietanpassungen');
   });
   const next = Object.assign({}, current, patch);
@@ -577,33 +657,153 @@ function handleContractWrite(ss, payload) {
     wirksam_ab: isIndex ? input.wirksam_ab : '', zugang_datum: isIndex ? input.zugang_datum : '',
     erklaerung_url: isIndex ? input.erklaerung_url : '',
     index_neu_monat: isIndex ? input.index_neu_monat : '', index_neu_wert: isIndex ? input.index_neu_wert : '',
-    index_reihe: next.index_reihe || '', vorher_json: contractService.snapshot(current), nachher_json: contractService.snapshot(next)
+    index_reihe: next.index_reihe || '', vorher_json: contractService.snapshot(current), nachher_json: contractService.snapshot(next),
+    status: 'WIRKSAM'
   };
-  // Sheets has no transactions. Restore only touched cells (including formulas) on failure.
-  const previousCells = keys.map(key => {
-    const cell = sheet.getRange(rowIndex + 1, headers.indexOf(key) + 1);
-    return { cell: cell, value: cell.getValue(), formula: cell.getFormula(), format: cell.getNumberFormat(), date: sheetDates.kind('Vertraege', key) === 'date' };
-  });
-  const historyRow = history.getLastRow() + 1;
-  try {
-    keys.forEach((key, index) => {
-      const value = patch[key];
-      previousCells[index].cell.setValue(typeof value === 'string' && value.startsWith('=') ? "'" + value : contractSheetValue_(key, value));
-      if (previousCells[index].date) previousCells[index].cell.setNumberFormat(sheetDates.FORMATS.date);
-    });
-    history.getRange(historyRow, 1, 1, historyHeaders.length).setValues([sheetDates.rowToCells('Mietanpassungen', historyHeaders,
-      historyHeaders.map(header => entry[header] === undefined ? '' : entry[header]))]);
-    applySheetDateFormats(history, 'Mietanpassungen', historyHeaders, historyRow, 1);
-    SpreadsheetApp.flush();
-  } catch (error) {
-    previousCells.forEach(previous => {
-      previous.cell.setValue(previous.formula || previous.value);
-      if (previous.date) previous.cell.setNumberFormat(previous.format);
-    });
-    history.getRange(historyRow, 1, 1, historyHeaders.length).clearContent();
-    throw error;
-  }
+  writeContractChange_({ sheet, rowNumber: rowIndex + 1, headers, patch, history, historyHeaders, appendEntry: entry });
   let viewWarning = '';
   try { updateAktiveMieterView(); } catch (error) { viewWarning = error && error.message ? error.message : String(error); }
   return { status: 'success', vertrag: contractStoredRecord_(next, keys), anpassung: entry, view_warning: viewWarning };
+}
+
+/** Vertrag und Verlauf für „Miete ändern“ und die tägliche Übernahme lesen. */
+function readRentChangeSheets_(ss, codePrefix) {
+  const sheet = ss.getSheetByName('Vertraege');
+  const history = ss.getSheetByName('Mietanpassungen');
+  if (!sheet || !history) throw contractSetupFailure_(codePrefix + '_SCHEMA_MISSING', 'Blatt Vertraege oder Mietanpassungen fehlt');
+  const rows = sheet.getDataRange().getValues();
+  if (!rows.length) throw contractSetupFailure_(codePrefix + '_SCHEMA_MISSING', 'Blatt Vertraege ohne Kopfzeile');
+  const headers = rows[0].map(String);
+  ['vertrag_id', 'soll_kaltmiete', 'soll_nebenkosten', 'soll_gesamt', 'letzte_anpassung'].forEach(header => {
+    if (headers.indexOf(header) < 0) throw contractSetupFailure_(codePrefix + '_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt Vertraege');
+  });
+  const historyRows = history.getDataRange().getValues();
+  const historyHeaders = (historyRows[0] || []).map(String);
+  contractService.historyHeaders.forEach(header => {
+    if (historyHeaders.indexOf(header) < 0) {
+      throw contractSetupFailure_(codePrefix + '_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt Mietanpassungen; prepareContractSchema() ausführen');
+    }
+  });
+  return { sheet, history, headers, contracts: contractSheetRecords_(rows), historyHeaders, historyRecords: contractSheetRecords_(historyRows) };
+}
+
+/**
+ * Miete ändern (P6.8a, ab 4.8.24), Typ MIETE_AENDERN mit data.aktion:
+ * - NEU: neue Miete ab `wirksam_ab`. Zukunft → Verlauf GEPLANT, Vertraege bleibt; heute oder
+ *   früher → WIRKSAM, Vertraege sofort (rückwirkend nur mit Bestätigung).
+ * - KORREKTUR: berichtigt die geltende Stufe für denselben Zeitraum (Pflicht: grund).
+ * - STORNO: setzt eine geplante Änderung auf STORNIERT; die Zeile bleibt.
+ * Läuft im doPost-Lock; `erwarteter_stand` schützt vor gleichzeitigen Änderungen.
+ */
+function handleRentChange(ss, payload, now) {
+  assertContractWriteToken_(payload);
+  const today = now || new Date();
+  const data = readRentChangeSheets_(ss, 'RENT_CHANGE');
+  const matches = data.contracts.filter(item => String(item.vertrag_id) === String(payload.vertrag_id));
+  if (matches.length !== 1) throw contractWriteFailure('RENT_CHANGE_NOT_UNIQUE', 'Der Vertrag ist im Blatt Vertraege nicht eindeutig zu finden. Bitte den Administrator informieren.');
+  const record = matches[0];
+  const rowNumber = record._row;
+  const current = historyRecordPublic_(record);
+  if (payload.erwarteter_stand !== contractService.snapshot(current)) {
+    throw contractWriteFailure('CONTRACT_STALE', 'Der Vertrag wurde inzwischen an anderer Stelle geändert. Bitte die App neu laden und die Änderung erneut eintragen.');
+  }
+  const input = payload.data || {};
+  const action = String(input.aktion || 'NEU').trim().toUpperCase();
+  const history = data.historyRecords;
+
+  if (action === 'STORNO') {
+    let row;
+    try { row = contractService.prepareRentCancel(current, input, history); } catch (error) {
+      throw contractWriteFailure('RENT_CHANGE_INVALID', String(error.message || error), null, error.field);
+    }
+    const update = { status: 'STORNIERT', status_am: today.toISOString() };
+    writeContractChange_({ sheet: data.sheet, rowNumber, headers: data.headers, patch: {}, history: data.history,
+      historyHeaders: data.historyHeaders, historyRowNumber: row._row, historyUpdate: update });
+    const stored = sheetDates.recordToCells('Mietanpassungen', Object.assign(historyRecordPublic_(row), update), ['status_am']);
+    return { status: 'success', message: 'Geplante Mietänderung storniert.', vertrag: current, anpassung: stored };
+  }
+  if (action !== 'NEU' && action !== 'KORREKTUR') throw contractWriteFailure('RENT_CHANGE_INVALID', 'Interner Fehler: Unbekannte Art der Mietänderung. Bitte die App neu laden.');
+
+  let prepared;
+  try {
+    prepared = action === 'KORREKTUR'
+      ? contractService.prepareRentCorrection(current, input, history, today)
+      : contractService.prepareRentChange(current, input, history, today);
+  } catch (error) {
+    throw contractWriteFailure('RENT_CHANGE_INVALID', String(error.message || error), null, error.field);
+  }
+  const next = Object.assign({}, current, prepared.patch);
+  const isCorrection = action === 'KORREKTUR';
+  const effective = isCorrection || prepared.status === 'WIRKSAM';
+  const entry = {
+    anpassung_id: Utilities.getUuid(), vertrag_id: current.vertrag_id,
+    art: isCorrection ? 'KORREKTUR' : 'MIETAENDERUNG', erfasst_am: today.toISOString(),
+    wirksam_ab: isCorrection ? prepared.gilt_ab : prepared.wirksam_ab,
+    zugang_datum: isCorrection ? '' : prepared.zugang_datum,
+    erklaerung_url: isCorrection ? '' : prepared.erklaerung_url,
+    index_neu_monat: '', index_neu_wert: '', index_reihe: current.index_reihe || '',
+    vorher_json: contractService.snapshot(current), nachher_json: contractService.snapshot(next),
+    status: effective ? 'WIRKSAM' : 'GEPLANT', grund: isCorrection ? prepared.grund : '',
+    korrigiert_id: isCorrection ? prepared.korrigiert_id : '', status_am: effective ? today.toISOString() : ''
+  };
+  // Nur echte Änderungen in Vertraege schreiben; eine geplante Änderung lässt Vertraege unverändert.
+  const patch = {};
+  if (effective) {
+    Object.keys(prepared.patch).forEach(key => { if (!contractService.same(prepared.patch[key], current[key])) patch[key] = prepared.patch[key]; });
+  }
+  const keys = writeContractChange_({ sheet: data.sheet, rowNumber, headers: data.headers, patch, history: data.history,
+    historyHeaders: data.historyHeaders, appendEntry: entry });
+  let viewWarning = '';
+  if (keys.length) {
+    try { updateAktiveMieterView(); } catch (error) { viewWarning = error && error.message ? error.message : String(error); }
+  }
+  const message = isCorrection ? 'Korrektur gespeichert.'
+    : entry.status === 'GEPLANT' ? 'Mietänderung geplant ab ' + contractService.german(prepared.wirksam_ab) + '.'
+      : 'Neue Miete gilt ab ' + contractService.german(prepared.wirksam_ab) + '.';
+  return { status: 'success', message, vertrag: keys.length ? contractStoredRecord_(next, keys) : current,
+    anpassung: sheetDates.recordToCells('Mietanpassungen', entry), view_warning: viewWarning };
+}
+
+/**
+ * Übernimmt fällige geplante Mietänderungen (status GEPLANT, wirksam_ab ≤ heute) in Vertraege.
+ * Idempotent: Eine übernommene Zeile steht danach auf WIRKSAM und wird nicht erneut angewandt.
+ * Läuft nur unter dem Script-Lock (applyDueRentChanges in Mietaenderungen.gs). Ein Fehler bei
+ * einem Eintrag wird zurückgenommen und gemeldet; die übrigen laufen weiter.
+ */
+function applyDueRentChangesTo_(ss, now) {
+  const today = contractService.iso(contractService.date(now));
+  let data;
+  try { data = readRentChangeSheets_(ss, 'RENT_CHANGE'); } catch (error) {
+    return { status: 'skipped', reason: 'SCHEMA_MISSING', message: String(error.message || error), applied: [], errors: [] };
+  }
+  const due = data.historyRecords
+    .filter(row => contractService.historyStatus(row) === 'GEPLANT' && String(row.art).trim().toUpperCase() === 'MIETAENDERUNG')
+    .map(row => ({ row, date: contractService.dayKey(row.wirksam_ab) }))
+    .filter(item => item.date && item.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.row._row - b.row._row);
+  const applied = [];
+  const errors = [];
+  due.forEach(item => {
+    const row = item.row;
+    try {
+      const matches = data.contracts.filter(contract => String(contract.vertrag_id) === String(row.vertrag_id));
+      if (matches.length !== 1) throw new Error('Vertrag ' + row.vertrag_id + ' ist im Blatt Vertraege nicht eindeutig zu finden.');
+      const contract = matches[0];
+      const after = contractService.parseSnapshot(row.nachher_json);
+      if (!after) throw new Error('Die geplanten Beträge sind nicht lesbar.');
+      const amounts = contractService.rentAmounts(after.soll_kaltmiete, after.soll_nebenkosten);
+      const target = Object.assign({}, amounts, { soll_gesamt: contractService.money(amounts.soll_kaltmiete + amounts.soll_nebenkosten) });
+      if (!contractService.same(amounts.soll_kaltmiete, contract.soll_kaltmiete)) target.letzte_anpassung = item.date;
+      const patch = {};
+      Object.keys(target).forEach(key => { if (!contractService.same(target[key], contract[key])) patch[key] = target[key]; });
+      writeContractChange_({ sheet: data.sheet, rowNumber: contract._row, headers: data.headers, patch, history: data.history,
+        historyHeaders: data.historyHeaders, historyRowNumber: row._row, historyUpdate: { status: 'WIRKSAM', status_am: new Date(now.getTime()).toISOString() } });
+      Object.keys(patch).forEach(key => { contract[key] = contractSheetValue_(key, patch[key]); });
+      row.status = 'WIRKSAM';
+      applied.push({ anpassung_id: String(row.anpassung_id), vertrag_id: String(row.vertrag_id), wirksam_ab: item.date, geaendert: Object.keys(patch) });
+    } catch (error) {
+      errors.push({ anpassung_id: String(row.anpassung_id), vertrag_id: String(row.vertrag_id), message: String(error && error.message || error) });
+    }
+  });
+  return { status: errors.length ? 'partial' : 'success', applied, errors };
 }

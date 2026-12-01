@@ -1,6 +1,7 @@
 # P6.8 – Mietänderung mit Wirksamkeitsdatum (Plan)
 
-Stand: 2026-12-01, Planung mit Entscheidungen des Product Owners, noch nicht umgesetzt.
+Stand: 2026-12-02, Planung mit Entscheidungen des Product Owners. P6.8a ist mit Backend 4.8.24 umgesetzt
+(noch nicht gemergt/deployt); P6.8b–d sind offen.
 
 ## Ausgangslage
 
@@ -58,6 +59,12 @@ Stand: 2026-12-01, Planung mit Entscheidungen des Product Owners, noch nicht umg
 | Nachweis | Ein Link reicht. Fehlt er, erscheint die Änderung als „Nachweis offen“. Das blockiert nichts. |
 | Cockpit | Optional. Vor der Umsetzung wird das Konzept dem Product Owner erklärt und von ihm freigegeben. |
 
+## Weitere Entscheidung (2026-12-02)
+
+| Frage | Entscheidung |
+| --- | --- |
+| Tippfehler in der Miete | Jede Mietänderung läuft über „Miete ändern“ mit „gilt ab“. Ein falsch erfasster Betrag wird über „Korrektur (Tippfehler)“ berichtigt: Er gilt für denselben Zeitraum wie der falsche, braucht einen Grund und erzeugt keinen neuen Mietwechsel. Geplante Änderungen werden nicht korrigiert, sondern storniert und neu angelegt. |
+
 ## Umsetzung in Schritten
 
 1. **P6.8a Backend und Formular:**
@@ -65,9 +72,16 @@ Stand: 2026-12-01, Planung mit Entscheidungen des Product Owners, noch nicht umg
      Nebenkosten, „gilt ab“ (vorbelegt: nächster Monatserster), optional ein Link zum Schreiben
      und das Zugangsdatum.
    - Typ `MIETE_AENDERN` im Backend mit Rollback wie bei `VERTRAG_AKTUALISIEREN`.
-   - Trigger `applyDueRentChanges()` mit Einrichtung über `setupTriggers`.
+   - Trigger `applyDueRentChanges()` (`Mietaenderungen.gs`) mit Einrichtung über
+     `installDailyRentChangeTrigger()`.
    - Der Verlauf zeigt geplante Änderungen mit „Stornieren“.
    - Die Datumsregel aus 4.8.21 gilt (`wirksam_ab`/`zugang_datum` als Datum).
+   - Umgesetzt in 4.8.24 zusätzlich: Korrektur der geltenden Stufe; Vorschau der betroffenen
+     Monate mit Differenz und Bestätigung bei rückwirkender Änderung; Soll-Historie mit
+     Folgemonat-Regel. „Vertragsdaten speichern“ ändert keine Mietbeträge mehr.
+   - Offen aus dem Plan: Die Absicherung im Lesezugriff `dashboard` (fällige, nicht übernommene
+     Änderungen melden) ist noch nicht im Backend; die App zeigt im Verlauf einen Hinweis, wenn
+     eine geplante Änderung fällig, aber noch nicht übernommen ist.
 2. **P6.8b Rückwirkung:** Vorschau der betroffenen Monate und Differenz, Bestätigung,
    Auswirkung in der Soll-Historie und im Saldo.
 3. **P6.8c Index und Staffel:** Indexanpassung vorab erfassen (`GEPLANT`), Staffeln als Folge
@@ -84,5 +98,5 @@ Stand: 2026-12-01, Planung mit Entscheidungen des Product Owners, noch nicht umg
   ausgeführt; Rollback bei Schreibfehler; Soll-Historie je Monat.
 - TEST-Abnahme:
   - Je eine künftige, eine heutige und eine rückwirkende Änderung erfassen.
-  - Den Trigger manuell ausführen (`applyDueRentChanges()` in `Code.gs`).
+  - Den Trigger manuell ausführen (`applyDueRentChanges()` in `Mietaenderungen.gs`).
   - In der Matrix und im Blatt `Mietanpassungen` prüfen, ab wann die neue Miete gilt.

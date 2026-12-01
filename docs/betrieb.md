@@ -459,8 +459,9 @@ nicht nötig. Die Tags wurden am 2026-11-27 nach Freigabe gesetzt und gepusht.
    Bereitstellung die API-URL aktualisieren.
 5. `prepareContractSchema()` einmal manuell ausführen. Die Funktion legt bei 4.8.13
    zusätzlich `MieterwechselProtokoll`, bei 4.8.15 das Blatt
-   `MieterhöhungsPrüfungen` und bei 4.8.16 die optionalen Regelspalten im Blatt
-   `Objekte` an; sie wird nicht automatisch durch einen API-Aufruf gestartet.
+   `MieterhöhungsPrüfungen`, bei 4.8.16 die optionalen Regelspalten im Blatt
+   `Objekte` und bei 4.8.24 die Verlaufsspalten `status`, `grund`, `korrigiert_id` und
+   `status_am` in `Mietanpassungen` an; sie wird nicht automatisch durch einen API-Aufruf gestartet.
    Vorher im Backup-Projekt der Umgebung `createManualBackup()` (Datei `Backup.js`)
    als Rückfallstand ausführen (`docs/backup-restore.md`).
 6. `installDailyViewTrigger()` einmal manuell ausführen und die Rückmeldung
@@ -470,6 +471,10 @@ nicht nötig. Die Tags wurden am 2026-11-27 nach Freigabe gesetzt und gepusht.
    und schützt damit den vollständigen View-Refresh; ein wegen eines belegten Locks
    übersprungener Lauf wird protokolliert. Die Apps-Script-Zeitzone muss auf `Europe/Berlin`
    stehen.
+   Ab 4.8.24 zusätzlich `installDailyRentChangeTrigger()` (`Mietaenderungen.gs`) einmal
+   ausführen: genau ein täglicher Trigger für `applyDueRentChanges()`, der fällige geplante
+   Mietänderungen übernimmt (wartet bis zu 2 Minuten auf den Script-Lock, läuft nicht während
+   einer Rücksicherung).
 7. Den täglichen Handler einmal manuell auslösen und `_view_aktive_mieter` prüfen. Die
    aktuellen Mieter müssen weiterhin enthalten sein. Das Ereignisobjekt eines Zeit-Triggers
    darf nicht als Stichtag an die Datumslogik weitergereicht werden.

@@ -108,6 +108,17 @@ body {
 .contract-create form { margin-top: 12px; }
 .contract-create [hidden] { display: none !important; }
 .contract-index { margin: 24px 0; padding-top: 16px; border-top: 2px solid #cbd5e1; }
+.contract-rent-change { margin: 24px 0; padding-top: 16px; border-top: 2px solid #cbd5e1; }
+#contracts-output .contract-rent-change [hidden] { display: none; }
+#contracts-output #contract-soll_kaltmiete[readonly], #contracts-output #contract-soll_nebenkosten[readonly] { background: #f1f5f9; color: #475569; border-style: dashed; }
+.rent-change-mode { border: 0; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.rent-change-mode legend { font-weight: 600; margin-bottom: 4px; }
+.rent-change-preview:not(:empty) { padding: 10px 12px; border-left: 4px solid #2563eb; background: #eff6ff; color: #1e3a8a; }
+.rent-history-status { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.8em; background: #f1f5f9; color: #475569; }
+.rent-history-status-geplant { background: #dbeafe; color: #1d4ed8; }
+.rent-history-status-wirksam { background: #dcfce7; color: #166534; }
+.rent-history-status-storniert { background: #f1f5f9; color: #64748b; text-decoration: line-through; }
+.rent-history-status-proof { background: #fef3c7; color: #92400e; }
 #contracts-output .contract-checkbox { flex-direction: row; align-items: center; margin: 10px 0; }
 #contracts-output .contract-checkbox input { width: auto; }
 .contract-documents { display: flex; flex-wrap: wrap; gap: 16px; }

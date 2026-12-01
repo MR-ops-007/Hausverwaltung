@@ -524,8 +524,7 @@ const contractUiService = {
           </select></label>
           <label><span id="contract-zahlungsziel_wert-label">${this.deadlineLabel(deadlineType)}</span><input id="contract-zahlungsziel_wert" type="number" min="1" max="${deadlineType === 'KALENDERTAG' ? 31 : 23}" step="1" value="${this.escape(deadlineValue)}"></label>
           <p class="contract-field-note">Wochenenden und bundesweite Feiertage werden bei Werktagen übersprungen. Für individuelle Vereinbarungen, zum Beispiel den 15. des Monats, Kalendertag auswählen.</p>
-          ${input('soll_kaltmiete', 'Nettokaltmiete (EUR)', 'number')}
-          ${input('soll_nebenkosten', 'Nebenkosten gesamt (EUR) *', 'number')}
+          ${this.rentDisplayInputs(contract)}
           ${input('nk_betriebskosten', 'Davon Betriebskosten (optional)', 'number')}
           ${input('nk_heizung_warmwasser', 'Davon Heizung / Warmwasser (optional)', 'number')}
           ${input('vertragsdokument_url', 'Mietvertrag (HTTPS-Link)', 'url')}
@@ -570,15 +569,12 @@ const contractUiService = {
         <p class="contract-field-note">Das Anhaken allein ändert keine Miete. Erst der folgende Button übernimmt und dokumentiert die Anpassung.</p>
         <button class="contract-button-primary" type="button" onclick="contractUiService.save(true)" ${!schemaReady ? 'disabled' : ''}>Dokumentierte Anpassung übernehmen</button>
       </section>
+      ${this.renderRentChangeSection(contract, schemaReady)}
       <div class="contract-status-box">
         <p id="contract-message" class="contract-status" role="status" onclick="this.textContent=''"></p>
         <button type="button" class="contract-status-close" aria-label="Meldung schließen" onclick="document.getElementById('contract-message').textContent=''">✕</button>
       </div>
-      <section><h3>Änderungsverlauf</h3>${history.length ? history.map(row => {
-        let before = {}, after = {};
-        try { before = JSON.parse(row.vorher_json); after = JSON.parse(row.nachher_json); } catch (error) { /* Preserve legacy history display. */ }
-        return `<details><summary>${this.escape(row.art)} · ${this.escape(row.wirksam_ab ? sheetDates.display(row.wirksam_ab, 'date') : sheetDates.display(row.erfasst_am, 'timestamp'))}</summary><p>Nettokaltmiete: ${this.escape(before.soll_kaltmiete)} → ${this.escape(after.soll_kaltmiete)} EUR</p><p>Nebenkosten: ${this.escape(after.soll_nebenkosten)} EUR · Gesamt: ${this.escape(after.soll_gesamt)} EUR</p></details>`;
-      }).join('') : '<p>Noch keine dokumentierten Änderungen.</p>'}</section>`;
+      ${this.renderRentHistory(history)}`;
     ['soll_kaltmiete', 'soll_nebenkosten', 'nk_betriebskosten', 'nk_heizung_warmwasser'].forEach(name => {
       this.field(name).addEventListener('input', () => this.updateTotals());
     });
@@ -602,6 +598,7 @@ const contractUiService = {
       this.field('index_basis_wert').readOnly = true;
     }
     if (contract.erhoehungs_typ === 'Index') this.initializeIndexBasis();
+    this.afterRentChangeRender();
     if (typeof contractCreateUiService !== 'undefined') contractCreateUiService.afterRender();
   },
 
@@ -695,7 +692,7 @@ const contractUiService = {
       // Nur sichtbare, aktive Felder prüfen: Die Indexvereinbarung zählt nur beim Erhöhungstyp „Index“.
       const indexActive = (this.field('erhoehungs_typ') || {}).value === 'Index';
       const numberKeys = isIndex ? ['index_neu_wert']
-        : ['soll_kaltmiete', 'soll_nebenkosten', 'nk_betriebskosten', 'nk_heizung_warmwasser', 'zahlungsziel_wert']
+        : ['nk_betriebskosten', 'nk_heizung_warmwasser', 'zahlungsziel_wert']
           .concat(indexActive ? ['index_basis_wert'] : []);
       const unreadable = formFeedback.unreadableNumbers(numberKeys.map(key => ({ element: this.field(key), label: contractService.fieldLabels[key] || key })));
       if (!this.reportInvalid(unreadable)) return;
@@ -726,5 +723,244 @@ const contractUiService = {
       this.message(error.message, 'error');
     }
     finally { this.busy = false; }
+  },
+
+  // ------------------------------------------------------------ Miete ändern (P6.8a)
+
+  /** Nettokaltmiete und Nebenkosten nur anzeigen; geändert wird im Bereich „Miete ändern“. */
+  rentDisplayInputs(contract) {
+    const field = (name, label) => `<label>${label}<input id="contract-${name}" type="text" inputmode="decimal" readonly aria-describedby="contract-rent-readonly-note" value="${this.escape(contract[name] === undefined ? '' : contract[name])}"></label>`;
+    return `${field('soll_kaltmiete', 'Nettokaltmiete (EUR)')}
+          ${field('soll_nebenkosten', 'Nebenkosten gesamt (EUR)')}
+          <p id="contract-rent-readonly-note" class="contract-field-note">Nettokaltmiete und Nebenkosten ändern sich nur über „Miete ändern“ weiter unten, mit Datum „gilt ab“ oder als Korrektur.</p>`;
+  },
+
+  rentField(name) { return document.getElementById('rent-' + name); },
+
+  /** Feld zu einem Fehler aus „Miete ändern“: Zugangsschlüssel aus dem Administratorzugang, sonst rent-*. */
+  rentFieldForError(field) { return field === 'token' ? this.field('token') : this.rentField(field); },
+
+  rentChangeMode() {
+    const checked = typeof document.querySelector === 'function' ? document.querySelector('input[name="rent-change-mode"]:checked') : null;
+    return checked && checked.value === 'KORREKTUR' ? 'KORREKTUR' : 'NEU';
+  },
+
+  euro(value) { return uiService.formatDashboardNumber(value) + ' EUR'; },
+
+  renderRentChangeSection(contract, schemaReady) {
+    const stage = contractService.currentRentStage(contract, dataService.state.mietanpassungen || []);
+    const stageLabel = stage ? 'seit ' + contractService.german(stage.date) : 'seit Mietbeginn';
+    const value = name => this.escape(contract[name] === undefined ? '' : contract[name]);
+    return `<section id="contract-rent-change" class="contract-rent-change" aria-labelledby="contract-rent-change-title">
+        <h3 id="contract-rent-change-title">Miete ändern</h3>
+        <form id="rent-change-form" novalidate onsubmit="event.preventDefault(); contractUiService.saveRentChange()">
+          <fieldset class="rent-change-mode">
+            <legend>Art der Änderung</legend>
+            <label class="contract-checkbox"><input type="radio" name="rent-change-mode" value="NEU" checked onchange="contractUiService.updateRentChangeMode()"> Neue Miete ab</label>
+            <label class="contract-checkbox"><input type="radio" name="rent-change-mode" value="KORREKTUR" onchange="contractUiService.updateRentChangeMode()"> Korrektur (Tippfehler)</label>
+          </fieldset>
+          <p id="rent-change-mode-note" class="contract-field-note"></p>
+          <div class="contract-fields">
+            <label>Nettokaltmiete (EUR)<input id="rent-soll_kaltmiete" type="number" min="0" step="0.01" value="${value('soll_kaltmiete')}"></label>
+            <label>Nebenkosten gesamt (EUR)<input id="rent-soll_nebenkosten" type="number" min="0" step="0.01" value="${value('soll_nebenkosten')}"></label>
+            <label data-rent-mode="NEU">Gilt ab<input id="rent-wirksam_ab" type="date" value="${this.escape(contractService.nextMonthStart())}"></label>
+            <label data-rent-mode="NEU">Erhöhungsschreiben (HTTPS-Link, optional)<input id="rent-erklaerung_url" type="url" placeholder="https://"></label>
+            <label data-rent-mode="NEU">Zugang beim Mieter (optional)<input id="rent-zugang_datum" type="date"></label>
+            <label data-rent-mode="KORREKTUR" hidden>Grund der Korrektur<input id="rent-grund" type="text" maxlength="500" placeholder="z. B. Tippfehler bei der Erfassung"></label>
+          </div>
+          <p class="contract-field-note">Geltende Miete ${this.escape(stageLabel)}: ${this.escape(this.euro(contract.soll_kaltmiete))} kalt + ${this.escape(this.euro(contract.soll_nebenkosten))} Nebenkosten.</p>
+          <p id="rent-change-preview" class="rent-change-preview" aria-live="polite"></p>
+          <label id="rent-rueckwirkend-row" class="contract-checkbox" hidden><input id="rent-rueckwirkend_bestaetigt" type="checkbox"> Ich habe die Auswirkung auf die vergangenen Monate geprüft und bestätige die rückwirkende Änderung.</label>
+          <p class="contract-field-note">Zum Speichern wird der Zugangsschlüssel aus „Administratorzugang“ oben verwendet.</p>
+          <button class="contract-button-primary" type="submit" ${!schemaReady ? 'disabled' : ''}>Mietänderung speichern</button>
+        </form>
+      </section>`;
+  },
+
+  afterRentChangeRender() {
+    if (!this.rentField('wirksam_ab')) return;
+    ['soll_kaltmiete', 'soll_nebenkosten', 'wirksam_ab', 'grund'].forEach(name => {
+      const element = this.rentField(name);
+      if (element && typeof element.addEventListener === 'function') element.addEventListener('input', () => this.updateRentChangePreview());
+      if (element && typeof element.addEventListener === 'function') element.addEventListener('change', () => this.updateRentChangePreview());
+    });
+    this.updateRentChangeMode();
+  },
+
+  updateRentChangeMode() {
+    const mode = this.rentChangeMode();
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('[data-rent-mode]').forEach(element => { element.hidden = element.dataset.rentMode !== mode; });
+    }
+    const note = document.getElementById('rent-change-mode-note');
+    if (note) {
+      note.textContent = mode === 'KORREKTUR'
+        ? 'Für einen falsch erfassten Betrag: Der richtige Betrag gilt für denselben Zeitraum wie der falsche. Es entsteht kein neuer Mietwechsel; der Grund wird im Verlauf dokumentiert.'
+        : 'Für eine Erhöhung oder Senkung: Die neue Miete gilt ab dem eingetragenen Tag. Liegt er in der Zukunft, wird die Änderung geplant und an diesem Tag automatisch übernommen. Ein Tag mitten im Monat zählt in der Soll-Übersicht ab dem Folgemonat.';
+    }
+    this.updateRentChangePreview();
+  },
+
+  /** Eingaben des Bereichs „Miete ändern“. */
+  rentChangeInput() {
+    const value = name => (this.rentField(name) || {}).value || '';
+    const mode = this.rentChangeMode();
+    const input = { aktion: mode, soll_kaltmiete: value('soll_kaltmiete'), soll_nebenkosten: value('soll_nebenkosten') };
+    if (mode === 'KORREKTUR') input.grund = value('grund');
+    else {
+      input.wirksam_ab = value('wirksam_ab');
+      input.erklaerung_url = value('erklaerung_url');
+      input.zugang_datum = value('zugang_datum');
+      input.rueckwirkend_bestaetigt = Boolean((this.rentField('rueckwirkend_bestaetigt') || {}).checked);
+    }
+    return input;
+  },
+
+  /** Vorschau: geplant, sofort oder rückwirkend mit betroffenen Monaten und Differenz. */
+  updateRentChangePreview() {
+    const preview = document.getElementById('rent-change-preview');
+    const retroRow = document.getElementById('rent-rueckwirkend-row');
+    if (!preview) return null;
+    const contract = this.current();
+    const input = this.rentChangeInput();
+    let text = '';
+    let retroactive = false;
+    try {
+      const amounts = contractService.rentAmounts(input.soll_kaltmiete, input.soll_nebenkosten);
+      const total = this.euro(contractService.money(amounts.soll_kaltmiete + amounts.soll_nebenkosten));
+      if (contractService.same(amounts.soll_kaltmiete, contract.soll_kaltmiete) && contractService.same(amounts.soll_nebenkosten, contract.soll_nebenkosten)) {
+        text = 'Bitte die neuen Beträge eintragen.';
+      } else if (input.aktion === 'KORREKTUR') {
+        const stage = contractService.currentRentStage(contract, dataService.state.mietanpassungen || []);
+        const from = stage ? stage.date : contractService.dayKey(contract.start_datum);
+        text = `Korrektur: neue Gesamtmiete ${total}, gilt wie die bisherige Stufe ${from ? 'ab ' + contractService.german(from) : 'seit Mietbeginn'}.`;
+      } else if (input.wirksam_ab) {
+        const effective = contractService.iso(contractService.date(input.wirksam_ab));
+        const today = contractService.iso(contractService.date(new Date()));
+        const month = contractService.rentEffectiveMonth(effective);
+        const monthLabel = month.split('-').reverse().join('/');
+        const midMonth = !effective.endsWith('-01') ? ` Der ${contractService.german(effective)} liegt nicht am Monatsersten: In der Soll-Übersicht gilt die neue Miete ab ${monthLabel}.` : '';
+        if (effective > today) {
+          text = `Geplant: neue Gesamtmiete ${total} ab ${contractService.german(effective)}. Bis dahin bleibt die bisherige Miete.${midMonth}`;
+        } else {
+          const impact = contractService.rentChangeImpact(contract, amounts, effective);
+          retroactive = effective < today;
+          text = retroactive
+            ? `Rückwirkend: ${impact.months.length} ${impact.months.length === 1 ? 'Monat ändert' : 'Monate ändern'} sich (${impact.months.map(item => item.split('-').reverse().join('/')).join(', ') || 'keiner'}), je ${this.euro(impact.monthlyDifference)}, zusammen ${this.euro(impact.totalDifference)}. Bitte unten bestätigen.${midMonth}`
+            : `Sofort wirksam: neue Gesamtmiete ${total} ab heute.${midMonth}`;
+        }
+        if (!input.erklaerung_url) text += ' Ohne Link zum Schreiben erscheint die Änderung als „Nachweis offen“.';
+      }
+    } catch (error) { text = ''; }
+    preview.textContent = text;
+    if (retroRow) retroRow.hidden = !retroactive;
+    return { text, retroactive };
+  },
+
+  /** Ergebnis von MIETE_AENDERN in den lokalen Stand übernehmen. */
+  applyRentChangeResult(contractId, result) {
+    const index = dataService.state.vertraege.findIndex(row => String(row.vertrag_id) === String(contractId));
+    if (index >= 0 && result.vertrag) dataService.state.vertraege[index] = result.vertrag;
+    (dataService.state.view_aktive_mieter || []).forEach(row => {
+      if (String(row.vertrag_id) === String(contractId) && result.vertrag) row.soll_gesamt = result.vertrag.soll_gesamt;
+    });
+    const rows = dataService.state.mietanpassungen || (dataService.state.mietanpassungen = []);
+    const existing = rows.findIndex(row => String(row.anpassung_id) === String(result.anpassung.anpassung_id));
+    if (existing >= 0) rows[existing] = result.anpassung;
+    else rows.push(result.anpassung);
+  },
+
+  async saveRentChange() {
+    if (this.busy) return;
+    const staleBlock = dataService.staleWriteBlock ? dataService.staleWriteBlock() : '';
+    if (staleBlock) { this.message(staleBlock, 'info'); return; }
+    const resolve = field => this.rentFieldForError(field);
+    try {
+      const current = this.current();
+      const unreadable = formFeedback.unreadableNumbers(['soll_kaltmiete', 'soll_nebenkosten']
+        .map(key => ({ element: this.rentField(key), label: contractService.fieldLabels[key] })));
+      if (!this.reportInvalid(unreadable)) return;
+      const data = this.rentChangeInput();
+      this.updateRentChangePreview();
+      if (data.aktion === 'KORREKTUR') contractService.prepareRentCorrection(current, data, dataService.state.mietanpassungen || []);
+      else contractService.prepareRentChange(current, data, dataService.state.mietanpassungen || []);
+      const token = (this.field('token') || {}).value || '';
+      if (!token) {
+        this.reportInvalid([{ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
+          message: 'Bitte den Zugangsschlüssel unter „Administratorzugang“ eingeben.' }]);
+        return;
+      }
+      this.busy = true;
+      this.message('Wird gespeichert ...', 'info');
+      const result = await cloudService.saveRentChange({ typ: 'MIETE_AENDERN', vertrag_id: current.vertrag_id,
+        erwarteter_stand: this.loadedSnapshot, data, token });
+      this.applyRentChangeResult(current.vertrag_id, result);
+      this.render();
+      this.message((result.message ? '✓ ' + result.message : '✓ Gespeichert.') + (result.view_warning ? ' Mieteransicht konnte noch nicht aktualisiert werden.' : ''), 'success');
+    } catch (error) {
+      formFeedback.fromError(error, resolve);
+      this.message(error.message, 'error');
+    } finally { this.busy = false; }
+  },
+
+  async cancelRentChange(id) {
+    if (this.busy) return;
+    const staleBlock = dataService.staleWriteBlock ? dataService.staleWriteBlock() : '';
+    if (staleBlock) { this.message(staleBlock, 'info'); return; }
+    const current = this.current();
+    const row = (dataService.state.mietanpassungen || []).find(item => String(item.anpassung_id) === String(id));
+    if (!row) return;
+    const token = (this.field('token') || {}).value || '';
+    if (!token) {
+      this.reportInvalid([{ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um zu stornieren.',
+        message: 'Bitte den Zugangsschlüssel unter „Administratorzugang“ eingeben.' }]);
+      return;
+    }
+    if (typeof confirm === 'function' && !confirm(`Geplante Mietänderung ab ${sheetDates.display(row.wirksam_ab, 'date')} stornieren? Die Zeile bleibt im Verlauf als „storniert“ erhalten.`)) return;
+    try {
+      this.busy = true;
+      this.message('Wird storniert ...', 'info');
+      const result = await cloudService.saveRentChange({ typ: 'MIETE_AENDERN', vertrag_id: current.vertrag_id,
+        erwarteter_stand: this.loadedSnapshot, data: { aktion: 'STORNO', anpassung_id: row.anpassung_id }, token });
+      this.applyRentChangeResult(current.vertrag_id, result);
+      this.render();
+      this.message('✓ ' + (result.message || 'Storniert.'), 'success');
+    } catch (error) {
+      formFeedback.fromError(error, field => this.rentFieldForError(field));
+      this.message(error.message, 'error');
+    } finally { this.busy = false; }
+  },
+
+  /** Verlauf: Status, „gilt ab“, Nachweis; geplante Änderungen mit „Stornieren“. */
+  renderRentHistory(history) {
+    if (!history.length) return '<section><h3>Änderungsverlauf</h3><p>Noch keine dokumentierten Änderungen.</p></section>';
+    const today = contractService.iso(contractService.date(new Date()));
+    const artLabels = { MIETAENDERUNG: 'Mietänderung', KORREKTUR: 'Korrektur', INDEX: 'Indexanpassung', STAMMDATEN: 'Vertragsdaten' };
+    const statusLabels = { GEPLANT: 'geplant', WIRKSAM: 'wirksam', STORNIERT: 'storniert' };
+    const sorted = history.slice().sort((a, b) => String(b.erfasst_am || '').localeCompare(String(a.erfasst_am || '')));
+    const items = sorted.map(row => {
+      const before = contractService.parseSnapshot(row.vorher_json) || {};
+      const after = contractService.parseSnapshot(row.nachher_json) || {};
+      const status = contractService.historyStatus(row);
+      const art = String(row.art || '').trim().toUpperCase();
+      const date = row.wirksam_ab ? sheetDates.display(row.wirksam_ab, 'date') : sheetDates.display(row.erfasst_am, 'timestamp');
+      const due = status === 'GEPLANT' && contractService.dayKey(row.wirksam_ab) && contractService.dayKey(row.wirksam_ab) <= today;
+      const proofOpen = art === 'MIETAENDERUNG' && status !== 'STORNIERT' && !String(row.erklaerung_url || '').trim();
+      const badges = [
+        `<span class="rent-history-status rent-history-status-${status.toLowerCase()}">${this.escape(statusLabels[status] || status)}</span>`,
+        proofOpen ? '<span class="rent-history-status rent-history-status-proof">Nachweis offen</span>' : ''
+      ].join('');
+      let link = '';
+      try {
+        const url = contractService.documentUrl(row.erklaerung_url);
+        if (url) link = `<p><a href="${this.escape(url)}" target="_blank" rel="noopener noreferrer">Schreiben öffnen</a>${row.zugang_datum ? ` · zugegangen am ${this.escape(sheetDates.display(row.zugang_datum, 'date'))}` : ''}</p>`;
+      } catch (error) { link = ''; }
+      const corrected = art === 'KORREKTUR' ? `<p>Grund: ${this.escape(row.grund || '–')} · gilt wie die korrigierte Stufe ${row.wirksam_ab ? 'ab ' + this.escape(sheetDates.display(row.wirksam_ab, 'date')) : 'seit Mietbeginn'}</p>` : '';
+      const dueNote = due ? '<p class="contract-notice">Der Stichtag ist erreicht, die Änderung wurde aber noch nicht übernommen. Die tägliche Übernahme holt das nach; bitte sonst den Administrator informieren.</p>' : '';
+      const cancel = status === 'GEPLANT'
+        ? `<button type="button" class="contract-button-tertiary" data-anpassung-id="${this.escape(row.anpassung_id)}" onclick="contractUiService.cancelRentChange(this.dataset.anpassungId)">Stornieren</button>` : '';
+      return `<details${status === 'GEPLANT' ? ' open' : ''}><summary>${this.escape(artLabels[art] || row.art)} · ${art === 'KORREKTUR' ? 'erfasst ' + this.escape(sheetDates.display(row.erfasst_am, 'timestamp')) : 'gilt ab ' + this.escape(date)} ${badges}</summary><p>Nettokaltmiete: ${this.escape(before.soll_kaltmiete)} → ${this.escape(after.soll_kaltmiete)} EUR</p><p>Nebenkosten: ${this.escape(before.soll_nebenkosten)} → ${this.escape(after.soll_nebenkosten)} EUR · Gesamt: ${this.escape(after.soll_gesamt)} EUR</p>${corrected}${link}${dueNote}${cancel}</details>`;
+    });
+    return `<section><h3>Änderungsverlauf</h3>${items.join('')}</section>`;
   }
 };

@@ -15,9 +15,18 @@ const contractService = {
   tenantChangeProtocolHeaders: ['mieterwechsel_id', 'vertrag_alt_id', 'vertrag_neu_id', 'request_fingerprint', 'erfasst_am'],
   rentIncreaseReviewHeaders: ['pruefung_id', 'vertrag_id', 'signatur', 'status', 'erledigt_am',
     'wiedervorlage_ab', 'erfasst_von', 'notiz', 'aktualisiert_am'],
-  historyHeaders: ['anpassung_id', 'vertrag_id', 'art', 'erfasst_am', 'wirksam_ab',
+  /** Spalten des Verlaufs bis Backend 4.8.23; reichen für „Vertragsdaten speichern“ und die Indexanpassung. */
+  historyBaseHeaders: ['anpassung_id', 'vertrag_id', 'art', 'erfasst_am', 'wirksam_ab',
     'zugang_datum', 'erklaerung_url', 'index_neu_monat', 'index_neu_wert', 'index_reihe',
     'vorher_json', 'nachher_json'],
+  /**
+   * Alle Spalten des Verlaufs (ab 4.8.24, P6.8a): `status` (GEPLANT, WIRKSAM, STORNIERT; leer gilt als
+   * WIRKSAM), `grund` (Korrektur), `korrigiert_id` (korrigierte Mietstufe) und `status_am` (Zeitpunkt
+   * der Übernahme oder Stornierung).
+   */
+  historyHeaders: ['anpassung_id', 'vertrag_id', 'art', 'erfasst_am', 'wirksam_ab',
+    'zugang_datum', 'erklaerung_url', 'index_neu_monat', 'index_neu_wert', 'index_reihe',
+    'vorher_json', 'nachher_json', 'status', 'grund', 'korrigiert_id', 'status_am'],
   objectRuleFields: ['kappungsgrenze_prozent', 'kappungsgrenze_gueltig_ab',
     'kappungsgrenze_gueltig_bis', 'kappungsgrenze_quelle', 'kappungsgrenze_geprueft_am',
     'vergleichsmiete_monatlich', 'vergleichsmiete_pro_qm', 'gewerbe_pruefung_intervall_jahre'],
@@ -33,7 +42,7 @@ const contractService = {
     vertragsdokument_url: 'Mietvertrag (HTTPS-Link)', sondervereinbarungen_url: 'Sondervereinbarungen (HTTPS-Link)',
     zahlungsziel_typ: 'Mieteingang spätestens am', zahlungsziel_wert: 'Werktag oder Kalendertag',
     start_datum: 'Mietbeginn', end_datum: 'Mietende', einheit_id: 'Einheit', hauptperson_id: 'Hauptmieter',
-    vertrag_id: 'Vertrags-ID'
+    vertrag_id: 'Vertrags-ID', grund: 'Grund der Korrektur'
   },
 
   /** Fehler mit Feldbezug: `field` ist der Feldname, damit die Oberfläche das Feld markieren kann. */
@@ -444,6 +453,9 @@ const contractService = {
     const adjustmentArt = row => String(row && row.art || '').trim().toLowerCase();
     const relevantAdjustment = row => {
       const art = adjustmentArt(row);
+      // Nur wirksame Mietstufen zählen; Korrekturen ändern das Datum der Stufe nicht (P6.8a).
+      if (this.historyStatus(row) !== 'WIRKSAM' || art === 'korrektur') return false;
+      if (art === 'mietaenderung' && !this.rentRowChangesCold(row)) return false;
       if (!art) return true;
       if (/betrieb|nebenkosten|heiz|modern/.test(art)) return false;
       if (scope === 'GEWERBE') return true;
@@ -592,8 +604,17 @@ const contractService = {
       throw this.fail('Bitte einen Erhöhungstyp wählen (Normal, Staffel oder Index). Ohne ihn kann der Vertrag nicht gespeichert werden.', 'erhoehungs_typ');
     }
     const result = Object.assign({}, patch);
+    // Ab 4.8.24 (P6.8a) ändert sich die Miete nur über „Miete ändern“ mit „gilt ab“ oder als Korrektur.
     ['soll_kaltmiete', 'soll_nebenkosten'].forEach(key => {
-      result[key] = this.money(this.number(next[key], key));
+      if (Object.prototype.hasOwnProperty.call(patch, key) && !this.same(patch[key], current[key])) {
+        throw this.fail(this.fieldLabels[key] + ' lässt sich hier nicht ändern. Bitte den Bereich „Miete ändern“ verwenden: '
+          + '„Neue Miete ab“ für eine Erhöhung oder Senkung, „Korrektur (Tippfehler)“ für einen falsch erfassten Betrag.', key);
+      }
+      if (this.blank(current[key])) {
+        throw this.fail('Für diesen Vertrag ist noch keine vollständige Miete hinterlegt. Bitte sie zuerst unter „Miete ändern“ '
+          + 'mit „Korrektur (Tippfehler)“ eintragen.', key);
+      }
+      result[key] = this.money(this.number(current[key], key));
     });
     ['nk_betriebskosten', 'nk_heizung_warmwasser', 'index_basis_wert'].forEach(key => {
       if (Object.prototype.hasOwnProperty.call(patch, key)) result[key] = this.number(patch[key], key, true);
@@ -608,11 +629,6 @@ const contractService = {
     }
     if (patch.index_basis_monat) result.index_basis_monat = this.month(patch.index_basis_monat, 'index_basis_monat');
     result.soll_gesamt = this.money(result.soll_kaltmiete + result.soll_nebenkosten);
-    // Rent/index changes need the separate documented adjustment flow once a baseline exists.
-    if (current.erhoehungs_typ === 'Index' && current.soll_kaltmiete !== '' && current.soll_kaltmiete != null &&
-        result.soll_kaltmiete !== Number(current.soll_kaltmiete)) {
-      throw this.fail('Bei einer Indexmiete ändert sich die Nettokaltmiete nur über „Dokumentierte Anpassung übernehmen“ im Bereich Indexanpassung.', 'soll_kaltmiete');
-    }
     if (!this.blank(current.index_basis_wert)) {
       // Stored values are protected; empty companion fields (e.g. a missing series) may be completed.
       ['index_basis_wert', 'index_basis_monat', 'index_reihe'].forEach(key => {
@@ -622,6 +638,203 @@ const contractService = {
       });
     }
     return result;
+  },
+
+  // ------------------------------------------------------------ Miete ändern (P6.8a, ab 4.8.24)
+
+  /** Status einer Verlaufszeile; Bestandszeilen ohne Status gelten als wirksam. */
+  historyStatus(row) {
+    const status = String(row && row.status || '').trim().toUpperCase();
+    return status || 'WIRKSAM';
+  },
+
+  parseSnapshot(value) {
+    if (value && typeof value === 'object') return value;
+    try {
+      const parsed = JSON.parse(String(value || ''));
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch (error) { return null; }
+  },
+
+  /** Datum als `YYYY-MM-DD` oder '' (nicht lesbare Werte zählen nicht). */
+  dayKey(value) {
+    if (this.blank(value)) return '';
+    try { return this.iso(this.date(value)); } catch (error) { return ''; }
+  },
+
+  german(iso) { return String(iso || '').split('-').reverse().join('.'); },
+
+  /** Ab diesem Monat gilt eine Änderung in der Soll-Historie: Monatserster → derselbe Monat, sonst der Folgemonat. */
+  rentEffectiveMonth(value) {
+    const day = this.date(value);
+    if (day.getUTCDate() === 1) return this.iso(day).slice(0, 7);
+    return this.iso(new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 1))).slice(0, 7);
+  },
+
+  /** Vorschlag für „gilt ab“: der nächste Monatserste. */
+  nextMonthStart(now = new Date()) {
+    const today = this.date(now);
+    return this.iso(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1)));
+  },
+
+  rentRowChangesCold(row) {
+    const before = this.parseSnapshot(row && row.vorher_json) || {};
+    const after = this.parseSnapshot(row && row.nachher_json) || {};
+    return !this.same(before.soll_kaltmiete, after.soll_kaltmiete);
+  },
+
+  rentRowChangesAmount(row) {
+    const before = this.parseSnapshot(row && row.vorher_json);
+    const after = this.parseSnapshot(row && row.nachher_json);
+    if (!after) return false;
+    if (!before) return true;
+    return ['soll_kaltmiete', 'soll_nebenkosten', 'soll_gesamt'].some(key => !this.same(before[key], after[key]));
+  },
+
+  /**
+   * Mietstufen eines Vertrags aus dem Verlauf, nach Datum sortiert: Einträge mit geändertem
+   * Betrag, ohne Korrekturen und Stornierungen. `date` ist „gilt ab“ (bei alten Einträgen ohne
+   * Datum der Erfassungstag).
+   */
+  rentStages(contract, history = []) {
+    const id = String(contract && contract.vertrag_id || '');
+    return (Array.isArray(history) ? history : [])
+      .filter(row => row && String(row.vertrag_id) === id)
+      .filter(row => String(row.art || '').trim().toUpperCase() !== 'KORREKTUR' && this.historyStatus(row) !== 'STORNIERT')
+      .filter(row => this.rentRowChangesAmount(row))
+      .map(row => ({
+        row, id: String(row.anpassung_id || ''), status: this.historyStatus(row),
+        date: this.dayKey(row.wirksam_ab) || this.dayKey(row.erfasst_am),
+        recorded: row.erfasst_am instanceof Date ? row.erfasst_am.toISOString() : String(row.erfasst_am || ''),
+        after: this.parseSnapshot(row.nachher_json) || {}
+      }))
+      .filter(stage => stage.date)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.recorded.localeCompare(b.recorded));
+  },
+
+  /** Die heute geltende, bereits wirksame Mietstufe oder null (dann gilt die Miete seit Mietbeginn). */
+  currentRentStage(contract, history = [], now = new Date()) {
+    const today = this.iso(this.date(now));
+    const applied = this.rentStages(contract, history).filter(stage => stage.status === 'WIRKSAM' && stage.date <= today);
+    return applied.length ? applied[applied.length - 1] : null;
+  },
+
+  rentAmounts(cold, costs) {
+    return {
+      soll_kaltmiete: this.money(this.number(cold, 'soll_kaltmiete')),
+      soll_nebenkosten: this.money(this.number(costs, 'soll_nebenkosten'))
+    };
+  },
+
+  /**
+   * Monate, deren Soll sich durch eine Änderung ab `effective` bis heute rückwirkend ändert, und
+   * die Differenz je Monat. Ohne vergangene Monate ist `months` leer.
+   */
+  rentChangeImpact(contract, amounts, effective, now = new Date()) {
+    const currentMonth = this.iso(this.date(now)).slice(0, 7);
+    const endMonth = this.dayKey(contract && contract.end_datum).slice(0, 7);
+    const lastMonth = endMonth && endMonth < currentMonth ? endMonth : currentMonth;
+    const months = [];
+    let month = this.rentEffectiveMonth(effective);
+    while (month <= lastMonth && months.length < 600) {
+      months.push(month);
+      const [year, number] = month.split('-').map(Number);
+      month = this.iso(new Date(Date.UTC(year, number, 1))).slice(0, 7);
+    }
+    const oldTotal = this.money((Number(contract && contract.soll_kaltmiete) || 0) + (Number(contract && contract.soll_nebenkosten) || 0));
+    const newTotal = this.money(amounts.soll_kaltmiete + amounts.soll_nebenkosten);
+    const difference = this.money(newTotal - oldTotal);
+    return { months, monthlyDifference: difference, totalDifference: this.money(difference * months.length), oldTotal, newTotal };
+  },
+
+  /**
+   * „Neue Miete ab“: prüft die Eingabe und liefert Status und neue Werte. Zukunft → GEPLANT
+   * (Vertraege bleibt), heute oder früher → WIRKSAM. Rückwirkend nur mit Bestätigung.
+   */
+  prepareRentChange(contract, input, history = [], now = new Date()) {
+    if (!contract || !input || typeof input !== 'object') throw new Error('Die Angaben zur Mietänderung fehlen. Bitte die App neu laden.');
+    const today = this.iso(this.date(now));
+    const amounts = this.rentAmounts(input.soll_kaltmiete, input.soll_nebenkosten);
+    if (this.blank(input.wirksam_ab)) throw this.fail('Bitte eintragen, ab wann die neue Miete gilt (Vorschlag: der nächste Monatserste).', 'wirksam_ab');
+    const effective = this.iso(this.date(input.wirksam_ab, 'wirksam_ab'));
+    const start = this.dayKey(contract.start_datum);
+    if (!start) throw this.fail('Beim Vertrag fehlt ein gültiger Mietbeginn. Bitte zuerst die Vertragsdaten im Blatt Vertraege prüfen.', 'wirksam_ab');
+    if (effective <= start) {
+      throw this.fail('Die neue Miete muss nach dem Mietbeginn (' + this.german(start) + ') gelten. Einen falsch erfassten Betrag ab Mietbeginn bitte mit „Korrektur (Tippfehler)“ berichtigen.', 'wirksam_ab');
+    }
+    const end = this.dayKey(contract.end_datum);
+    if (end && effective > end) throw this.fail('Das Datum liegt nach dem Mietende (' + this.german(end) + '). Bitte ein Datum innerhalb der Vertragslaufzeit wählen.', 'wirksam_ab');
+    const stages = this.rentStages(contract, history);
+    const applied = stages.filter(stage => stage.status === 'WIRKSAM').map(stage => stage.date)
+      .concat(this.dayKey(contract.letzte_anpassung)).filter(Boolean).sort();
+    const latestApplied = applied.length ? applied[applied.length - 1] : '';
+    if (latestApplied && effective <= latestApplied) {
+      throw this.fail('Seit ' + this.german(latestApplied) + ' gilt bereits eine spätere Mietänderung. Die neue Miete muss danach beginnen. '
+        + 'Ist der geltende Betrag falsch erfasst, bitte „Korrektur (Tippfehler)“ wählen.', 'wirksam_ab');
+    }
+    if (stages.some(stage => stage.status === 'GEPLANT' && stage.date === effective)) {
+      throw this.fail('Für den ' + this.german(effective) + ' ist bereits eine Mietänderung geplant. Bitte diese zuerst im Änderungsverlauf stornieren oder ein anderes Datum wählen.', 'wirksam_ab');
+    }
+    // Vergleich mit der Miete, die unmittelbar vor dem Stichtag gilt (eine frühere geplante Stufe zählt mit).
+    const plannedBefore = stages.filter(stage => stage.status === 'GEPLANT' && stage.date < effective);
+    const base = plannedBefore.length ? plannedBefore[plannedBefore.length - 1].after : contract;
+    if (this.same(amounts.soll_kaltmiete, base.soll_kaltmiete) && this.same(amounts.soll_nebenkosten, base.soll_nebenkosten)) {
+      throw this.fail('Die Beträge entsprechen der bisherigen Miete. Bitte die neue Nettokaltmiete oder die neuen Nebenkosten eintragen.', 'soll_kaltmiete');
+    }
+    const coldChanged = !this.same(amounts.soll_kaltmiete, base.soll_kaltmiete);
+    if (contract.erhoehungs_typ === 'Index' && coldChanged) {
+      throw this.fail('Bei einer Indexmiete ändert sich die Nettokaltmiete nur über die Indexanpassung. Hier lassen sich nur die Nebenkosten ändern.', 'soll_kaltmiete');
+    }
+    const url = this.documentUrl(input.erklaerung_url, 'erklaerung_url');
+    const access = this.blank(input.zugang_datum) ? '' : this.iso(this.date(input.zugang_datum, 'zugang_datum'));
+    if (access && access > today) throw this.fail('Der Zugang beim Mieter liegt in der Zukunft. Bitte das Datum prüfen oder das Feld leer lassen.', 'zugang_datum');
+    const retroactive = effective < today;
+    if (retroactive && input.rueckwirkend_bestaetigt !== true) {
+      throw this.fail('Die neue Miete gilt rückwirkend ab ' + this.german(effective) + '. Bitte die Auswirkung auf die vergangenen Monate prüfen und bestätigen.', 'rueckwirkend_bestaetigt');
+    }
+    const patch = Object.assign({}, amounts, { soll_gesamt: this.money(amounts.soll_kaltmiete + amounts.soll_nebenkosten) });
+    if (coldChanged) patch.letzte_anpassung = effective;
+    return {
+      status: effective > today ? 'GEPLANT' : 'WIRKSAM', wirksam_ab: effective, zugang_datum: access,
+      erklaerung_url: url, nachweis_offen: !url, rueckwirkend: retroactive,
+      soll_monat: this.rentEffectiveMonth(effective), patch
+    };
+  },
+
+  /**
+   * „Korrektur (Tippfehler)“: berichtigt die geltende Mietstufe für denselben Zeitraum, ohne neues
+   * Datum. Liefert die korrigierte Stufe (`korrigiert_id`, leer = seit Mietbeginn) und ihr „gilt ab“.
+   */
+  prepareRentCorrection(contract, input, history = [], now = new Date()) {
+    if (!contract || !input || typeof input !== 'object') throw new Error('Die Angaben zur Korrektur fehlen. Bitte die App neu laden.');
+    const reason = this.blank(input.grund) ? '' : String(input.grund).trim();
+    if (!reason) throw this.fail('Bitte kurz angeben, was korrigiert wird (z. B. „Tippfehler bei der Erfassung“).', 'grund');
+    if (reason.length > 500) throw this.fail('Der Grund ist zu lang (höchstens 500 Zeichen).', 'grund');
+    if (/^[=+\-@]/.test(reason)) throw this.fail('Der Grund darf nicht mit =, +, - oder @ beginnen (wird sonst als Formel gelesen).', 'grund');
+    const amounts = this.rentAmounts(input.soll_kaltmiete, input.soll_nebenkosten);
+    if (this.same(amounts.soll_kaltmiete, contract.soll_kaltmiete) && this.same(amounts.soll_nebenkosten, contract.soll_nebenkosten)) {
+      throw this.fail('Die Beträge entsprechen den gespeicherten. Bitte die richtigen Beträge eintragen.', 'soll_kaltmiete');
+    }
+    const stage = this.currentRentStage(contract, history, now);
+    return {
+      korrigiert_id: stage ? stage.id : '',
+      gilt_ab: stage ? stage.date : this.dayKey(contract.start_datum),
+      grund: reason,
+      patch: Object.assign({}, amounts, { soll_gesamt: this.money(amounts.soll_kaltmiete + amounts.soll_nebenkosten) })
+    };
+  },
+
+  /** Stornieren: nur eine geplante, noch nicht wirksame Änderung dieses Vertrags. */
+  prepareRentCancel(contract, input, history = []) {
+    const id = String(input && input.anpassung_id || '').trim();
+    const row = (Array.isArray(history) ? history : []).find(item => item && String(item.anpassung_id) === id && id);
+    if (!row || String(row.vertrag_id) !== String(contract && contract.vertrag_id)) {
+      throw new Error('Die geplante Mietänderung ist nicht mehr vorhanden. Bitte die App neu laden.');
+    }
+    if (this.historyStatus(row) !== 'GEPLANT') {
+      throw new Error('Nur geplante Mietänderungen lassen sich stornieren. Eine bereits wirksame Miete bitte mit „Neue Miete ab“ oder „Korrektur (Tippfehler)“ ändern.');
+    }
+    return row;
   },
 
   previewIndex(contract, input, unit, now = new Date()) {
