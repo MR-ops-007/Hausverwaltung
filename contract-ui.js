@@ -140,6 +140,41 @@ const contractUiService = {
     return object ? String(object.objekt_id) : 'UNZUGEORDNET';
   },
 
+  objectLabel(objectId) {
+    const object = (dataService.state.objekte || []).find(row => String(row.objekt_id) === String(objectId));
+    return String(objectId) === 'TEST' ? 'TEST · Testdaten' : object && object.bezeichnung || String(objectId || '');
+  },
+
+  /**
+   * Vorschläge für „Vertrag suchen“ (UX-3): alle Verträge, Suche über Mieter, Einheit, Objekt
+   * und Vertrags-ID. Laufende Verträge zuerst, frühere und künftige darunter.
+   */
+  contractSearchOptions(contracts) {
+    const real = (contracts || []).filter(row => !contractService.isVacancyPlaceholder(row));
+    const entries = real.map(row => {
+      const active = contractService.isCurrentlyActive(row);
+      const end = row.end_datum ? ' bis ' + this.startLabel({ start_datum: row.end_datum }) : '';
+      return {
+        value: String(row.vertrag_id),
+        label: this.tenantLabel(row) + ' · ' + this.unitLabel(row),
+        detail: this.objectLabel(this.objectId(row)) + ' · ab ' + this.startLabel(row) + end,
+        group: active ? 'Laufende Verträge' : 'Frühere und künftige Verträge',
+        keywords: [row.vertrag_id, row.einheit_id, this.objectId(row)].join(' '),
+        active
+      };
+    });
+    return entries.sort((a, b) => (a.active === b.active ? 0 : a.active ? -1 : 1) || a.label.localeCompare(b.label, 'de'));
+  },
+
+  /** Auswahl aus „Vertrag suchen“: springt zu Objekt, Einheit und Vertrag. */
+  openContract(id) {
+    if (!id) return;
+    this.selectedId = String(id);
+    this.render();
+    const editor = document.getElementById('contract-editor');
+    if (editor && typeof editor.scrollIntoView === 'function') editor.scrollIntoView({ block: 'start' });
+  },
+
   unitLabel(contract) {
     const unit = this.unit(contract);
     if (unit) return String(unit.nummer || unit.bezeichnung || unit.einheit_id).replace(/^WE\s+0*(\d+)/i, 'Wohnung $1');
@@ -496,9 +531,14 @@ const contractUiService = {
       ${this.renderRentIncreaseGlobalReminder(contracts)}
       ${rentIncreaseOverview}
       <div id="contract-editor" class="contract-fields contract-editor-anchor" tabindex="-1">
+        ${typeof searchSelect !== 'undefined' ? `<div class="contract-search">${searchSelect.render({
+          id: 'contract-search', label: 'Vertrag suchen',
+          placeholder: 'Mieter, Wohnung, Objekt oder Vertrags-ID …',
+          options: this.contractSearchOptions(contracts),
+          onSelect: value => this.openContract(value)
+        })}</div>` : ''}
         <label>Objekt<select id="contract-object-selector" onchange="contractUiService.selectObject(this.value)">${objectIds.map(id => {
-          const object = (dataService.state.objekte || []).find(row => String(row.objekt_id) === id);
-          const label = id === 'TEST' ? 'TEST · Testdaten' : object && object.bezeichnung || id;
+          const label = this.objectLabel(id);
           return `<option value="${this.escape(id)}" ${id === objectId ? 'selected' : ''}>${this.escape(label)}</option>`;
         }).join('')}</select></label>
         <label>Wohnung / Einheit<select id="contract-unit-selector" onchange="contractUiService.selectUnit(this.value)">${unitIds.map(id => {
@@ -584,6 +624,7 @@ const contractUiService = {
     });
     this.updateTotals();
     this.field('erhoehungs_typ').addEventListener('change', () => this.updateIndexVisibility());
+    if (typeof searchSelect !== 'undefined') searchSelect.attach('contract-search');
     this.field('zahlungsziel_typ').addEventListener('change', () => this.updateDeadlineField());
     ['basis', 'neu'].forEach(kind => {
       const monthField = kind === 'basis' ? 'index_basis_monat' : 'index_neu_monat';

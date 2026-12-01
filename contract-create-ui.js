@@ -221,10 +221,16 @@ const contractCreateUiService = {
     const units = this.unitsOf(objectId);
     if (!units.length) return '';
     const unitId = units.some(unit => String(unit.einheit_id) === String(selectedUnitId)) ? String(selectedUnitId) : String(units[0].einheit_id);
-    const personOptions = (emptyLabel) => [`<option value="">${this.escape(emptyLabel)}</option>`,
-      `<option value="${this.NEW_PERSON}">Neue Person anlegen …</option>`]
-      .concat(people.map(person => `<option value="${this.escape(person.person_id)}">${this.escape(this.personLabel(person))}</option>`)).join('');
+    // UX-3: Suchfeld mit Vorschlägen statt langer Auswahlliste; „Neue Person anlegen“ als eigene Schaltfläche.
+    const personOptions = people.map(person => ({ value: String(person.person_id), label: this.personLabel(person), keywords: person.person_id }));
+    const personPicker = (role, label, hint) => `<div class="contract-person-picker">
+        ${searchSelect.render({ id: 'contract-create-' + role, label, placeholder: 'Name eingeben …', options: personOptions,
+          onSelect: () => this.updateDynamicParts(), hint })}
+        <button type="button" class="contract-button-secondary" id="contract-create-${role}-neu-button"
+          onclick="contractCreateUiService.startNewPerson('${role}')">Neue Person anlegen</button>
+      </div>`;
     const newPerson = role => `<div id="contract-create-${role}-neu" class="contract-fields" hidden>
+        <p class="contract-field-note">Neue Person als ${role === 'hauptmieter' ? 'Hauptmieter' : 'Mitmieter'}:</p>
         <label>Vorname<input id="contract-create-${role}-vorname" type="text" maxlength="100" autocomplete="off"></label>
         <label>Nachname<input id="contract-create-${role}-name" type="text" maxlength="100" autocomplete="off"></label>
       </div>`;
@@ -241,11 +247,11 @@ const contractCreateUiService = {
           </div>
           <p id="contract-create-mode" class="contract-field-note" aria-live="polite"></p>
           <div class="contract-fields">
-            <label>Hauptmieter *<select id="contract-create-hauptmieter" onchange="contractCreateUiService.updateDynamicParts()">${personOptions('Bitte wählen')}</select></label>
+            ${personPicker('hauptmieter', 'Hauptmieter *')}
           </div>
           ${newPerson('hauptmieter')}
           <div class="contract-fields">
-            <label>Mitmieter (optional)<select id="contract-create-mitmieter" onchange="contractCreateUiService.updateDynamicParts()">${personOptions('Kein Mitmieter')}</select></label>
+            ${personPicker('mitmieter', 'Mitmieter (optional)', 'Leer lassen, wenn es keinen Mitmieter gibt.')}
           </div>
           ${newPerson('mitmieter')}
           <p class="contract-field-note">Neue Personen werden nur mit Vor- und Nachname angelegt. Kontaktdaten bitte weiterhin in der Tabelle pflegen.</p>
@@ -279,12 +285,24 @@ const contractCreateUiService = {
 
   /** Element zu einem Feldnamen aus einem Fehler (ContractService oder Backend). */
   fieldForError(field) {
-    const ids = { einheit_id: 'einheit', hauptperson_id: 'hauptmieter' };
+    // Personenauswahl: markiert wird das sichtbare Suchfeld, nicht der versteckte Wert.
+    const ids = { einheit_id: 'einheit', hauptperson_id: 'hauptmieter-search', hauptmieter: 'hauptmieter-search', mitmieter: 'mitmieter-search' };
     return this.field(ids[field] || field);
+  },
+
+  /** „Neue Person anlegen“: Auswahl leeren, Namensfelder zeigen und den Vornamen fokussieren. */
+  startNewPerson(role) {
+    searchSelect.setValue('contract-create-' + role, this.NEW_PERSON, document, '');
+    const search = this.field(role + '-search');
+    if (search) search.placeholder = 'Neue Person – Namen unten eintragen';
+    this.updateDynamicParts();
+    const first = this.field(role + '-vorname');
+    if (first && typeof first.focus === 'function') first.focus();
   },
 
   /** Nach dem Einfügen ins DOM: Hinweise und Summen setzen. */
   afterRender() {
+    if (typeof searchSelect !== 'undefined') ['hauptmieter', 'mitmieter'].forEach(role => searchSelect.attach('contract-create-' + role));
     if (this.field('form')) this.updateDynamicParts();
   },
 
