@@ -48,8 +48,9 @@ function setup({ vertraege, personen, einheiten } = {}) {
   const uiService = { escapeHtml: value => String(value ?? ''), formatDashboardNumber: value => String(value) };
   // Wie im Browser: formFeedback (form-feedback.js) liegt im selben globalen Scope.
   const formFeedback = new Function('document', `${read('form-feedback.js')}; return formFeedback;`)(document);
-  const ui = new Function('dataService', 'contractService', 'cloudService', 'contractUiService', 'uiService', 'document', 'formFeedback',
-    `${read('contract-create-ui.js')}; return contractCreateUiService;`)(dataService, contractService, cloudService, contractUiService, uiService, document, formFeedback);
+  const searchSelect = new Function('document', `${read('search-select.js')}; return searchSelect;`)(document);
+  const ui = new Function('dataService', 'contractService', 'cloudService', 'contractUiService', 'uiService', 'document', 'formFeedback', 'searchSelect',
+    `${read('contract-create-ui.js')}; return contractCreateUiService;`)(dataService, contractService, cloudService, contractUiService, uiService, document, formFeedback, searchSelect);
   return { ui, state, calls, fields, cloudService, contractUiService, setResult: fn => { cloudResult = fn; } };
 }
 
@@ -145,11 +146,11 @@ describe('Vertragsanlage: Anfrage bauen', () => {
 
   it.each([
     [{ einheit_id: '' }, 'einheit_id', 'contract-create-einheit'],
-    [{ hauptmieter: '' }, 'hauptmieter', 'contract-create-hauptmieter'],
+    [{ hauptmieter: '' }, 'hauptmieter', 'contract-create-hauptmieter-search'],
     [{ hauptmieter: '__neu__', hauptmieter_neu: { vorname: 'Gitta', name: '' } }, 'hauptmieter-name', 'contract-create-hauptmieter-name'],
     [{ hauptmieter: '__neu__', hauptmieter_neu: { vorname: '', name: 'Gans' } }, 'hauptmieter-vorname', 'contract-create-hauptmieter-vorname'],
     [{ mitmieter: '__neu__', mitmieter_neu: { vorname: 'Daisy', name: '=SUMME()' } }, 'mitmieter-name', 'contract-create-mitmieter-name'],
-    [{ mitmieter: 'P7' }, 'mitmieter', 'contract-create-mitmieter'],
+    [{ mitmieter: 'P7' }, 'mitmieter', 'contract-create-mitmieter-search'],
     [{ soll_kaltmiete: '' }, 'soll_kaltmiete', 'contract-create-soll_kaltmiete'],
     [{ end_datum: '2026-11-01' }, 'end_datum', 'contract-create-end_datum']
   ])('UX-2: Fehler nennt das Feld der Vertragsanlage: %o', (override, field, elementId) => {
@@ -340,5 +341,32 @@ describe('Vertragsanlage: unlesbare Zahlen (UX-2)', () => {
     await ui.save();
     expect(calls.saved).toHaveLength(0);
     expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-index_basis_wert']]);
+  });
+});
+
+describe('Vertragsanlage: Personensuche (UX-3)', () => {
+  it('zeigt Suchfelder statt Auswahllisten und „Neue Person anlegen“ als Schaltfläche', () => {
+    const { ui } = setup();
+    const html = ui.renderSection('TEST', 'TEST_WE_07');
+    expect(html).not.toMatch(/<select id="contract-create-(hauptmieter|mitmieter)"/);
+    expect(html).toContain('id="contract-create-hauptmieter-search"');
+    expect(html).toContain('<input id="contract-create-hauptmieter" type="hidden"');
+    expect(html).toContain(`onclick="contractCreateUiService.startNewPerson('hauptmieter')">Neue Person anlegen</button>`);
+    expect(html).toContain(`onclick="contractCreateUiService.startNewPerson('mitmieter')">Neue Person anlegen</button>`);
+  });
+
+  it('„Neue Person anlegen“ setzt die Auswahl und zeigt die Namensfelder', () => {
+    const { ui, fields } = setup();
+    ui.renderSection('TEST', 'TEST_WE_07');
+    fields['contract-create-hauptmieter'] = { value: 'P7' };
+    fields['contract-create-hauptmieter-search'] = { value: 'Donald Duck', placeholder: '' };
+    fields['contract-create-hauptmieter-neu'] = { hidden: true };
+    const focus = vi.fn();
+    fields['contract-create-hauptmieter-vorname'] = { value: '', focus };
+    ui.startNewPerson('hauptmieter');
+    expect(fields['contract-create-hauptmieter'].value).toBe(ui.NEW_PERSON);
+    expect(fields['contract-create-hauptmieter-search'].value).toBe('');
+    expect(fields['contract-create-hauptmieter-neu'].hidden).toBe(false);
+    expect(focus).toHaveBeenCalled();
   });
 });
