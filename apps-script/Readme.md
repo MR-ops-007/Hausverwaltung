@@ -146,9 +146,9 @@ Die vollständige Checkliste inklusive Schemafunktionen und Trigger steht in
 
 ## Wichtig
 
-- `apps-script/Code.gs` ist die Review- und Versionsquelle.
+- Das Verzeichnis `apps-script/` ist die Review- und Versionsquelle; `Code.gs` enthält Einstieg und Version (`BACKEND_VERSION`).
 - Das laufende Deployment liegt weiterhin im Google Apps Script Projekt.
-- Änderungen im Google Apps Script Editor gelten erst dann als sauber dokumentiert, wenn sie auch per `clasp:pull` oder manuell in `apps-script/Code.gs` nachvollzogen sind.
+- Änderungen im Google Apps Script Editor gelten erst dann als sauber dokumentiert, wenn sie auch per `clasp:pull` oder manuell in der betroffenen Datei unter `apps-script/` nachvollzogen sind.
 - `appsscript.json` wird bewusst versioniert, weil Runtime, Zeitzone, Scopes und Libraries Teil des Backend-Verhaltens sind.
 
 ## Bestandsmigration `stand_id`
