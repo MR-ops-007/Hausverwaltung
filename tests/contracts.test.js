@@ -1,3 +1,4 @@
+import { backendCode } from './helpers/backend-code.js';
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { tenantChangeFixture } from '../tools/mock-rental-fixtures.mjs';
@@ -422,10 +423,10 @@ function backendFixture({ token = 'test-only', writeFailure = false, partyWriteF
   };
   let viewUpdates = 0;
   const source = readFileSync(new URL('../apps-script/Contracts.gs', import.meta.url), 'utf8');
-  // Contracts.gs nutzt constantTimeEquals aus Code.gs (gemeinsamer globaler Scope in Apps Script).
-  const code = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
-  const constantTimeEquals = code.match(/function constantTimeEquals\([\s\S]*?\n}\n/)[0];
-  const factory = new Function('PropertiesService', 'Utilities', 'SpreadsheetApp', 'getSheetData', 'updateAktiveMieterView', `${shared};${constantTimeEquals};${source};return { handleContractWrite, handleTenantChange, handleNewLease };`);
+  // Contracts.gs nutzt constantTimeEquals_ aus Code.gs (gemeinsamer globaler Scope in Apps Script).
+  const code = backendCode();
+  const constantTimeEquals_ = code.match(/function constantTimeEquals_\([\s\S]*?\n}\n/)[0];
+  const factory = new Function('PropertiesService', 'Utilities', 'SpreadsheetApp', 'getSheetData_', 'updateAktiveMieterView', `${shared};${constantTimeEquals_};${source};return { handleContractWrite, handleTenantChange, handleNewLease };`);
   const handlers = factory({ getScriptProperties: () => ({ getProperty: () => token }) }, { getUuid: () => 'test-history-id' }, { flush() {} },
     sheet => { const rows = sheet.getDataRange().getValues(); return rows.slice(1).map(row => Object.fromEntries(rows[0].map((key, i) => [key, row[i]]))); },
     () => { viewUpdates++; });
@@ -789,12 +790,12 @@ describe('Neuvermietung und neue Personen (P6.7c, Backend 4.8.20)', () => {
   });
 });
 
-describe('Vertrags-Token (constantTimeEquals, Backend 4.8.19)', () => {
-  it('Contracts.gs vergleicht das Token nur über constantTimeEquals', () => {
+describe('Vertrags-Token (constantTimeEquals_, Backend 4.8.19)', () => {
+  it('Contracts.gs vergleicht das Token nur über constantTimeEquals_', () => {
     const source = readFileSync(new URL('../apps-script/Contracts.gs', import.meta.url), 'utf8');
     expect(source).not.toMatch(/token\s*[!=]==?\s*configuredToken|configuredToken\s*[!=]==?/);
     // Vertragsänderung/Index, Mieterwechsel, Neuvermietung (ab 4.8.20)
-    expect(source.match(/constantTimeEquals\(payload\.token, configuredToken\)/g)).toHaveLength(3);
+    expect(source.match(/constantTimeEquals_\(payload\.token, configuredToken\)/g)).toHaveLength(3);
   });
 
   it('weist gleich lange, verkürzte und fehlende Tokens ab', () => {

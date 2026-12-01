@@ -1,3 +1,4 @@
+import { backendCode } from './helpers/backend-code.js';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
@@ -6,17 +7,14 @@ function loadAppsScriptHelpers() {
     new URL('../apps-script/PaymentRules.js', import.meta.url),
     'utf8'
   );
-  const code = readFileSync(
-    new URL('../apps-script/Code.gs', import.meta.url),
-    'utf8'
-  );
+  const code = backendCode();
   const standIdMigrationCode = readFileSync(
     new URL('../apps-script/StandIdMigration.gs', import.meta.url),
     'utf8'
   );
 
   const factory = new Function(
-    `${paymentRulesCode}; ${code}; ${standIdMigrationCode}; return { BACKEND_VERSION, analyzeCanonicalZaehlerstandMigrationRows, analyzeStandIdDuplicateRows, analyzeStandIdMigrationRows, appendIfMissingByKeys, buildExistingEinheitMappingFromRows, buildLokZaehlerId, buildMigratedZaehlerstandItem, buildStandId, buildVerbrauchViewData, calculateVerbrauchDifference, deactivateObsoleteLokShortCodeMeters, deriveEinheitIdFromLegacyZaehlerId, formatStandIdTimestamp, getHistoricalCalculatedConsumptionMeterSeedDataFromRows, getHistoricalCalculatedMeterSeedData, getItemValueForHeader, getLokEinheitEntranceMapping, getLokEinheitSeedData, getLokReplacementZaehlerId, getLokSeedData, getMieterNameForVertrag, getProdTestSeedData, normalizeZaehlerstandItem };`
+    `${paymentRulesCode}; ${code}; ${standIdMigrationCode}; return { BACKEND_VERSION, analyzeCanonicalZaehlerstandMigrationRows_, analyzeStandIdDuplicateRows, analyzeStandIdMigrationRows, appendIfMissingByKeys_, buildExistingEinheitMappingFromRows, buildLokZaehlerId_, buildMigratedZaehlerstandItem, buildStandId_, buildVerbrauchViewData_, calculateVerbrauchDifference_, deactivateObsoleteLokShortCodeMeters_, deriveEinheitIdFromLegacyZaehlerId, formatStandIdTimestamp_, getHistoricalCalculatedConsumptionMeterSeedDataFromRows, getHistoricalCalculatedMeterSeedData, getItemValueForHeader_, getLokEinheitEntranceMapping_, getLokEinheitSeedData_, getLokReplacementZaehlerId_, getLokSeedData_, getMieterNameForVertrag_, getProdTestSeedData_, normalizeZaehlerstandItem_ };`
   );
 
   return factory();
@@ -25,7 +23,7 @@ function loadAppsScriptHelpers() {
 describe('Apps Script Zaehlerstaende helpers', () => {
   it('keeps backend version, header comment and CHANGELOG.md consistent', () => {
     const { BACKEND_VERSION } = loadAppsScriptHelpers();
-    const code = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
+    const code = backendCode();
     const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
     const entries = [...changelog.matchAll(/^## (\d+\.\d+\.\d+) · (\d{4}-\d{2}-\d{2}) · (lokal|main|test|produktiv|ersetzt)$/gm)];
 
@@ -47,7 +45,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('installiert genau einen täglichen Trigger für die aktive Mieter-View', () => {
-    const code = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
+    const code = backendCode();
     const triggers = [{ getHandlerFunction: () => 'updateAktiveMieterView', getEventType: () => 'CLOCK' }];
     const deleted = [];
     const ScriptApp = {
@@ -77,7 +75,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('überspringt den täglichen View-Refresh bei einem belegten Script-Lock', () => {
-    const code = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
+    const code = backendCode();
     let locked = false;
     let released = false;
     let waitMs = 0;
@@ -100,7 +98,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('wechselt die aktive Mieter-View anhand eines reproduzierbaren Stichtags', () => {
-    const code = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
+    const code = backendCode();
     const contractCode = readFileSync(new URL('../apps-script/ContractService.js', import.meta.url), 'utf8');
     const contractService = new Function(`${contractCode}; return contractService;`)();
     const makeSheet = rows => ({
@@ -191,16 +189,16 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('formats German timestamps for stand_id values', () => {
-    const { formatStandIdTimestamp } = loadAppsScriptHelpers();
+    const { formatStandIdTimestamp_ } = loadAppsScriptHelpers();
 
-    expect(formatStandIdTimestamp('02.06.2026 00:00')).toBe('2026-06-02 00:00');
-    expect(formatStandIdTimestamp('2.6.2026 9:05')).toBe('2026-06-02 09:05');
+    expect(formatStandIdTimestamp_('02.06.2026 00:00')).toBe('2026-06-02 00:00');
+    expect(formatStandIdTimestamp_('2.6.2026 9:05')).toBe('2026-06-02 09:05');
   });
 
   it('formats JavaScript date strings for stand_id values', () => {
-    const { formatStandIdTimestamp } = loadAppsScriptHelpers();
+    const { formatStandIdTimestamp_ } = loadAppsScriptHelpers();
 
-    const result = formatStandIdTimestamp(
+    const result = formatStandIdTimestamp_(
       'Tue Jun 02 2026 00:00:00 GMT+0200 (Central European Summer Time)'
     );
 
@@ -208,9 +206,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('builds monthly and yearly consumption view rows from meter intervals', () => {
-    const { buildVerbrauchViewData } = loadAppsScriptHelpers();
+    const { buildVerbrauchViewData_ } = loadAppsScriptHelpers();
 
-    const views = buildVerbrauchViewData(
+    const views = buildVerbrauchViewData_(
       {
         Zaehler: [
           {
@@ -278,9 +276,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('assigns historical meter reading ids to canonical meter definitions', () => {
-    const { buildVerbrauchViewData } = loadAppsScriptHelpers();
+    const { buildVerbrauchViewData_ } = loadAppsScriptHelpers();
 
-    const views = buildVerbrauchViewData(
+    const views = buildVerbrauchViewData_(
       {
         Zaehler: [
           {
@@ -346,7 +344,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('builds the Black Inn power balance from explicit source meters', () => {
-    const { buildVerbrauchViewData } = loadAppsScriptHelpers();
+    const { buildVerbrauchViewData_ } = loadAppsScriptHelpers();
     const sourceMeters = [
       ['Ra-HS-29_GE_02', 'Z_STROM_KWH_PRIVAT_HT', 'Strom Hauptzähler (privat HT)', 1000],
       ['Ra-HS-29_GE_02', 'Z_STROM_KWH_PRIVAT_NT', 'Strom Hauptzähler (privat NT)', 500],
@@ -359,7 +357,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
       ['Ra-HS-29_GE_01', 'Z_STROM_KWH_KODI_HT', 'Strom Hauptzähler (Kodi HT)', 999],
     ];
 
-    const views = buildVerbrauchViewData(
+    const views = buildVerbrauchViewData_(
       {
         Zaehler: sourceMeters.map(([einheit_id, zaehler_id, bezeichnung]) => ({
           objekt_id: 'Ra-HS-29',
@@ -417,9 +415,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('reports unresolved consumption readings in the audit view', () => {
-    const { buildVerbrauchViewData } = loadAppsScriptHelpers();
+    const { buildVerbrauchViewData_ } = loadAppsScriptHelpers();
 
-    const views = buildVerbrauchViewData(
+    const views = buildVerbrauchViewData_(
       {
         Zaehler: [],
         Zaehlerstaende: [
@@ -449,7 +447,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('previews canonical meter identity updates for historical meter readings', () => {
-    const { analyzeCanonicalZaehlerstandMigrationRows } = loadAppsScriptHelpers();
+    const { analyzeCanonicalZaehlerstandMigrationRows_ } = loadAppsScriptHelpers();
     const headers = ['stand_id', 'objekt_id', 'einheit_id', 'zaehler_id', 'zeitstempel', 'wert'];
     const rows = [
       [
@@ -477,7 +475,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
       },
     ];
 
-    const result = analyzeCanonicalZaehlerstandMigrationRows(headers, rows, zaehlerRows);
+    const result = analyzeCanonicalZaehlerstandMigrationRows_(headers, rows, zaehlerRows);
 
     expect(result).toMatchObject({
       totalRows: 2,
@@ -497,7 +495,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('detects duplicate stand ids before applying canonical meter identity updates', () => {
-    const { analyzeCanonicalZaehlerstandMigrationRows } = loadAppsScriptHelpers();
+    const { analyzeCanonicalZaehlerstandMigrationRows_ } = loadAppsScriptHelpers();
     const headers = ['stand_id', 'objekt_id', 'einheit_id', 'zaehler_id', 'zeitstempel', 'wert'];
     const rows = [
       [
@@ -525,7 +523,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
       },
     ];
 
-    const result = analyzeCanonicalZaehlerstandMigrationRows(headers, rows, zaehlerRows);
+    const result = analyzeCanonicalZaehlerstandMigrationRows_(headers, rows, zaehlerRows);
 
     expect(result.changedRows).toBe(1);
     expect(result.duplicateRows).toBe(1);
@@ -537,7 +535,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('blocks canonical meter identity updates when the target unit is empty', () => {
-    const { analyzeCanonicalZaehlerstandMigrationRows } = loadAppsScriptHelpers();
+    const { analyzeCanonicalZaehlerstandMigrationRows_ } = loadAppsScriptHelpers();
     const headers = ['stand_id', 'objekt_id', 'einheit_id', 'zaehler_id', 'zeitstempel', 'wert'];
     const rows = [
       [
@@ -557,7 +555,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
       },
     ];
 
-    const result = analyzeCanonicalZaehlerstandMigrationRows(headers, rows, zaehlerRows);
+    const result = analyzeCanonicalZaehlerstandMigrationRows_(headers, rows, zaehlerRows);
 
     expect(result).toMatchObject({
       changedRows: 0,
@@ -572,9 +570,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('keeps overflow consumption visible as a reviewable warning', () => {
-    const { calculateVerbrauchDifference } = loadAppsScriptHelpers();
+    const { calculateVerbrauchDifference_ } = loadAppsScriptHelpers();
 
-    const result = calculateVerbrauchDifference(890, 188, {
+    const result = calculateVerbrauchDifference_(890, 188, {
       medium: 'kaltwasser_m3',
       stellen: 4,
       ueberlauf_erlaubt: true,
@@ -590,12 +588,12 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('calculates falling oil fill levels as consumption and rising levels as warnings', () => {
-    const { calculateVerbrauchDifference } = loadAppsScriptHelpers();
+    const { calculateVerbrauchDifference_ } = loadAppsScriptHelpers();
 
-    const falling = calculateVerbrauchDifference(55, 43, {
+    const falling = calculateVerbrauchDifference_(55, 43, {
       medium: 'oel_stand_cm',
     });
-    const rising = calculateVerbrauchDifference(43, 55, {
+    const rising = calculateVerbrauchDifference_(43, 55, {
       medium: 'oel_stand_cm',
     });
 
@@ -615,9 +613,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('builds compact stand_id values from meter and timestamp', () => {
-    const { buildStandId } = loadAppsScriptHelpers();
+    const { buildStandId_ } = loadAppsScriptHelpers();
 
-    const result = buildStandId({
+    const result = buildStandId_({
       objekt_id: 'Ra-HS-29',
       einheit_id: 'Ra-HS-29_GE_02',
       zaehler_id: 'Z_STROM_KWH_PRIVAT_NT',
@@ -628,9 +626,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('builds stand_id values from JavaScript date strings', () => {
-    const { buildStandId } = loadAppsScriptHelpers();
+    const { buildStandId_ } = loadAppsScriptHelpers();
 
-    const result = buildStandId({
+    const result = buildStandId_({
       zaehler_id: 'Z_STROM_KWH_PRIVAT_NT',
       zeitstempel: 'Tue Jun 02 2026 00:00:00 GMT+0200 (Central European Summer Time)',
     });
@@ -639,9 +637,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('adds a missing stand_id before a meter reading is saved', () => {
-    const { normalizeZaehlerstandItem } = loadAppsScriptHelpers();
+    const { normalizeZaehlerstandItem_ } = loadAppsScriptHelpers();
 
-    const result = normalizeZaehlerstandItem({
+    const result = normalizeZaehlerstandItem_({
       stand_id: '',
       objekt_id: 'Ra-HS-29',
       einheit_id: 'Ra-HS-29_WE_01',
@@ -656,27 +654,27 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('maps generated stand_id values to legacy stand.id sheet headers', () => {
-    const { getItemValueForHeader, normalizeZaehlerstandItem } = loadAppsScriptHelpers();
+    const { getItemValueForHeader_, normalizeZaehlerstandItem_ } = loadAppsScriptHelpers();
 
-    const item = normalizeZaehlerstandItem({
+    const item = normalizeZaehlerstandItem_({
       objekt_id: 'Ra-HS-29',
       einheit_id: 'Ra-HS-29_WE_01',
       zaehler_id: 'Z_STROM_KWH_WOHNUNG_1',
       zeitstempel: '19.06.2026 00:00',
     });
 
-    expect(getItemValueForHeader(item, 'stand_id')).toBe(
+    expect(getItemValueForHeader_(item, 'stand_id')).toBe(
       'ST_Z_STROM_KWH_WOHNUNG_1_2026-06-19 00:00'
     );
-    expect(getItemValueForHeader(item, 'stand.id')).toBe(
+    expect(getItemValueForHeader_(item, 'stand.id')).toBe(
       'ST_Z_STROM_KWH_WOHNUNG_1_2026-06-19 00:00'
     );
   });
 
   it('keeps an existing stand_id unchanged', () => {
-    const { normalizeZaehlerstandItem } = loadAppsScriptHelpers();
+    const { normalizeZaehlerstandItem_ } = loadAppsScriptHelpers();
 
-    const result = normalizeZaehlerstandItem({
+    const result = normalizeZaehlerstandItem_({
       stand_id: 'ST_EXISTING',
       zaehler_id: 'Z001',
       zeitstempel: '19.06.2026 00:00',
@@ -687,9 +685,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('keeps an existing legacy stand.id unchanged', () => {
-    const { normalizeZaehlerstandItem } = loadAppsScriptHelpers();
+    const { normalizeZaehlerstandItem_ } = loadAppsScriptHelpers();
 
-    const result = normalizeZaehlerstandItem({
+    const result = normalizeZaehlerstandItem_({
       'stand.id': 'ST_LEGACY_EXISTING',
       zaehler_id: 'Z001',
       zeitstempel: '19.06.2026 00:00',
@@ -700,9 +698,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('uses the fallback date if no timestamp was provided', () => {
-    const { normalizeZaehlerstandItem } = loadAppsScriptHelpers();
+    const { normalizeZaehlerstandItem_ } = loadAppsScriptHelpers();
 
-    const result = normalizeZaehlerstandItem(
+    const result = normalizeZaehlerstandItem_(
       {
         objekt_id: 'TEST',
         einheit_id: 'TEST_WE_01',
@@ -716,9 +714,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('uses an explicit fallback for missing meter ids', () => {
-    const { buildStandId } = loadAppsScriptHelpers();
+    const { buildStandId_ } = loadAppsScriptHelpers();
 
-    const result = buildStandId({
+    const result = buildStandId_({
       zeitstempel: '20.06.2026 09:05',
     });
 
@@ -726,7 +724,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('detects existing rows by composite meter identity', () => {
-    const { appendIfMissingByKeys } = loadAppsScriptHelpers();
+    const { appendIfMissingByKeys_ } = loadAppsScriptHelpers();
     const appendedRows = [];
     const sheet = {
       getName() {
@@ -747,7 +745,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
       },
     };
 
-    const duplicateCreated = appendIfMissingByKeys(
+    const duplicateCreated = appendIfMissingByKeys_(
       sheet,
       ['objekt_id', 'einheit_id', 'zaehler_id'],
       {
@@ -756,7 +754,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
         zaehler_id: 'STROM',
       }
     );
-    const sameMeterCodeInDifferentObjectCreated = appendIfMissingByKeys(
+    const sameMeterCodeInDifferentObjectCreated = appendIfMissingByKeys_(
       sheet,
       ['objekt_id', 'einheit_id', 'zaehler_id'],
       {
@@ -772,9 +770,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('defines isolated production test seed data', () => {
-    const { getProdTestSeedData } = loadAppsScriptHelpers();
+    const { getProdTestSeedData_ } = loadAppsScriptHelpers();
 
-    const seed = getProdTestSeedData();
+    const seed = getProdTestSeedData_();
 
     expect(seed.objekte[0]).toMatchObject({
       objekt_id: 'TEST',
@@ -880,16 +878,16 @@ describe('Apps Script Zaehlerstaende helpers', () => {
 
   it('defines LOK entrance metadata and unit-scoped meter ids', () => {
     const {
-      buildLokZaehlerId,
-      getLokEinheitEntranceMapping,
-      getLokEinheitSeedData,
-      getLokReplacementZaehlerId,
-      getLokSeedData,
+      buildLokZaehlerId_,
+      getLokEinheitEntranceMapping_,
+      getLokEinheitSeedData_,
+      getLokReplacementZaehlerId_,
+      getLokSeedData_,
     } = loadAppsScriptHelpers();
 
-    const mapping = getLokEinheitEntranceMapping();
-    const einheiten = getLokEinheitSeedData();
-    const seed = getLokSeedData();
+    const mapping = getLokEinheitEntranceMapping_();
+    const einheiten = getLokEinheitSeedData_();
+    const seed = getLokSeedData_();
 
     expect(mapping).toMatchObject({
       LOK_WE_01: 'A',
@@ -941,12 +939,12 @@ describe('Apps Script Zaehlerstaende helpers', () => {
       ])
     );
     expect(seed.zaehler).toHaveLength(60);
-    expect(buildLokZaehlerId('LOK_WE_10_A', 'strom_ht_kwh')).toBe('Z_LOK_WE_10_A_strom_ht_kwh');
-    expect(buildLokZaehlerId('LOK_Allgemein', 'kaltwasser_m3', 'hauptzaehler')).toBe(
+    expect(buildLokZaehlerId_('LOK_WE_10_A', 'strom_ht_kwh')).toBe('Z_LOK_WE_10_A_strom_ht_kwh');
+    expect(buildLokZaehlerId_('LOK_Allgemein', 'kaltwasser_m3', 'hauptzaehler')).toBe(
       'Z_LOK_Allgemein_kaltwasser_m3_hauptzaehler'
     );
-    expect(getLokReplacementZaehlerId('LOK_WE_10_A', 'STROM')).toBe('Z_LOK_WE_10_A_strom_ht_kwh');
-    expect(getLokReplacementZaehlerId('LOK_Allgemein', 'KW_HAUPTZAEHLER')).toBe(
+    expect(getLokReplacementZaehlerId_('LOK_WE_10_A', 'STROM')).toBe('Z_LOK_WE_10_A_strom_ht_kwh');
+    expect(getLokReplacementZaehlerId_('LOK_Allgemein', 'KW_HAUPTZAEHLER')).toBe(
       'Z_LOK_Allgemein_kaltwasser_m3_hauptzaehler'
     );
     expect(seed.zaehler).toEqual(
@@ -989,7 +987,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('deactivates obsolete LOK short meter ids idempotently', () => {
-    const { deactivateObsoleteLokShortCodeMeters } = loadAppsScriptHelpers();
+    const { deactivateObsoleteLokShortCodeMeters_ } = loadAppsScriptHelpers();
     const rows = [
       ['objekt_id', 'einheit_id', 'zaehler_id', 'aktiv', 'erfassbar', 'ersetzt_durch_zaehler_id', 'hinweis'],
       ['LOK', 'LOK_WE_10_A', 'STROM', true, true, '', ''],
@@ -1013,7 +1011,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
       },
     };
 
-    expect(deactivateObsoleteLokShortCodeMeters(sheet)).toBe(1);
+    expect(deactivateObsoleteLokShortCodeMeters_(sheet)).toBe(1);
     expect(rows[1]).toEqual([
       'LOK',
       'LOK_WE_10_A',
@@ -1025,13 +1023,13 @@ describe('Apps Script Zaehlerstaende helpers', () => {
     ]);
     expect(rows[2][3]).toBe(true);
     expect(rows[3][3]).toBe(true);
-    expect(deactivateObsoleteLokShortCodeMeters(sheet)).toBe(0);
+    expect(deactivateObsoleteLokShortCodeMeters_(sheet)).toBe(0);
   });
 
   it('resolves tenant names from Vertragsparteien first', () => {
-    const { getMieterNameForVertrag } = loadAppsScriptHelpers();
+    const { getMieterNameForVertrag_ } = loadAppsScriptHelpers();
 
-    const result = getMieterNameForVertrag(
+    const result = getMieterNameForVertrag_(
       {
         vertrag_id: 29,
         hauptperson_id: 1,
@@ -1048,9 +1046,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('falls back to hauptperson_id if Vertragsparteien has no Hauptmieter entry', () => {
-    const { getMieterNameForVertrag } = loadAppsScriptHelpers();
+    const { getMieterNameForVertrag_ } = loadAppsScriptHelpers();
 
-    const result = getMieterNameForVertrag(
+    const result = getMieterNameForVertrag_(
       {
         vertrag_id: 29,
         hauptperson_id: 1,

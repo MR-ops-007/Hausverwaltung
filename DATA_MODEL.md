@@ -36,7 +36,7 @@ Welche Spalte welche Art hat, steht ausschließlich in `apps-script/SheetDates.j
 Formen (Date, `YYYY-MM-DD`, `dd.MM.yyyy`, mit oder ohne Uhrzeit, ISO-Zeitpunkt mit Zone);
 verglichen wird über den Kalendertag bzw. Zeitpunkt in Europe/Berlin. `tests/date-rule.test.js`
 schlägt fehl, wenn eine neue Datumsspalte nicht eingetragen ist oder eine neue schreibende
-Funktion die Regel nicht anwendet. Bestandsdaten stellt `formatDateColumns()` (Datei `Code.gs`)
+Funktion die Regel nicht anwendet. Bestandsdaten stellt `formatDateColumns()` (Datei `Wartung.gs`)
 einmalig um; nicht lesbare Werte bleiben stehen und werden gemeldet. Von Hand gepflegte
 Datumsfelder in `Objekte` und `Parameter` schreibt die App nicht.
 
@@ -207,7 +207,7 @@ LOK_GE_01 -> Eingang A
 LOK_Allgemein -> Allgemein
 ```
 
-Die Zuordnung wird in Apps Script zentral über `getLokEinheitEntranceMapping` gepflegt, damit Korrekturen nicht an mehreren Stellen erfolgen müssen. `ensureLokStructureData` ergänzt die Felder `Objekte.eingange` und `Einheiten.eingang` sowie fehlende LOK-Einheiten und Zähler idempotent.
+Die Zuordnung wird in Apps Script zentral über `getLokEinheitEntranceMapping_` (Datei `Testdaten.gs`) gepflegt, damit Korrekturen nicht an mehreren Stellen erfolgen müssen. `ensureLokStructureData` ergänzt die Felder `Objekte.eingange` und `Einheiten.eingang` sowie fehlende LOK-Einheiten und Zähler idempotent.
 
 ### Tabelle: `Personen` (Natürliche Personen)
 **Wichtig:** Trennt Person von Mietvertrag. Mehr Hauptmieter sind hier möglich.

@@ -90,13 +90,13 @@ function ensureHistoricalCalculatedMeters() {
   let created = 0;
 
   getHistoricalCalculatedMeterSeedData().forEach(row => {
-    if (appendIfMissingByKeys(sheet, ["objekt_id", "einheit_id", "zaehler_id"], row)) {
+    if (appendIfMissingByKeys_(sheet, ["objekt_id", "einheit_id", "zaehler_id"], row)) {
       created++;
     }
   });
 
   getHistoricalCalculatedConsumptionMeterSeedDataFromSpreadsheet(ss).forEach(row => {
-    if (appendIfMissingByKeys(sheet, ["objekt_id", "einheit_id", "zaehler_id"], row)) {
+    if (appendIfMissingByKeys_(sheet, ["objekt_id", "einheit_id", "zaehler_id"], row)) {
       created++;
     }
   });
@@ -113,12 +113,12 @@ function normalizeMigrationKey(value) {
 }
 
 function deriveEinheitIdFromLegacyZaehlerId(zaehlerId, objektId) {
-  const objectId = isBlankValue(objektId)
+  const objectId = isBlankValue_(objektId)
     ? STAND_ID_MIGRATION_DEFAULT_OBJEKT_ID
     : String(objektId).trim();
   const key = normalizeMigrationKey(zaehlerId);
 
-  if (isBlankValue(key)) {
+  if (isBlankValue_(key)) {
     return "";
   }
 
@@ -129,19 +129,19 @@ function deriveEinheitIdFromLegacyZaehlerId(zaehlerId, objektId) {
   const wohnungMatch = key.match(/(?:^|_)WOHNUNG_(\d+)(?:_|$)/);
 
   if (wohnungMatch) {
-    return objectId + "_WE_" + pad2(Number(wohnungMatch[1]));
+    return objectId + "_WE_" + pad2_(Number(wohnungMatch[1]));
   }
 
   const weMatch = key.match(/(?:^|_)WE_(\d+)(?:_|$)/);
 
   if (weMatch) {
-    return objectId + "_WE_" + pad2(Number(weMatch[1]));
+    return objectId + "_WE_" + pad2_(Number(weMatch[1]));
   }
 
   const gewerbeMatch = key.match(/(?:^|_)(?:GEWERBE|GE)_(\d+)(?:_|$)/);
 
   if (gewerbeMatch) {
-    return objectId + "_GE_" + pad2(Number(gewerbeMatch[1]));
+    return objectId + "_GE_" + pad2_(Number(gewerbeMatch[1]));
   }
 
   if (
@@ -178,11 +178,11 @@ function buildExistingEinheitMappingFromRows(headers, rows, options) {
   rows.forEach((row, index) => {
     const zaehlerId = row[indexes.zaehler_id];
     const einheitId = row[indexes.einheit_id];
-    const objektId = indexes.objekt_id === undefined || isBlankValue(row[indexes.objekt_id])
+    const objektId = indexes.objekt_id === undefined || isBlankValue_(row[indexes.objekt_id])
       ? (opts.defaultObjektId || STAND_ID_MIGRATION_DEFAULT_OBJEKT_ID)
       : row[indexes.objekt_id];
 
-    if (isBlankValue(zaehlerId) || isBlankValue(einheitId)) {
+    if (isBlankValue_(zaehlerId) || isBlankValue_(einheitId)) {
       return;
     }
 
@@ -248,16 +248,16 @@ function getMigrationItemFromRow(row, headers) {
 
 function buildMigratedZaehlerstandItem(item, options) {
   const opts = options || {};
-  const objektId = isBlankValue(item.objekt_id)
+  const objektId = isBlankValue_(item.objekt_id)
     ? (opts.defaultObjektId || STAND_ID_MIGRATION_DEFAULT_OBJEKT_ID)
     : String(item.objekt_id).trim();
   const existingMapping = opts.existingEinheitMapping || {};
   const mappedEinheitId = existingMapping[getMigrationMappingKey(objektId, item.zaehler_id)];
-  const einheitId = isBlankValue(item.einheit_id)
+  const einheitId = isBlankValue_(item.einheit_id)
     ? (mappedEinheitId || deriveEinheitIdFromLegacyZaehlerId(item.zaehler_id, objektId))
     : String(item.einheit_id).trim();
 
-  if (isBlankValue(item.zaehler_id)) {
+  if (isBlankValue_(item.zaehler_id)) {
     return {
       status: "unresolved",
       reason: "MISSING_ZAEHLER_ID",
@@ -265,7 +265,7 @@ function buildMigratedZaehlerstandItem(item, options) {
     };
   }
 
-  if (isBlankValue(item.zeitstempel)) {
+  if (isBlankValue_(item.zeitstempel)) {
     return {
       status: "unresolved",
       reason: "MISSING_ZEITSTEMPEL",
@@ -273,7 +273,7 @@ function buildMigratedZaehlerstandItem(item, options) {
     };
   }
 
-  if (isBlankValue(einheitId)) {
+  if (isBlankValue_(einheitId)) {
     return {
       status: "unresolved",
       reason: "UNKNOWN_EINHEIT_ID",
@@ -292,7 +292,7 @@ function buildMigratedZaehlerstandItem(item, options) {
     migrated.zaehler_id = calculatedConsumptionResolution.zaehler_id;
   }
 
-  const newStandId = buildStandId(migrated);
+  const newStandId = buildStandId_(migrated);
 
   migrated.stand_id = newStandId;
   migrated["stand.id"] = newStandId;
@@ -543,7 +543,7 @@ function analyzeStandIdMigrationRows(headers, rows, options) {
 
 function normalizeDuplicateCompareValue(value) {
   if (value instanceof Date) {
-    return formatStandIdTimestamp(value);
+    return formatStandIdTimestamp_(value);
   }
 
   return String(value === null || value === undefined ? "" : value).trim();
@@ -619,7 +619,7 @@ function analyzeStandIdDuplicateRows(headers, rows, options) {
     result.duplicateRows += group.length - 1;
 
     const first = group[0];
-    const groupId = "DUP_" + pad2(result.duplicateGroups);
+    const groupId = "DUP_" + pad2_(result.duplicateGroups);
     const hasCalculatedConsumptionResolution = group.some(entry => entry.calculatedConsumptionResolution);
 
     group.forEach((entry, index) => {
