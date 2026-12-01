@@ -63,6 +63,19 @@ Rücksicherung einzelner Blätter.
   Backend 4.8.20 in PROD als `@48` (enthält 4.8.19), Schema vorbereitet, Vertragsanlage in PROD
   erfolgreich geprüft.
 
+### 3. UX-1 bis UX-3 Fehlermeldungen und Eingaben
+
+**Ziel:** Fehler sind lesbar, zeigen auf das betroffene Feld und sagen, was zu tun ist.
+Befunde und Pakete: `docs/ux-check-20261201.md`. Freigegeben am 2026-12-01, Beginn mit UX-1
+(Ladehinweis und Meldung gleichzeitig lesbar, Zugangsschlüssel-Hinweis, Erhöhungstyp am Feld,
+Zahlungsziel vorbelegt).
+
+### 4. P6.8 Mietänderung mit Wirksamkeitsdatum
+
+**Ziel:** Mietänderungen, Indexanpassungen und Staffeln mit „gilt ab“ erfassen, auch im Voraus
+und rückwirkend. Plan und Entscheidungen des Product Owners: `docs/p6-8-mietaenderung-wirksamkeit.md`.
+Das Cockpit (P6.8d) ist optional und wird erst nach Erklärung des Konzepts umgesetzt.
+
 ## Weitere offene Pakete
 
 Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festgelegt.
@@ -77,8 +90,6 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
   Vereinbarungen bleiben vorrangig.
 - **P6.5 Kautionslebenszyklus:** Rückzahlung nach Auszug und teilweise Einbehalte.
 - **Offene Zahlungs-Fachregeln:** Nachforderungen, Guthabenumbuchungen, Erstattungen im Saldo.
-- **Staffelmiete:** Terminmodell für Staffeln, damit die Mieterhöhungsprüfung sie nicht
-  pauschal als prüfpflichtig markiert.
 - **Verbrauch je Vertrag:** Verbrauchsaufteilung bei Mieterwechseln.
 - **P3 Heizöl-Kostenkontrolle:** Preis je Betankung, Jahreskosten, Haus-Gesamtsumme in Litern,
   Restreichweite als gekennzeichnete Schätzung; kWh erst nach Klärung von Heizmedium,

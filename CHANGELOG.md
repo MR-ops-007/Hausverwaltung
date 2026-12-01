@@ -40,7 +40,9 @@ Alle Deployments aktualisieren die bestehenden Bereitstellungen; die URLs bleibe
 
 | Datum | Version | Umgebung | Deployment-Version | Hinweis |
 | --- | --- | --- | --- | --- |
+| 2026-12-01 | 4.8.22 | PROD | `@50` | **per `clasp` verifiziert:** PROD vorher bytegleich mit `main` vor dem Merge (`7ecbadf`, 4.8.21 `@49`, alle Dateien und Manifest einzeln verglichen); Push aus `main` nach Merge von PR #77 (`dd295c7`), 18 Dateien; `npm run status`: Bereitstellung `@50`, Backend 4.8.22, Code = `main`, anonym `UNAUTHORIZED`; Pages `dd295c7` ausgeliefert; keine Sicherungskopie und keine manuelle Funktion nötig (Verhalten unverändert); Trigger unverändert; Rollback-Stand 4.8.21 `@49` |
 | 2026-12-01 | 4.8.22 | TEST | `@19` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`7ecbadf`, 4.8.21 `@18`); Push aus dem PR-Stand von #77 (`6bc8842`), 18 Dateien inklusive der sieben neuen; `npm run status`: Bereitstellung `@19`, Backend 4.8.22 (Antwort aus der echten Apps-Script-Laufzeit mit allen Dateien), anonym `UNAUTHORIZED`; Smoke-Test am 2026-12-01 durch den Product Owner: Lesen, Zählerstand im Objekt `TEST` und Auswahlliste im Editor in Ordnung; Trigger unverändert; Rollback-Stand 4.8.21 `@18` |
+| 2026-12-01 | 4.8.21 | PROD | `@49` | **per `clasp` verifiziert:** PROD vorher bytegleich mit `main` vor dem Merge (`b43bfa0`, 4.8.20 `@48`); Push aus `main` nach Merge von PR #75 (`7ecbadf`), neue Datei `SheetDates.js`; `npm run status`: Bereitstellung `@49`, Backend 4.8.21, Code = `main`, anonym `UNAUTHORIZED`; Pages `7ecbadf` ausgeliefert; Sicherungskopie und `formatDateColumns()` am 2026-12-01 durch den Product Owner: 15 Werte umgewandelt (`Vertraege` 9, `Mietanpassungen` 4, `MieterhöhungsPrüfungen` 1, `MieterwechselProtokoll` 1; `Zahlungen`, `Zaehlerstaende`, Korrekturen und Views waren bereits Datumswerte), 16.545 Zellen formatiert, keine nicht lesbaren Werte; Rollback-Stand 4.8.20 `@48` |
 | 2026-11-30 | 4.8.21 | TEST | `@18` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`b43bfa0`, 4.8.20 `@17`); Push aus dem PR-Stand von #75 (`072daa1`), neue Datei `SheetDates.js`; `npm run status`: Bereitstellung `@18`, Backend 4.8.21, anonym `UNAUTHORIZED`; `formatDateColumns()` durch den Product Owner nach Sicherungskopie: 462 Werte umgewandelt (`Vertraege` 25, `Zahlungen` 417, `MieterhöhungsPrüfungen` 9, `Mietanpassungen` 8, `MieterwechselProtokoll` 3; `Zaehlerstaende`, Korrekturen und Views waren bereits Datumswerte), 17.091 Zellen formatiert, keine nicht lesbaren Werte; Abnahme der Erfassungswege in TEST am 2026-12-01 durch den Product Owner: positiv (ein Ladeabbruch des Verbrauchs nach 46,7 s am 01.12. um 00:21 war eine vorübergehende Verzögerung, danach antwortete das Backend wieder in rund 1,5 s); Rollback-Stand 4.8.20 `@17` |
 | 2026-11-30 | 4.8.20 | PROD | `@48` | **per `clasp` verifiziert:** PROD vorher bytegleich mit 4.8.18 (`d7fe547`, `@47`); Push aus `main` nach Merge von PR #74 (`b43bfa0`), enthält auch 4.8.19 (Restore, P1.3b); `npm run status`: Bereitstellung `@48`, Code = `main`, anonym `UNAUTHORIZED`; Pages `b43bfa0` ausgeliefert; Restore-Fehlerfall mit Wiederholung als Restrisiko akzeptiert (`docs/backup-restore.md`); `prepareContractSchema()` in PROD durch den Product Owner ausgeführt (16:13, ohne Fehler), `CONTRACT_WRITE_TOKEN` war bereits gesetzt; Vertragsanlage in PROD erfolgreich geprüft (Product Owner); Tag `v4.8.20` auf `b43bfa0`; Rollback-Stand 4.8.18 `@47` |
 | 2026-11-30 | 4.8.20 | TEST | `@17` | Bereitstellung durch den Product Owner aus dem PR-Stand von #74 (P6.7c); `npm run status`: Backend 4.8.20, Code ≠ `main` (Code, ContractService, Contracts), anonym `UNAUTHORIZED`; `prepareContractSchema()` ausgeführt; Abnahme Neuvermietung `TEST_WE_07`, Mieterwechsel `TEST_WE_08` und Maske in der TEST-Oberfläche (Protokoll in `docs/p6-7-mieterwechsel-testplan.md`); Rollback-Stand 4.8.19 `@16` |
@@ -70,7 +72,7 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
-## 4.8.22 · 2026-12-01 · test
+## 4.8.22 · 2026-12-01 · produktiv
 
 `Code.gs` aufgeräumt. Am Verhalten ändert sich nichts.
 
@@ -97,7 +99,7 @@ Auswahlliste „Ausführen“ des Apps-Script-Editors, obwohl nur wenige zum Aus
   umgestellt.
 - Kein Schemaschritt und keine manuelle Funktion nach dem Deploy nötig.
 
-## 4.8.21 · 2026-11-30 · test
+## 4.8.21 · 2026-12-01 · ersetzt
 
 Einheitliche Datumsregel für alle Tabellenblätter.
 
@@ -136,7 +138,7 @@ die übrigen Zeilen als `31.12.2025`. Die Prüfung aller Schreibwege ergab fünf
   älteren Datumshelfer in `ui-service.js` sind als Folgepunkt in der ROADMAP vermerkt.
 - Kein Schemaschritt nötig. Nach dem Deploy `formatDateColumns()` einmal ausführen.
 
-## 4.8.20 · 2026-11-30 · produktiv
+## 4.8.20 · 2026-11-30 · ersetzt
 
 P6.7c Vertragsanlage in der Oberfläche.
 
