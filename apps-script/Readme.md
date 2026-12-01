@@ -83,16 +83,27 @@ Dieses Verzeichnis dient dazu, den Apps-Script-Code im GitHub-Repository nachvol
 
 | Datei | Zweck |
 | :--- | :--- |
-| `Code.gs` | Einstieg (`doGet`/`doPost`), Zugriffsprüfung, Lese-Views, Zählerstände, Zahlungen, Verbrauchsviews |
+| `Code.gs` | Einstieg (`doGet`/`doPost`), Zugriffsprüfung, Wartungssperre, Lese-Views, gemeinsame Helfer; Version im Kopfkommentar |
+| `Datenstand.gs` | Datenstand-Stempel, Zwischenspeicher, `onEdit`; im Editor: `bumpDatenstandSafe()` |
+| `Zaehlerstaende.gs` | Schreibweg `ZAEHLERSTAND_NEU`, Korrekturprotokoll, `stand_id` |
+| `Verbrauch.gs` | Verbrauchsberechnung und `_view_verbrauch_*`; im Editor: `updateVerbrauchViews()` |
+| `Mieteransicht.gs` | `_view_aktive_mieter` und täglicher Trigger; im Editor: `updateAktiveMieterView()`, `installDailyViewTrigger()` |
+| `Testdaten.gs` | Seeds; im Editor: `ensureProdTestData()`, `ensureLokStructureData()` |
+| `ZaehlerstandMigration.gs` | Migration kanonischer Zählerstand-Identitäten (preview, Bericht, apply) |
+| `Wartung.gs` | Einmalige Wartungsfunktionen; im Editor: `formatDateColumns()` |
 | `ContractService.js` | Gemeinsame Vertrags-, Zeitraum- und Mieterhöhungsregeln für Browser, Backend und Mock |
 | `Contracts.gs` | Vertrags-Schreibweg, Mieterwechsel, Neuvermietung, Änderungshistorie und `prepareContractSchema()` |
 | `PaymentRules.js` | Gemeinsame Pure Functions für Zahlungsart, Mietmonat, Storno und Status |
 | `SheetDates.js` | Datumsregel für alle Blätter (`sheetDates`, `applySheetDateFormats`); auch im Browser geladen |
-| `Payments.gs` | Explizite Vorbereitung der optionalen Zahlungsspalten, einschließlich Zahlungsgruppen |
+| `Payments.gs` | Schreibweg `ZAHLUNG`; im Editor: `preparePaymentSchema()` (optionale Zahlungsspalten, einschließlich Zahlungsgruppen) |
 | `RentIncreaseReviews.gs` | Backend-Schreibweg für geräteübergreifende Mieterhöhungsprüfungen und Wiedervorlagen |
 | `Migration.gs.gs` | Bestehende historische GAS-Migrationsfunktion aus dem produktiven Projekt |
 | `StandIdMigration.gs` | Preview-/Apply-Migration für `objekt_id`, `einheit_id` und neue `stand_id` in Bestandsdaten |
 | `appsscript.json` | Versioniertes Apps-Script-Manifest |
+
+Alle Dateien teilen sich einen globalen Scope. Funktionen, deren Name auf `_` endet, sind intern
+und erscheinen nicht in der Auswahlliste „Ausführen“ des Editors. Die Auswahlliste zeigt die
+Funktionen der gerade geöffneten Datei; `tests/backend-files.test.js` legt fest, welche das sind.
 | `Readme.md` | Beschreibung des Versionierungs- und Sync-Prozesses |
 
 ## `clasp` Setup
@@ -173,7 +184,7 @@ Der virtuelle Zähler `Z_WARMWASSER_WW_GESAMT_BERECHNET` ist als `berechnet = TR
 
 Version `4.6.0` ergänzt die Backend-Funktion `updateVerbrauchViews`. Version `4.6.3` erweitert diese Views um die Bilanz-Jahresview. Diese Funktionen bleiben im Vertragsausbau erhalten.
 
-Wenn `updateVerbrauchViews()` im Google-Apps-Script-Editor nicht in der Funktionsauswahl erscheint, läuft dort nicht der aktuelle Stand aus `apps-script/Code.gs`. In diesem Fall muss zuerst der Apps-Script-Code aktualisiert bzw. neu bereitgestellt werden.
+Wenn `updateVerbrauchViews()` im Google-Apps-Script-Editor nicht in der Funktionsauswahl erscheint, ist im Editor nicht die Datei `Verbrauch.gs` geöffnet oder dort läuft nicht der aktuelle Stand aus `apps-script/`. In diesem Fall muss zuerst der Apps-Script-Code aktualisiert bzw. neu bereitgestellt werden.
 
 Die Funktion berechnet aus `Zaehler`, `Zaehlerstaende`, `Einheiten` und `_view_aktive_mieter` materialisierte Lesetabellen:
 

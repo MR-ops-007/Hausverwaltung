@@ -26,7 +26,7 @@ Aktueller Stand:
 
 Das Google Sheet dient aktuell als Datenbank.
 
-Das Google Apps Script Backend wird im Repository unter `apps-script/Code.gs` versioniert. `clasp` ist für synchronisierte Pull-/Push-Deployments vorbereitet.
+Das Google Apps Script Backend wird im Repository unter `apps-script/` versioniert (Einstieg und Version in `Code.gs`, Übersicht der Dateien in `apps-script/Readme.md`). `clasp` ist für synchronisierte Pull-/Push-Deployments vorbereitet.
 
 ## Wichtige Dateien
 

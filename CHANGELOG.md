@@ -69,6 +69,33 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
+## 4.8.22 · 2026-12-01 · lokal
+
+`Code.gs` aufgeräumt. Am Verhalten ändert sich nichts.
+
+Anlass: `Code.gs` war auf über 3.500 Zeilen und 104 Funktionen angewachsen. Alle standen in der
+Auswahlliste „Ausführen“ des Apps-Script-Editors, obwohl nur wenige zum Ausführen gedacht sind.
+
+- `Code.gs` ist nach Themen aufgeteilt: `Code.gs` (Web-App, Zugang, Wartungssperre, Lese-Views,
+  gemeinsame Helfer), `Datenstand.gs`, `Zaehlerstaende.gs`, `Payments.gs` (jetzt mit dem
+  Schreibweg `ZAHLUNG`), `Verbrauch.gs`, `Mieteransicht.gs`, `Testdaten.gs`,
+  `ZaehlerstandMigration.gs` und `Wartung.gs`. Die Auswahlliste zeigt jeweils nur die Funktionen der
+  geöffneten Datei.
+- Interne Funktionen enden auf `_` und erscheinen nicht mehr in der Auswahlliste. Sichtbar bleiben
+  nur Einstiegspunkte (`doGet`, `doPost`, `onEdit`, Trigger `refreshAktiveMieterViewDaily`) und die
+  Funktionen für den Editor: `bumpDatenstandSafe` (Datenstand.gs), `preparePaymentSchema`
+  (Payments.gs), `updateVerbrauchViews` (Verbrauch.gs), `updateAktiveMieterView` und
+  `installDailyViewTrigger` (Mieteransicht.gs), `ensureProdTestData` und `ensureLokStructureData`
+  (Testdaten.gs), die drei Funktionen der kanonischen Zählerstand-Migration
+  (ZaehlerstandMigration.gs) und `formatDateColumns` (Wartung.gs).
+- Namen von Trigger-Funktionen sind unverändert; bestehende Trigger laufen weiter.
+- Neuer Test `tests/backend-files.test.js`: Auswahlliste je Datei, keine doppelten Funktionsnamen,
+  alle Dateien in beliebiger Reihenfolge ladbar (Apps Script lädt sie nacheinander in einen
+  gemeinsamen Scope).
+- `Contracts.gs`, `RentIncreaseReviews.gs`, `Restore.gs` und `StandIdMigration.gs` sind noch nicht
+  umgestellt.
+- Kein Schemaschritt und keine manuelle Funktion nach dem Deploy nötig.
+
 ## 4.8.21 · 2026-11-30 · test
 
 Einheitliche Datumsregel für alle Tabellenblätter.

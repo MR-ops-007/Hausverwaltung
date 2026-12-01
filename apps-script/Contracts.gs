@@ -200,7 +200,7 @@ function contractStoredRecord_(record, writtenFields) {
 
 function handleTenantChange(ss, payload) {
   const configuredToken = PropertiesService.getScriptProperties().getProperty('CONTRACT_WRITE_TOKEN');
-  if (!configuredToken || !constantTimeEquals(payload.token, configuredToken)) {
+  if (!configuredToken || !constantTimeEquals_(payload.token, configuredToken)) {
     throw contractWriteFailure('CONTRACT_WRITE_FORBIDDEN', 'Vertrags-Schreibzugriff nicht freigeschaltet.');
   }
   const contractSheet = ss.getSheetByName('Vertraege');
@@ -280,7 +280,7 @@ function handleTenantChange(ss, payload) {
     const requestFingerprint = tenantChangeRequestFingerprint(oldId, input, partySignature, payload.neue_personen);
     const protocol = protocolRecords.find(row => String(row.vertrag_neu_id) === newId);
     const sameProtocol = protocol && String(protocol.request_fingerprint) === requestFingerprint;
-    const existingPartyRows = getSheetData(partySheet).filter(row => String(row.vertrag_id) === newId);
+    const existingPartyRows = getSheetData_(partySheet).filter(row => String(row.vertrag_id) === newId);
     const sameParties = JSON.stringify(normalizeTenantChangeParties(existingPartyRows)) === JSON.stringify(partySignature);
     if (sameProtocol || (!protocol && sameContract && sameParties)) {
       return { status: 'success', message: 'Mieterwechsel war bereits gespeichert.', bereits_vorhanden: true,
@@ -322,7 +322,7 @@ function handleTenantChange(ss, payload) {
   if (String(next.einheit_id) !== String(current.einheit_id)) {
     throw contractWriteFailure('TENANT_CHANGE_UNIT_MISMATCH', 'Einheit des neuen Vertrags stimmt nicht mit dem Vorgänger überein.');
   }
-  const knownUnits = getSheetData(unitSheet);
+  const knownUnits = getSheetData_(unitSheet);
   if (!knownUnits.some(unit => String(unit.einheit_id).trim() === String(next.einheit_id).trim())) {
     throw contractWriteFailure('TENANT_CHANGE_UNIT_UNKNOWN', 'Die Einheit des Mieterwechsels ist nicht bekannt.');
   }
@@ -412,7 +412,7 @@ function newPersonRowValues_(resolved) {
  */
 function handleNewLease(ss, payload) {
   const configuredToken = PropertiesService.getScriptProperties().getProperty('CONTRACT_WRITE_TOKEN');
-  if (!configuredToken || !constantTimeEquals(payload.token, configuredToken)) {
+  if (!configuredToken || !constantTimeEquals_(payload.token, configuredToken)) {
     throw contractWriteFailure('CONTRACT_WRITE_FORBIDDEN', 'Vertrags-Schreibzugriff nicht freigeschaltet.');
   }
   const contractSheet = ss.getSheetByName('Vertraege');
@@ -465,7 +465,7 @@ function handleNewLease(ss, payload) {
     throw contractWriteFailure('NEW_LEASE_INVALID', String(error.message || error));
   }
   const unitId = String(next.einheit_id).trim();
-  if (!getSheetData(unitSheet).some(unit => String(unit.einheit_id).trim() === unitId)) {
+  if (!getSheetData_(unitSheet).some(unit => String(unit.einheit_id).trim() === unitId)) {
     throw contractWriteFailure('NEW_LEASE_UNIT_UNKNOWN', 'Die Einheit ist nicht bekannt.');
   }
   const unitContracts = contractService.unitContracts(contractRecords, unitId);
@@ -524,7 +524,7 @@ function handleNewLease(ss, payload) {
 
 function handleContractWrite(ss, payload) {
   const configuredToken = PropertiesService.getScriptProperties().getProperty('CONTRACT_WRITE_TOKEN');
-  if (!configuredToken || !constantTimeEquals(payload.token, configuredToken)) throw new Error('Vertrags-Schreibzugriff nicht freigeschaltet.');
+  if (!configuredToken || !constantTimeEquals_(payload.token, configuredToken)) throw new Error('Vertrags-Schreibzugriff nicht freigeschaltet.');
   const sheet = ss.getSheetByName('Vertraege');
   const history = ss.getSheetByName('Mietanpassungen');
   if (!sheet || !history) throw new Error('Vertragsschema nicht vorbereitet.');
@@ -539,7 +539,7 @@ function handleContractWrite(ss, payload) {
   if (payload.erwarteter_stand !== contractService.snapshot(current)) throw new Error('Vertrag wurde inzwischen geaendert. Bitte neu laden.');
   const input = payload.data || {};
   const isIndex = payload.typ === 'INDEX_ANWENDEN';
-  const unit = getSheetData(ss.getSheetByName('Einheiten')).find(item => String(item.einheit_id) === String(current.einheit_id));
+  const unit = getSheetData_(ss.getSheetByName('Einheiten')).find(item => String(item.einheit_id) === String(current.einheit_id));
   const patch = isIndex
     ? contractService.prepareIndex(current, input, unit)
     : contractService.preparePatch(current, input);

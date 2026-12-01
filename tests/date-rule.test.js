@@ -1,3 +1,4 @@
+import { backendCode } from './helpers/backend-code.js';
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -60,7 +61,7 @@ describe('Betriebsannahme Europe/Berlin', () => {
 });
 
 describe('Datumsregel gilt für alle Blätter', () => {
-  const code = read('Code.gs');
+  const code = backendCode();
   const constant = name => new Function(`${code}; return ${name};`)();
   const dateLike = header => /(^datum$|_datum$|zeitstempel$|_am$|_ab$|_bis$)/.test(header);
   const headerSets = {
@@ -91,12 +92,14 @@ describe('Datumsregel gilt für alle Blätter', () => {
     // Ausnahmen schreiben nachweislich keine Datumswerte der App (Kopfzeilen, Stammdaten-Seeds ohne
     // Datumsspalten, Migrationsberichte, unveränderte Rückschreibungen gelesener Werte).
     const exempt = {
-      'Code.gs': {
-        ensureKorrekturSheet: 'nur Kopfzeile',
-        ensureSheetHeaders: 'nur Kopfzeile',
-        appendIfMissingByKeys: 'Seeds für Objekte, Einheiten, Zaehler (ohne Datumsspalten)',
-        updateExistingRowBlankFieldsByKey: 'Seeds für Objekte und Einheiten (Eingänge)',
-        setRowFieldValue: 'Zaehler-Status und Hinweise',
+      'Zaehlerstaende.gs': { ensureKorrekturSheet_: 'nur Kopfzeile' },
+      'Testdaten.gs': {
+        ensureSheetHeaders_: 'nur Kopfzeile',
+        appendIfMissingByKeys_: 'Seeds für Objekte, Einheiten, Zaehler (ohne Datumsspalten)',
+        updateExistingRowBlankFieldsByKey_: 'Seeds für Objekte und Einheiten (Eingänge)',
+        setRowFieldValue_: 'Zaehler-Status und Hinweise'
+      },
+      'ZaehlerstandMigration.gs': {
         writeCanonicalZaehlerstandMigrationReport: 'Migrationsbericht',
         applyCanonicalZaehlerstandMigration: 'schreibt gelesene Zellwerte unverändert zurück'
       },
@@ -156,7 +159,7 @@ describe('formatDateColumns() stellt Bestandsdaten um', () => {
       }) },
       console: { log() {} }
     };
-    const run = new Function(...Object.keys(globals), `${read('PaymentRules.js')};${read('Code.gs')};return formatDateColumns;`)(...Object.values(globals));
+    const run = new Function(...Object.keys(globals), `${read('PaymentRules.js')};${backendCode()};return formatDateColumns;`)(...Object.values(globals));
     return { run, data, formats, props, released: () => released };
   }
 
@@ -209,13 +212,13 @@ describe('Berechnete Übersichten nach der Datumsregel', () => {
     const ss = { getSheetByName: name => data[name] ? sheet(name) : null, insertSheet: name => { data[name] = []; return sheet(name); } };
     return { data, formats, ss };
   }
-  const load = (ss, names) => new Function('SpreadsheetApp', `${read('ContractService.js')};${read('PaymentRules.js')};${read('Code.gs')};return { ${names} };`)(
+  const load = (ss, names) => new Function('SpreadsheetApp', `${read('ContractService.js')};${read('PaymentRules.js')};${backendCode()};return { ${names} };`)(
     { getActiveSpreadsheet: () => ss, flush() {} });
 
   it('schreibt Datum und Berechnungszeitpunkt der Verbrauchsviews als Datum', () => {
     const store = sheetStore({});
-    const { writeViewSheet } = load(store.ss, 'writeViewSheet');
-    writeViewSheet(store.ss, '_view_verbrauch_monat', ['zaehler_id', 'start_datum', 'end_datum', 'berechnet_am', 'monat'],
+    const { writeViewSheet_ } = load(store.ss, 'writeViewSheet_');
+    writeViewSheet_(store.ss, '_view_verbrauch_monat', ['zaehler_id', 'start_datum', 'end_datum', 'berechnet_am', 'monat'],
       [{ zaehler_id: 'Z1', start_datum: '2026-10-01', end_datum: '2026-10-31', berechnet_am: '2026-11-30 21:05', monat: '2026-10' }]);
     const row = store.data._view_verbrauch_monat[1];
     expect(sheetDates.dateKey(row[1])).toBe('2026-10-01');

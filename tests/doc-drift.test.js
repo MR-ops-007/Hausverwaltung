@@ -49,7 +49,7 @@ export function findBackendSheetNames(sources) {
     const name = m[1] || constants.get(m[2]);
     if (name) names.add(name);
   }
-  for (const m of code.matchAll(/writeViewSheet\(\s*\w+\s*,\s*['"]([^'"]+)['"]/g)) names.add(m[1]);
+  for (const m of code.matchAll(/writeViewSheet_\(\s*\w+\s*,\s*['"]([^'"]+)['"]/g)) names.add(m[1]);
   // Hilfsfunktionen mit `const sheetName = "…"; … insertSheet(sheetName)`
   for (const m of code.matchAll(/const\s+sheetName\s*=\s*['"]([^'"]+)['"]/g)) names.add(m[1]);
   const startList = code.match(/const\s+STAMMDATEN_SHEETS\s*=\s*\[([\s\S]*?)\]/);
@@ -95,7 +95,7 @@ describe('Drift: Blätter des Backends sind in DATA_MODEL.md beschrieben', () =>
   it('erkennt angelegte Blätter samt Konstanten', () => {
     const names = findBackendSheetNames([
       "const X_SHEET_NAME = 'Protokoll';",
-      "ss.insertSheet('A'); ss.insertSheet(X_SHEET_NAME); writeViewSheet(ss, \"_view_b\", h, r);",
+      "ss.insertSheet('A'); ss.insertSheet(X_SHEET_NAME); writeViewSheet_(ss, \"_view_b\", h, r);",
       'function f() { const sheetName = "_report"; }',
       "const STAMMDATEN_SHEETS = [\n  'Objekte', 'Zahlungen'\n];"
     ]);
