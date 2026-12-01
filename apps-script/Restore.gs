@@ -6,7 +6,7 @@
  * aufrufbar wären; Tests in tests/restore.test.js sichern beides ab.
  * Vorbereitet wird im Backup-Projekt mit prepareRestore(); Ablauf in docs/backup-restore.md.
  *
- * Zustand in der Script-Property HV_RESTORE_STATE (Code.gs: readRestoreState):
+ * Zustand in der Script-Property HV_RESTORE_STATE (Code.gs: readRestoreState_):
  * - prepared:  Prüfungen laufen oder sind vor dem ersten Schreiben gescheitert; keine Sperre
  * - running:   es wird geschrieben; alle Schreibwege melden MAINTENANCE
  * - failed:    Fehler nach dem ersten Schreiben; Sperre und Restore-IDs bleiben, damit derselbe
@@ -127,7 +127,7 @@ function restoreFingerprint_(spreadsheet) {
 
 /** Erneuert alle Datenstempel; ein Fehler bricht ab (anders als bumpDatenstandSafe). */
 function restoreBumpDatenstand_() {
-  DATENSTAND_KINDS.forEach(kind => bumpDatenstand(kind));
+  DATENSTAND_KINDS.forEach(kind => bumpDatenstand_(kind));
 }
 
 function restoreHashMismatches_(expected, actual) {
@@ -193,7 +193,7 @@ function restoreFromBackupLocked_() {
     throw new Error('Script-Properties ' + RESTORE_PROPERTY.backupId + ', ' + RESTORE_PROPERTY.preCopyId + ' und ' +
       RESTORE_PROPERTY.fingerprint + ' fehlen. Zuerst im Backup-Projekt prepareRestore() ausführen.');
   }
-  const previous = readRestoreState();
+  const previous = readRestoreState_();
   const retry = Boolean(previous && (previous.state === 'failed' || previous.state === 'running'));
   if (retry && (previous.backup_id !== backupId || previous.pre_copy_id !== preCopyId)) {
     throw new Error('Eine abgebrochene Rücksicherung mit anderen IDs ist offen (' + previous.backup_id +
@@ -278,8 +278,8 @@ function restoreFromBackupLocked_() {
 function restoreStatus() {
   const props = PropertiesService.getScriptProperties();
   return restoreLog_({
-    restore: readRestoreState(),
-    wartungssperre: isMaintenanceActive(),
+    restore: readRestoreState_(),
+    wartungssperre: isMaintenanceActive_(),
     restore_backup_id: props.getProperty(RESTORE_PROPERTY.backupId) || null,
     restore_pre_copy_id: props.getProperty(RESTORE_PROPERTY.preCopyId) || null,
     restore_backup_fingerprint: props.getProperty(RESTORE_PROPERTY.fingerprint) || null
@@ -298,14 +298,14 @@ function cancelRestore() {
   if (!lock.tryLock(30000)) return restoreLog_({ status: 'skipped', reason: 'LOCK_BUSY' });
   try {
     const props = PropertiesService.getScriptProperties();
-    const previous = readRestoreState();
+    const previous = readRestoreState_();
     const wasWriting = Boolean(previous && (previous.state === 'failed' || previous.state === 'running'));
     // Zuerst der Stempel: Solange die Sperre steht, liest niemand, und danach ist kein alter Cache gültig.
     try {
       restoreBumpDatenstand_();
     } catch (error) {
       return restoreLog_({
-        status: 'error', state: previous ? previous.state : null, wartungssperre: isMaintenanceActive(),
+        status: 'error', state: previous ? previous.state : null, wartungssperre: isMaintenanceActive_(),
         fehler: 'Datenstempel nicht erneuert: ' + (error && error.message ? error.message : String(error)),
         naechster_schritt: 'Nichts geändert. cancelRestore() erneut ausführen.'
       });

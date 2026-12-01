@@ -10,7 +10,7 @@ const paymentRules = new Function(`${paymentRulesSource}; return paymentRules;`)
 const contractServiceSource = readFileSync(new URL('../apps-script/ContractService.js', import.meta.url), 'utf8');
 const contractsSource = readFileSync(new URL('../apps-script/Contracts.gs', import.meta.url), 'utf8');
 const constantTimeEqualsSource = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8')
-  .match(/function constantTimeEquals\([\s\S]*?\n}\n/)[0];
+  .match(/function constantTimeEquals_\([\s\S]*?\n}\n/)[0];
 
 const rent = (zahlung_id, vertrag_id, mietmonat, betrag, datum, art = 'Miete', extra = {}) => ({
   zahlung_id, vertrag_id, mietmonat, betrag, datum, art, ...extra
@@ -285,7 +285,7 @@ function memorySheet(name) {
 function runContractHandler(handlerName, payload) {
   const sheets = Object.fromEntries(Object.keys(SHEET_HEADERS).map(name => [name, memorySheet(name)]));
   const token = String(payload.token || '');
-  const handlers = new Function('PropertiesService', 'Utilities', 'SpreadsheetApp', 'getSheetData', 'updateAktiveMieterView',
+  const handlers = new Function('PropertiesService', 'Utilities', 'SpreadsheetApp', 'getSheetData_', 'updateAktiveMieterView',
     `${sheetDatesSource};${contractServiceSource};${constantTimeEqualsSource};${contractsSource};return { handleTenantChange, handleNewLease };`)(
     { getScriptProperties: () => ({ getProperty: () => token || null }) },
     { getUuid: () => `mock-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },

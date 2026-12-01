@@ -1,3 +1,4 @@
+import { backendCode } from './helpers/backend-code.js';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -7,7 +8,7 @@ const KEY = 'test-only-key';
 
 function backend({ key, accessKeys, paymentRows, cacheService, utilities } = {}) {
   const paymentRules = readFileSync(new URL('../apps-script/PaymentRules.js', import.meta.url), 'utf8');
-  const code = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
+  const code = backendCode();
   const calls = { locks: 0, viewUpdates: 0, sheetReads: 0, propertyWrites: [], contractWrites: [], tenantChanges: [], newLeases: [] };
   const rows = {
     Zaehlerstaende: [['stand_id', 'zaehler_id', 'wert']],
@@ -62,7 +63,7 @@ function backend({ key, accessKeys, paymentRows, cacheService, utilities } = {})
     handleContractWrite = (spreadsheet, payload) => { calls.contractWrites.push(payload); return { status: 'success', vertrag: {}, anpassung: {} }; };
     handleTenantChange = (spreadsheet, payload) => { calls.tenantChanges.push(payload); return { status: 'success', vertrag_neu: payload.data }; };
     handleNewLease = (spreadsheet, payload) => { calls.newLeases.push(payload); return { status: 'success', vertrag_neu: payload.data }; };
-    return { doGet, doPost, constantTimeEquals, getAccessPrincipal, canWriteType, onEdit, getDatenstand, bumpDatenstand, datenstandKindsForSheet, DATENSTAND_MAX_AGE_MS };`);
+    return { doGet, doPost, constantTimeEquals_, getAccessPrincipal_, canWriteType_, onEdit, getDatenstand_, bumpDatenstand_, datenstandKindsForSheet_, DATENSTAND_MAX_AGE_MS };`);
   const api = factory(...Object.values(globals), calls);
   const parse = output => JSON.parse(output.text);
   return {
@@ -446,7 +447,7 @@ describe('Geräteschlüssel und Rollen', () => {
 
   it('erlaubt Erfassen Lesen, Zählerstände und Zahlungen, aber keine Verträge', () => {
     const api = backend({ accessKeys });
-    expect(api.getAccessPrincipal('capture-key')).toMatchObject({ id: 'ipad-vater', label: 'iPad Vater', role: 'erfassen' });
+    expect(api.getAccessPrincipal_('capture-key')).toMatchObject({ id: 'ipad-vater', label: 'iPad Vater', role: 'erfassen' });
     expect(api.post({ typ: 'LESEN', view: 'vertrag_capabilities', key: 'capture-key' })).toMatchObject({
       contract_writes: false,
       rent_increase_review_writes: true,
@@ -473,15 +474,15 @@ describe('Geräteschlüssel und Rollen', () => {
 
 describe('Schlüsselvergleich', () => {
   it('vergleicht vollständig und ohne Typ-Überraschungen', () => {
-    const { constantTimeEquals } = backend();
-    expect(constantTimeEquals('abc', 'abc')).toBe(true);
-    expect(constantTimeEquals('abc', 'abd')).toBe(false);
-    expect(constantTimeEquals('abc', 'abcd')).toBe(false);
-    expect(constantTimeEquals('abcd', 'abc')).toBe(false);
-    expect(constantTimeEquals('', '')).toBe(true);
-    expect(constantTimeEquals(undefined, 'abc')).toBe(false);
-    expect(constantTimeEquals(null, '')).toBe(true);
-    expect(constantTimeEquals(123, '123')).toBe(true);
+    const { constantTimeEquals_ } = backend();
+    expect(constantTimeEquals_('abc', 'abc')).toBe(true);
+    expect(constantTimeEquals_('abc', 'abd')).toBe(false);
+    expect(constantTimeEquals_('abc', 'abcd')).toBe(false);
+    expect(constantTimeEquals_('abcd', 'abc')).toBe(false);
+    expect(constantTimeEquals_('', '')).toBe(true);
+    expect(constantTimeEquals_(undefined, 'abc')).toBe(false);
+    expect(constantTimeEquals_(null, '')).toBe(true);
+    expect(constantTimeEquals_(123, '123')).toBe(true);
   });
 });
 
@@ -550,7 +551,7 @@ describe('Datenstand-Stempel', () => {
 
   it('schreibt den Verbrauchsstempel bei der Neuberechnung genau einmal', () => {
     const api = backend({ key: KEY });
-    api.getDatenstand('VERBRAUCH');
+    api.getDatenstand_('VERBRAUCH');
     api.calls.propertyWrites.length = 0;
     api.post({ typ: 'VERBRAUCH_VIEWS_AKTUALISIEREN', key: KEY });
     expect(api.calls.propertyWrites).toEqual(['HV_DATENSTAND_VERBRAUCH']);
@@ -587,39 +588,39 @@ describe('Datenstand-Stempel', () => {
   it('ordnet manuelle Änderungen im Sheet dem betroffenen Stempel zu', () => {
     const api = backend({ key: KEY });
     const edit = name => api.onEdit({ range: { getSheet: () => ({ getName: () => name }) } });
-    let daten = api.getDatenstand('DATEN');
-    let verbrauch = api.getDatenstand('VERBRAUCH');
+    let daten = api.getDatenstand_('DATEN');
+    let verbrauch = api.getDatenstand_('VERBRAUCH');
     edit('Zahlungen');
-    expect(api.getDatenstand('DATEN')).not.toBe(daten);
-    expect(api.getDatenstand('VERBRAUCH')).toBe(verbrauch);
+    expect(api.getDatenstand_('DATEN')).not.toBe(daten);
+    expect(api.getDatenstand_('VERBRAUCH')).toBe(verbrauch);
 
-    daten = api.getDatenstand('DATEN');
+    daten = api.getDatenstand_('DATEN');
     edit('_view_verbrauch_jahr');
-    expect(api.getDatenstand('DATEN')).toBe(daten);
-    expect(api.getDatenstand('VERBRAUCH')).not.toBe(verbrauch);
+    expect(api.getDatenstand_('DATEN')).toBe(daten);
+    expect(api.getDatenstand_('VERBRAUCH')).not.toBe(verbrauch);
 
     // Ohne erkennbares Blatt vorsichtshalber beide.
-    daten = api.getDatenstand('DATEN');
-    verbrauch = api.getDatenstand('VERBRAUCH');
+    daten = api.getDatenstand_('DATEN');
+    verbrauch = api.getDatenstand_('VERBRAUCH');
     api.onEdit({});
-    expect(api.getDatenstand('DATEN')).not.toBe(daten);
-    expect(api.getDatenstand('VERBRAUCH')).not.toBe(verbrauch);
-    expect(api.datenstandKindsForSheet('Zaehlerstaende')).toEqual(['DATEN']);
+    expect(api.getDatenstand_('DATEN')).not.toBe(daten);
+    expect(api.getDatenstand_('VERBRAUCH')).not.toBe(verbrauch);
+    expect(api.datenstandKindsForSheet_('Zaehlerstaende')).toEqual(['DATEN']);
   });
 
   it('läuft nach der Höchstdauer ab, damit nicht erfasste Änderungen sichtbar werden', () => {
     const api = backend({ key: KEY });
     const now = Date.now();
-    api.bumpDatenstand('DATEN', now - api.DATENSTAND_MAX_AGE_MS - 1000);
+    api.bumpDatenstand_('DATEN', now - api.DATENSTAND_MAX_AGE_MS - 1000);
     const stale = JSON.parse(api.properties.HV_DATENSTAND_DATEN).v;
-    expect(api.getDatenstand('DATEN', now)).not.toBe(stale);
-    const fresh = api.getDatenstand('DATEN', now);
-    expect(api.getDatenstand('DATEN', now + 1000)).toBe(fresh);
+    expect(api.getDatenstand_('DATEN', now)).not.toBe(stale);
+    const fresh = api.getDatenstand_('DATEN', now);
+    expect(api.getDatenstand_('DATEN', now + 1000)).toBe(fresh);
   });
 
   it('gibt ohne gültigen Schlüssel weder Daten noch Stempel preis', () => {
     const api = backend({ key: KEY });
-    const stamp = api.getDatenstand('DATEN');
+    const stamp = api.getDatenstand_('DATEN');
     const text = api.raw({ typ: 'LESEN', view: 'stammdaten', key: 'falsch', known_stamp: stamp }).text;
     expect(JSON.parse(text)).toMatchObject({ code: 'UNAUTHORIZED' });
     expect(text).not.toContain(stamp);

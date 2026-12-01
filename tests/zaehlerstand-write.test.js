@@ -1,3 +1,4 @@
+import { backendCode } from './helpers/backend-code.js';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
@@ -9,7 +10,7 @@ const ACCESS_KEY = 'zaehlerstand-test-key';
 
 function backend({ lockFails = false, failLogAppend = false } = {}) {
   const paymentRules = readFileSync(new URL('../apps-script/PaymentRules.js', import.meta.url), 'utf8');
-  const code = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
+  const code = backendCode();
   const calls = { viewUpdates: 0 };
   const sheetsData = {
     Zaehlerstaende: [
@@ -67,7 +68,7 @@ function backend({ lockFails = false, failLogAppend = false } = {}) {
     return { doPost };`);
   const api = factory(...Object.values(globals), calls);
   return {
-    calls, data: sheetsData, getSheetData: name => sheetsData[name],
+    calls, data: sheetsData, getSheetData_: name => sheetsData[name],
     post: payload => JSON.parse(api.doPost({ postData: { contents: JSON.stringify(payload) } }).text)
   };
 }

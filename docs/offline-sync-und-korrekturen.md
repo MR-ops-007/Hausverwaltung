@@ -60,7 +60,7 @@ Ein Tippfehler um 13:50:55 und die Korrektur um 13:51:04 haben verschiedene `sta
 - **Überschreiben** (mit Pflichtgrund): Die vorhandene Zeile bekommt den neuen Wert, ihr Zeitstempel und ihre `stand_id` bleiben. Es entsteht keine zweite Zeile.
 - **Als neue Ablesung speichern** (nur bei `NAHE_ABLESUNG`): Die App sendet `neueAblesung: true`, der Wert wird zusätzlich angelegt, die vorhandenen Werte bleiben unverändert.
 
-Das Fenster gilt nur nach vorn. Die Konstante muss in `apps-script/Code.gs` und `ui-service.js` (`KORREKTUR_FENSTER_MINUTEN`) gleich sein.
+Das Fenster gilt nur nach vorn. Die Konstante muss in `apps-script/Zaehlerstaende.gs` und `ui-service.js` (`KORREKTUR_FENSTER_MINUTEN`) gleich sein.
 
 ### Überschreiben mit Grund und Protokoll
 

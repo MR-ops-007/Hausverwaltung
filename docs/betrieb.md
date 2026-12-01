@@ -233,7 +233,7 @@ Empfohlener Ablauf:
    Administrator beschränken.
 2. Für die Testumgebung eine bereinigte Datei oder Vorlage mit den Tabellenköpfen,
    dem Objekt `TEST` und synthetischen Testpersonen verwenden.
-3. `Code.gs`, `Contracts.gs`, `ContractService.js`, Manifest und Migrationen in ein
+3. Alle Dateien aus `apps-script/` (per `clasp`) in ein
    separates Apps-Script-Testprojekt übernehmen. Nicht davon ausgehen, dass eine
    Google-Sheets-Kopie das gebundene Script korrekt mitkopiert.
 4. Im geschützten Testprojekt eigene Script Properties setzen:
@@ -486,7 +486,7 @@ Ab 4.8.18 (Datenstand-Stempel, Details in `docs/performance.md`):
   Autorisierung (`PropertiesService`, `CacheService`, `Utilities`).
 - **Skriptfunktionen im Editor**, die Daten ändern (z. B. Migrationen,
   `prepareContractSchema()` in `Contracts.gs`), lösen keinen Stempel aus. Danach in
-  `Code.gs` die Funktion `bumpDatenstandSafe` ausführen, sonst zeigt die App die Änderung
+  `Datenstand.gs` die Funktion `bumpDatenstandSafe` ausführen, sonst zeigt die App die Änderung
   erst nach spätestens 6 Stunden.
 - **Prüfung nach dem Deploy:** App zweimal öffnen → beim zweiten Mal „keine Änderungen“.
   Dann eine Zelle in `Zahlungen` ändern und die App neu öffnen → vollständiges Laden ohne

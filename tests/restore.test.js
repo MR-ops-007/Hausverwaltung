@@ -1,9 +1,10 @@
+import { backendCode } from './helpers/backend-code.js';
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const read = name => readFileSync(new URL(`../apps-script/${name}`, import.meta.url), 'utf8');
 const paymentRules = read('PaymentRules.js');
-const code = read('Code.gs');
+const code = backendCode();
 const restore = read('Restore.gs');
 const KEY = 'test-only-key';
 
@@ -137,14 +138,14 @@ function backend({ current = CURRENT, backup = BACKUP, preCopy = current, proper
   const factory = new Function(...Object.keys(globals), 'calls', `${paymentRules}; ${code}; ${restore}
     updateAktiveMieterView = () => { calls.viewUpdates.push('aktive_mieter'); };
     updateVerbrauchViews = () => { calls.viewUpdates.push('verbrauch'); return { status: 'success' }; };
-    const realReadView = readView;
-    readView = function () {
+    const realReadView = readView_;
+    readView_ = function () {
       calls.reads++;
       if (calls.beforeRead) calls.beforeRead();
       return realReadView.apply(this, arguments);
     };
     return { doGet, doPost, restoreFromBackup, cancelRestore, restoreStatus, refreshAktiveMieterViewDaily,
-      isMaintenanceActive, readRestoreState, restoreSchemaIssues, mergeFormulasAndValues, restoreWriteValues, restoreFingerprint_ };`);
+      isMaintenanceActive_, readRestoreState_, restoreSchemaIssues, mergeFormulasAndValues, restoreWriteValues, restoreFingerprint_ };`);
   const api = factory(...Object.values(globals), calls);
   // Wie prepareRestore(): Fingerabdruck der vorbereiteten Kopie, sofern der Test keinen eigenen setzt.
   if (files[props.RESTORE_BACKUP_ID] && !('RESTORE_BACKUP_FINGERPRINT' in props)) {
@@ -153,7 +154,7 @@ function backend({ current = CURRENT, backup = BACKUP, preCopy = current, proper
   return {
     ...api, ss, files, props, calls, stamp, hooks, lockState,
     post: payload => JSON.parse(api.doPost({ postData: { contents: JSON.stringify({ key: KEY, ...payload }) } }).text),
-    state: () => api.readRestoreState()
+    state: () => api.readRestoreState_()
   };
 }
 
@@ -202,7 +203,7 @@ describe('Restore: Freigabe und Vorprüfung', () => {
     const api = backend();
     expect(() => api.restoreFromBackup()).toThrow(/RESTORE_BACKUP_ID, RESTORE_PRE_COPY_ID und RESTORE_BACKUP_FINGERPRINT fehlen/);
     expect(api.ss.cellsOf('Zahlungen')).toHaveLength(4);
-    expect(api.isMaintenanceActive()).toBe(false);
+    expect(api.isMaintenanceActive_()).toBe(false);
   });
 
   it('lehnt ab, wenn sich die Tabelle seit der Vor-Restore-Kopie geändert hat; keine Sperre, IDs bleiben', () => {
@@ -211,7 +212,7 @@ describe('Restore: Freigabe und Vorprüfung', () => {
     expect(api.restoreFromBackup()).toMatchObject({ status: 'error', state: 'prepared', wartungssperre: false });
     expect(api.state().fehler).toMatch(/seit der Vor-Restore-Kopie geändert/);
     expect(api.ss.cellsOf('Zahlungen')).toHaveLength(4);
-    expect(api.isMaintenanceActive()).toBe(false);
+    expect(api.isMaintenanceActive_()).toBe(false);
     expect(api.props).toMatchObject(IDS);
     expect(api.post(payment).code).not.toBe('MAINTENANCE');
   });
@@ -228,7 +229,7 @@ describe('Restore: Freigabe und Vorprüfung', () => {
     expect(api.restoreFromBackup()).toMatchObject({ status: 'error', state: 'prepared', wartungssperre: false });
     expect(api.state().fehler).toMatch(/passt nicht zum Fingerabdruck/);
     expect(api.ss.list.every(sheet => sheet.writes === 0)).toBe(true);
-    expect(api.isMaintenanceActive()).toBe(false);
+    expect(api.isMaintenanceActive_()).toBe(false);
   });
 
   it('blockiert ein inkompatibles Schema vor dem ersten Schreiben', () => {
@@ -269,7 +270,7 @@ describe('Restore: vollständige Rücksicherung', () => {
     expect(api.props.RESTORE_BACKUP_ID).toBeUndefined();
     expect(api.props.RESTORE_PRE_COPY_ID).toBeUndefined();
     expect(api.props.RESTORE_BACKUP_FINGERPRINT).toBeUndefined();
-    expect(api.isMaintenanceActive()).toBe(false);
+    expect(api.isMaintenanceActive_()).toBe(false);
     expect(api.post(payment).code).not.toBe('MAINTENANCE');
     // Keine Zellinhalte im Ergebnis oder Log
     expect(JSON.stringify(result) + api.calls.logs.join('')).not.toMatch(/Lokstedt|650|z1/);
@@ -291,7 +292,7 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
     const result = api.restoreFromBackup();
     expect(result).toMatchObject({ status: 'error', state: 'failed', wartungssperre: true });
     expect(api.props).toMatchObject(IDS);
-    expect(api.isMaintenanceActive()).toBe(true);
+    expect(api.isMaintenanceActive_()).toBe(true);
     for (const typ of ['ZAHLUNG', 'ZAEHLERSTAND_NEU', 'VERTRAG_AKTUALISIEREN', 'INDEX_ANWENDEN', 'MIETERWECHSEL_ANLEGEN',
       'MIETERHOEHUNG_PRUEFUNG_SPEICHERN', 'VERBRAUCH_VIEWS_AKTUALISIEREN', 'NEUVERMIETUNG_ANLEGEN']) {
       expect(api.post({ typ, data: {} }), typ).toMatchObject({ status: 'error', code: 'MAINTENANCE', transient: true });
@@ -308,7 +309,7 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
     api.restoreFromBackup();
     api.ss.getSheetByName('Zahlungen').failWrites = 0;
     expect(api.restoreFromBackup()).toMatchObject({ status: 'success', state: 'completed', versuch: 2 });
-    expect(api.isMaintenanceActive()).toBe(false);
+    expect(api.isMaintenanceActive_()).toBe(false);
   });
 
   it('nach einem Abbruch ohne catch (Zustand running) gilt die Sperre und derselbe Lauf ist wiederholbar', () => {
@@ -328,7 +329,7 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
 
   it('Race: eine Leseanfrage während des Schreibens liest nichts, auch wenn vorher keine Wartung aktiv war', () => {
     const api = backend({ properties: IDS });
-    expect(api.isMaintenanceActive()).toBe(false); // Ausgangslage der Leseanfrage
+    expect(api.isMaintenanceActive_()).toBe(false); // Ausgangslage der Leseanfrage
     const during = [];
     api.hooks.onWrite = () => {
       during.push(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }));
@@ -337,7 +338,7 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
     expect(api.restoreFromBackup()).toMatchObject({ status: 'success', state: 'completed' });
     expect(during.length).toBeGreaterThan(0);
     during.forEach(result => expect(result).toMatchObject({ status: 'error', code: 'MAINTENANCE', transient: true }));
-    expect(api.calls.reads).toBe(0); // readView wurde während des Restores nie aufgerufen
+    expect(api.calls.reads).toBe(0); // readView_ wurde während des Restores nie aufgerufen
     api.hooks.onWrite = undefined;
     expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }).code).not.toBe('MAINTENANCE');
     expect(api.calls.reads).toBe(1);
@@ -369,7 +370,7 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
     expect(result).toMatchObject({ status: 'error', state: 'failed', wartungssperre: true });
     expect(result.fehler).toMatch(/Property-Dienst/);
     expect(api.props).toMatchObject({ ...IDS, RESTORE_BACKUP_FINGERPRINT: expect.any(String) });
-    expect(api.isMaintenanceActive()).toBe(true);
+    expect(api.isMaintenanceActive_()).toBe(true);
     expect(api.post({ typ: 'LESEN', view: 'zaehlerstaende' }).code).toBe('MAINTENANCE');
     api.stamp.fail = false;
     expect(api.restoreFromBackup()).toMatchObject({ status: 'success', state: 'completed', versuch: 2 });
@@ -381,7 +382,7 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
     const api = backend({ properties: { RESTORE_BACKUP_ID: 'backup1', RESTORE_PRE_COPY_ID: 'pre1',
       HV_RESTORE_STATE: JSON.stringify({ state: 'failed', backup_id: 'andere', pre_copy_id: 'pre1' }) } });
     expect(() => api.restoreFromBackup()).toThrow(/anderen IDs ist offen/);
-    expect(api.isMaintenanceActive()).toBe(true);
+    expect(api.isMaintenanceActive_()).toBe(true);
   });
 
   it('cancelRestore hebt die Sperre bewusst auf, löscht die IDs und warnt vor gemischtem Stand', () => {
@@ -389,7 +390,7 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
     api.restoreFromBackup();
     const before = { daten: api.props.HV_DATENSTAND_DATEN, verbrauch: api.props.HV_DATENSTAND_VERBRAUCH };
     expect(api.cancelRestore()).toMatchObject({ status: 'success', state: 'abgebrochen', warnung: expect.stringMatching(/pre1/) });
-    expect(api.isMaintenanceActive()).toBe(false);
+    expect(api.isMaintenanceActive_()).toBe(false);
     expect(api.props.RESTORE_BACKUP_ID).toBeUndefined();
     expect(api.props.RESTORE_BACKUP_FINGERPRINT).toBeUndefined();
     expect(api.props.HV_DATENSTAND_DATEN).toBeDefined();
@@ -404,12 +405,12 @@ describe('Restore: Fehler mitten im Schreiben und Wiederholung', () => {
     expect(api.cancelRestore()).toMatchObject({ status: 'error', state: 'failed', wartungssperre: true, fehler: expect.stringMatching(/Datenstempel/) });
     expect(api.state().state).toBe('failed');
     expect(api.props).toMatchObject(IDS);
-    expect(api.isMaintenanceActive()).toBe(true);
+    expect(api.isMaintenanceActive_()).toBe(true);
   });
 
   it('ein nicht lesbarer Restore-Zustand sperrt das Schreiben (fail-closed)', () => {
     const api = backend({ properties: { HV_RESTORE_STATE: '{kaputt' } });
-    expect(api.isMaintenanceActive()).toBe(true);
+    expect(api.isMaintenanceActive_()).toBe(true);
     expect(api.post(payment).code).toBe('MAINTENANCE');
   });
 });
@@ -427,7 +428,7 @@ describe('Restore: nur im Editor auslösbar', () => {
   });
 
   it('kein Aufruf aus Code.gs oder anderen Web-App-Dateien, kein HtmlService', () => {
-    for (const name of ['Code.gs', 'Contracts.gs', 'ContractService.js', 'Payments.gs', 'PaymentRules.js', 'SheetDates.js', 'RentIncreaseReviews.gs', 'StandIdMigration.gs', 'Migration.gs.gs']) {
+    for (const name of readdirSync(new URL('../apps-script/', import.meta.url)).filter(name => /\.(gs|js)$/.test(name) && name !== 'Restore.gs')) {
       const source = read(name);
       expect(source, name).not.toMatch(/restoreFromBackup|cancelRestore|restoreFromBackupLocked_/);
       expect(source, name).not.toMatch(/HtmlService|google\.script\.run/);

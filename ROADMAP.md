@@ -100,6 +100,10 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
   Überlaufklassifikation prüfen.
 - **Datenqualität:** Leerstand und Defekt als getrennte Zustände; Korrekturprotokoll um
   Benutzer/Rolle erweitern, sobald mehrere Personen erfassen.
+- **Editor-Auswahlliste für die übrigen Backend-Dateien:** wie in 4.8.22 für das frühere
+  `Code.gs` auch in `Contracts.gs`, `RentIncreaseReviews.gs`, `Restore.gs` und
+  `StandIdMigration.gs` interne Funktionen mit `_` kennzeichnen und die erlaubten
+  Editor-Funktionen in `tests/backend-files.test.js` aufnehmen (Review PR #77).
 - **Technische Pflege (P5):** Sheets-Spalte `monat` dauerhaft als Text `YYYY-MM`;
   Matrix-Skript `--explain`; Cache-Busting über zentrale Asset-Version; verbleibende
   `innerHTML`-Ausgaben auf Escaping prüfen; ungenutzte Dateien `js/app.js` und

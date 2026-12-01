@@ -48,7 +48,7 @@ betrifft das nicht.
 - Die Views `stammdaten` und `verbrauch` liefern den aktuellen Stempel als `_datenstand`.
 - Schickt die App `known_stamp` mit dem aktuellen Stempel, antwortet das Backend
   `{ "unchanged": true, "_datenstand": "…" }` und liest kein Blatt.
-- Manuelle Änderungen im Sheet erkennt der einfache Trigger `onEdit` in `Code.gs`. Er muss
+- Manuelle Änderungen im Sheet erkennt der einfache Trigger `onEdit` in `Datenstand.gs`. Er muss
   nicht installiert werden. Ist das Blatt nicht erkennbar, erneuert er beide Stempel.
 - Zählerstände, Zahlungen und Vertragsänderungen ändern die Verbrauchs-Views nicht; diese
   werden nur über „Verbrauchsdaten aktualisieren“ neu berechnet. Deshalb erneuern
@@ -57,7 +57,7 @@ betrifft das nicht.
 **Grenze:** Änderungen, die weder über die App noch als Bearbeitung im Sheet passieren
 (Skriptfunktionen im Editor wie Migrationen, Sortieren, Zeilen einfügen ohne Werte), werden
 spätestens nach 6 Stunden sichtbar. Sofort sichtbar machen: im Sheet eine beliebige Zelle
-bearbeiten oder im Apps-Script-Editor in `Code.gs` die Funktion `bumpDatenstandSafe`
+bearbeiten oder im Apps-Script-Editor in `Datenstand.gs` die Funktion `bumpDatenstandSafe`
 ausführen.
 
 ### Zwischenspeicher im Backend

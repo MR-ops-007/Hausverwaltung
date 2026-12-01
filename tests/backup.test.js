@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const code = readFileSync(new URL('../apps-script-backup/Backup.js', import.meta.url), 'utf8');
 const manifest = JSON.parse(readFileSync(new URL('../apps-script-backup/appsscript.json', import.meta.url), 'utf8'));
@@ -125,7 +125,7 @@ describe('Backup: Projekt-Manifest', () => {
   });
 
   it('die Web-App im Projekt apps-script nutzt kein DriveApp', () => {
-    for (const name of ['Code.gs', 'Restore.gs', 'Contracts.gs', 'ContractService.js', 'Payments.gs', 'PaymentRules.js', 'SheetDates.js', 'RentIncreaseReviews.gs', 'StandIdMigration.gs', 'Migration.gs.gs']) {
+    for (const name of readdirSync(new URL('../apps-script/', import.meta.url)).filter(name => /\.(gs|js)$/.test(name))) {
       const source = readFileSync(new URL(`../apps-script/${name}`, import.meta.url), 'utf8');
       expect(source, name).not.toMatch(/\bDriveApp\b/);
     }
