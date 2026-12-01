@@ -692,8 +692,11 @@ const contractUiService = {
     if (staleBlock) { this.message(staleBlock, 'info'); return; }
     try {
       const current = this.current();
+      // Nur sichtbare, aktive Felder prüfen: Die Indexvereinbarung zählt nur beim Erhöhungstyp „Index“.
+      const indexActive = (this.field('erhoehungs_typ') || {}).value === 'Index';
       const numberKeys = isIndex ? ['index_neu_wert']
-        : ['soll_kaltmiete', 'soll_nebenkosten', 'nk_betriebskosten', 'nk_heizung_warmwasser', 'index_basis_wert', 'zahlungsziel_wert'];
+        : ['soll_kaltmiete', 'soll_nebenkosten', 'nk_betriebskosten', 'nk_heizung_warmwasser', 'zahlungsziel_wert']
+          .concat(indexActive ? ['index_basis_wert'] : []);
       const unreadable = formFeedback.unreadableNumbers(numberKeys.map(key => ({ element: this.field(key), label: contractService.fieldLabels[key] || key })));
       if (!this.reportInvalid(unreadable)) return;
       const data = isIndex ? this.indexInput() : contractService.diff(current, this.withDeadlineDefaults(current, contractService.editable.reduce((values, key) => {

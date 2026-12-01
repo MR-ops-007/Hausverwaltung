@@ -1602,6 +1602,20 @@ describe('paymentUiService Feldmarkierung (UX-2)', () => {
     expect(fields['payment-date'].classes.has('field-invalid')).toBe(true);
   });
 
+  it('unlesbarer Betrag (badInput) wird markiert und verständlich gemeldet', async () => {
+    const amount = element('payment-amount', '');
+    amount.validity = { badInput: true };
+    const fields = { 'payment-amount': amount, 'payment-date': element('payment-date', '2026-11-11'), 'payment-art': { value: 'Miete' } };
+    const saveTransaction = vi.fn();
+    const service = load(fields, { saveTransaction });
+    const messages = [];
+    service.showMessage = (text, kind) => messages.push([kind, text]);
+    expect(await service.savePayment('V1', '2026-02')).toBeNull();
+    expect(saveTransaction).not.toHaveBeenCalled();
+    expect(amount.classes.has('field-invalid')).toBe(true);
+    expect(messages.at(-1)).toEqual(['error', 'Betrag: Bitte eine Zahl eingeben.']);
+  });
+
   it('markiert das Feld aus einer Fehlerantwort des Servers', async () => {
     const fields = { 'payment-amount': element('payment-amount', '100'), 'payment-date': element('payment-date', '2026-11-11'),
       'payment-art': { value: 'Miete' } };

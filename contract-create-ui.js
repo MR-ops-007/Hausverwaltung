@@ -312,9 +312,11 @@ const contractCreateUiService = {
     const staleBlock = dataService.staleWriteBlock ? dataService.staleWriteBlock() : '';
     if (staleBlock) { contractUiService.message(staleBlock, 'info'); return; }
     try {
+      // Nur aktive Felder prüfen: Die Indexbasis zählt nur beim Erhöhungstyp „Index“.
+      const indexActive = (this.field('erhoehungs_typ') || {}).value === 'Index';
+      const numberKeys = ['soll_kaltmiete', 'soll_nebenkosten', 'kaution_soll', 'zahlungsziel_wert'].concat(indexActive ? ['index_basis_wert'] : []);
       const problems = typeof formFeedback !== 'undefined'
-        ? formFeedback.unreadableNumbers(['soll_kaltmiete', 'soll_nebenkosten', 'kaution_soll', 'index_basis_wert', 'zahlungsziel_wert']
-          .map(key => ({ element: this.field(key), label: contractService.fieldLabels[key] || key })))
+        ? formFeedback.unreadableNumbers(numberKeys.map(key => ({ element: this.field(key), label: contractService.fieldLabels[key] || key })))
         : [];
       const deadline = contractUiService.deadlineProblem((this.field('zahlungsziel_typ') || {}).value || 'WERKTAG', this.field('zahlungsziel_wert'));
       if (deadline) problems.push(deadline);

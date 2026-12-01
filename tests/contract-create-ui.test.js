@@ -46,8 +46,10 @@ function setup({ vertraege, personen, einheiten } = {}) {
   const document = { getElementById: id => fields[id] || null };
   const dataService = { state, staleWriteBlock: () => '' };
   const uiService = { escapeHtml: value => String(value ?? ''), formatDashboardNumber: value => String(value) };
-  const ui = new Function('dataService', 'contractService', 'cloudService', 'contractUiService', 'uiService', 'document',
-    `${read('contract-create-ui.js')}; return contractCreateUiService;`)(dataService, contractService, cloudService, contractUiService, uiService, document);
+  // Wie im Browser: formFeedback (form-feedback.js) liegt im selben globalen Scope.
+  const formFeedback = new Function('document', `${read('form-feedback.js')}; return formFeedback;`)(document);
+  const ui = new Function('dataService', 'contractService', 'cloudService', 'contractUiService', 'uiService', 'document', 'formFeedback',
+    `${read('contract-create-ui.js')}; return contractCreateUiService;`)(dataService, contractService, cloudService, contractUiService, uiService, document, formFeedback);
   return { ui, state, calls, fields, cloudService, contractUiService, setResult: fn => { cloudResult = fn; } };
 }
 
@@ -300,5 +302,43 @@ describe('Vertragsanlage: Zahlungsziel (UX-1, U7)', () => {
     expect(calls.saved).toHaveLength(0);
     expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-zahlungsziel_wert']]);
     expect(calls.invalid[0].text).toBe('Bitte einen Werktag zwischen 1 und 23 eingeben.');
+  });
+});
+
+describe('Vertragsanlage: unlesbare Zahlen (UX-2)', () => {
+  // Wie fill() oben: Formularfelder heißen teils anders als die Datenfelder (einheit, hauptmieter-vorname …).
+  const fillFields = (fields, values) => {
+    const { einheit_id, hauptmieter_neu = {}, mitmieter_neu = {}, ...rest } = values;
+    Object.entries({ ...rest, einheit: einheit_id, 'hauptmieter-vorname': hauptmieter_neu.vorname, 'hauptmieter-name': hauptmieter_neu.name,
+      'mitmieter-vorname': mitmieter_neu.vorname, 'mitmieter-name': mitmieter_neu.name })
+      .forEach(([name, value]) => { fields['contract-create-' + name] = { value: value ?? '' }; });
+  };
+
+  it('unlesbare Nebenkosten werden markiert, nichts gesendet', async () => {
+    const { ui, calls, fields } = setup();
+    fillFields(fields, { ...baseValues, einheit_id: 'TEST_WE_07', token: 'x' });
+    fields['contract-create-soll_nebenkosten'].validity = { badInput: true };
+    await ui.save();
+    expect(calls.saved).toHaveLength(0);
+    expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-soll_nebenkosten']]);
+    expect(calls.invalid[0].text).toBe('Nebenkosten gesamt: Bitte eine Zahl eingeben.');
+  });
+
+  it('ausgeblendete Indexbasis blockiert eine Normal-Vermietung nicht', async () => {
+    const { ui, calls, fields } = setup();
+    fillFields(fields, { ...baseValues, einheit_id: 'TEST_WE_07', erhoehungs_typ: 'Normal', token: 'x' });
+    fields['contract-create-index_basis_wert'] = { value: '', validity: { badInput: true } };
+    await ui.save();
+    expect(calls.saved).toHaveLength(1);
+    expect(calls.messages.at(-1)[0]).toBe('success');
+  });
+
+  it('bei Index wird die unlesbare Indexbasis markiert', async () => {
+    const { ui, calls, fields } = setup();
+    fillFields(fields, { ...baseValues, einheit_id: 'TEST_WE_07', erhoehungs_typ: 'Index', token: 'x' });
+    fields['contract-create-index_basis_wert'] = { value: '', validity: { badInput: true } };
+    await ui.save();
+    expect(calls.saved).toHaveLength(0);
+    expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-index_basis_wert']]);
   });
 });

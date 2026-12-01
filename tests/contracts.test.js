@@ -1150,6 +1150,25 @@ describe('contract view', () => {
       expect(fields['contract-message'].textContent).toBe('Nebenkosten gesamt: Bitte eine Zahl eingeben.');
     });
 
+    it('ausgeblendete Indexbasis mit unlesbarer Eingabe blockiert einen Normal-Vertrag nicht', async () => {
+      const contract = { ...current, erhoehungs_typ: 'Normal' };
+      const { ui, fields, saveContract } = setup(contract, { erhoehungs_typ: 'Normal', soll_nebenkosten: '210', token: 'x' });
+      fields['contract-index_basis_wert'].validity = { badInput: true };
+      await ui.save(false);
+      expect(saveContract).toHaveBeenCalledTimes(1);
+      expect(fields['contract-index_basis_wert'].classes.has('field-invalid')).toBe(false);
+    });
+
+    it('bei Erhöhungstyp Index wird eine unlesbare Indexbasis markiert', async () => {
+      const contract = { ...current, erhoehungs_typ: 'Index' };
+      const { ui, fields, saveContract } = setup(contract, { erhoehungs_typ: 'Index', soll_nebenkosten: '210', token: 'x' });
+      fields['contract-index_basis_wert'].validity = { badInput: true };
+      await ui.save(false);
+      expect(saveContract).not.toHaveBeenCalled();
+      expect(fields['contract-index_basis_wert'].classes.has('field-invalid')).toBe(true);
+      expect(fields['contract-message'].textContent).toBe('Verbraucherpreisindex im Bezugsmonat: Bitte eine Zahl eingeben.');
+    });
+
     it('Formulare prüfen selbst (novalidate), damit keine Browser-Blase die Markierung ersetzt', () => {
       ['contract-ui.js', 'contract-create-ui.js', 'payment-ui.js'].forEach(name => {
         const source = readFileSync(new URL('../' + name, import.meta.url), 'utf8');
