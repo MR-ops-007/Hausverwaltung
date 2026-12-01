@@ -1164,3 +1164,32 @@ body:has(#busy-indicator:not([hidden])) .contract-status-box {
 .contract-status-box { transition: bottom .15s ease-out; }
 /* UX-2: Kontrollkästchen haben keinen Rahmen; die Markierung läuft als Umriss. */
 input[type="checkbox"].field-invalid { outline: 2px solid #dc2626; outline-offset: 2px; box-shadow: none; }
+
+/* UX-3: Suchfeld mit Vorschlägen (search-select.js) */
+.search-select { position: relative; display: grid; gap: 4px; }
+.search-select label { font-weight: inherit; }
+.search-select-list {
+    position: absolute; top: 100%; left: 0; right: 0; z-index: 900;
+    margin: 4px 0 0; padding: 4px 0; list-style: none;
+    max-height: min(60vh, 360px); overflow-y: auto;
+    background: #fff; border: 1px solid #cbd5e1; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .16);
+}
+.search-select-list[hidden] { display: none; }
+.search-select-option {
+    display: grid; gap: 2px; padding: 10px 14px; min-height: 44px;
+    cursor: pointer; line-height: 1.3;
+}
+.search-select-option small { color: #64748b; font-size: .85rem; }
+.search-select-option.is-active, .search-select-option:hover { background: #eff6ff; }
+.search-select-group {
+    padding: 8px 14px 4px; color: #475569; font-size: .8rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .03em;
+}
+.search-select-empty, .search-select-more { padding: 10px 14px; color: #64748b; font-size: .9rem; }
+.contract-search { grid-column: 1 / -1; }
+.contract-person-picker { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; grid-column: 1 / -1; }
+.contract-person-picker .contract-button-secondary { white-space: nowrap; min-height: 44px; }
+@media (max-width: 560px) {
+    .contract-person-picker { grid-template-columns: 1fr; }
+}
