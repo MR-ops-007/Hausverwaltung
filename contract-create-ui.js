@@ -195,6 +195,11 @@ const contractCreateUiService = {
     });
     const index = this.field('index');
     if (index) index.hidden = (this.field('erhoehungs_typ') || {}).value !== 'Index';
+    const deadlineType = (this.field('zahlungsziel_typ') || {}).value || 'WERKTAG';
+    const deadlineLabel = this.field('zahlungsziel_wert-label');
+    if (deadlineLabel) deadlineLabel.textContent = contractUiService.deadlineLabel(deadlineType);
+    const deadlineValue = this.field('zahlungsziel_wert');
+    if (deadlineValue) deadlineValue.max = deadlineType === 'KALENDERTAG' ? '31' : '23';
     const total = this.field('total');
     if (total) {
       try {
@@ -247,11 +252,11 @@ const contractCreateUiService = {
             <label>Nettokaltmiete (EUR) *<input id="contract-create-soll_kaltmiete" type="number" step="0.01" min="0" oninput="contractCreateUiService.updateDynamicParts()"></label>
             <label>Nebenkosten gesamt (EUR) *<input id="contract-create-soll_nebenkosten" type="number" step="0.01" min="0" oninput="contractCreateUiService.updateDynamicParts()"></label>
             <label>Kaution Soll (EUR)<input id="contract-create-kaution_soll" type="number" step="0.01" min="0"></label>
-            <label>Mieteingang spätestens am<select id="contract-create-zahlungsziel_typ">
+            <label>Mieteingang spätestens am<select id="contract-create-zahlungsziel_typ" onchange="contractCreateUiService.updateDynamicParts()">
               <option value="WERKTAG">Werktag des Monats</option>
               <option value="KALENDERTAG">Kalendertag des Monats</option>
             </select></label>
-            <label>Werktag oder Kalendertag<input id="contract-create-zahlungsziel_wert" type="number" min="1" max="31" value="3"></label>
+            <label><span id="contract-create-zahlungsziel_wert-label">${contractUiService.deadlineLabel('WERKTAG')}</span><input id="contract-create-zahlungsziel_wert" type="number" min="1" max="23" step="1" value="3"></label>
             <label>Mietvertrag (HTTPS-Link)<input id="contract-create-vertragsdokument_url" type="url"></label>
             <label>Vertragliche Besonderheiten<input id="contract-create-vertrag_hinweis" type="text"></label>
           </div>

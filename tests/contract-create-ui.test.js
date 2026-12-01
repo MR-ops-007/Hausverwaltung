@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const contractService = new Function(`${read('apps-script/ContractService.js')}; return contractService;`)();
+const realContractUi = new Function(`${read('contract-ui.js')}; return contractUiService;`)();
 const NOW = new Date('2026-11-30T12:00:00Z');
 
 function setup({ vertraege, personen, einheiten } = {}) {
@@ -34,6 +35,7 @@ function setup({ vertraege, personen, einheiten } = {}) {
       calls.messages.push(['error', problems[0].message || problems[0].text]);
       return false;
     },
+    deadlineLabel: type => realContractUi.deadlineLabel(type),
     render: () => { calls.renders++; },
     tenantLabel: contract => `Mieter ${contract.hauptperson_id}`,
     startLabel: contract => String(contract.start_datum).split('-').reverse().join('.')
@@ -232,5 +234,29 @@ describe('cloudService.saveNewContract', () => {
     service.saveTransaction = vi.fn();
     await expect(service.saveNewContract({ typ: 'NEUVERMIETUNG_ANLEGEN' })).rejects.toMatchObject({ code: 'NEW_LEASE_UNIT_OCCUPIED' });
     expect(service.saveTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('Vertragsanlage: Zahlungsziel (UX-1, U7)', () => {
+  it('zeigt die Werktag-Regel samt Obergrenze an', () => {
+    const { ui } = setup();
+    const html = ui.renderSection('TEST', 'TEST_WE_07');
+    expect(html).toContain('<span id="contract-create-zahlungsziel_wert-label">Werktag (1–23)</span>');
+    expect(html).toMatch(/id="contract-create-zahlungsziel_wert" type="number" min="1" max="23"/);
+    expect(html).toMatch(/id="contract-create-zahlungsziel_typ" onchange="contractCreateUiService\.updateDynamicParts\(\)"/);
+  });
+
+  it('passt Beschriftung und Obergrenze beim Wechsel auf Kalendertag an', () => {
+    const { ui, fields } = setup();
+    fields['contract-create-zahlungsziel_typ'] = { value: 'KALENDERTAG' };
+    fields['contract-create-zahlungsziel_wert-label'] = { textContent: '' };
+    fields['contract-create-zahlungsziel_wert'] = { value: '3', max: '23' };
+    ui.updateDynamicParts();
+    expect(fields['contract-create-zahlungsziel_wert-label'].textContent).toBe('Kalendertag (1–31)');
+    expect(fields['contract-create-zahlungsziel_wert'].max).toBe('31');
+    fields['contract-create-zahlungsziel_typ'].value = 'WERKTAG';
+    ui.updateDynamicParts();
+    expect(fields['contract-create-zahlungsziel_wert-label'].textContent).toBe('Werktag (1–23)');
+    expect(fields['contract-create-zahlungsziel_wert'].max).toBe('23');
   });
 });

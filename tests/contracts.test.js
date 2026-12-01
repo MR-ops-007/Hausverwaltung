@@ -1134,6 +1134,7 @@ describe('contract view', () => {
     expect(html).not.toContain('oeffnen');
     expect(html).toContain('Mieteingang spätestens am');
     expect(html).toContain('Werktag (1–23)');
+    expect(html).toMatch(/<button type="button" class="contract-status-close" aria-label="Meldung schließen"[^>]*>✕<\/button>/);
     expect(html).toContain('Mieterhöhungsübersicht');
     expect(html).toContain('Keine rechtliche Bewertung');
     expect(html).toContain('Vertrag anzeigen');

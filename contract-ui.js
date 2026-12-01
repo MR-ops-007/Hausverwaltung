@@ -568,7 +568,10 @@ const contractUiService = {
         <p class="contract-field-note">Das Anhaken allein ändert keine Miete. Erst der folgende Button übernimmt und dokumentiert die Anpassung.</p>
         <button class="contract-button-primary" type="button" onclick="contractUiService.save(true)" ${!schemaReady ? 'disabled' : ''}>Dokumentierte Anpassung übernehmen</button>
       </section>
-      <p id="contract-message" class="contract-status" role="status" title="Zum Schließen klicken" onclick="this.textContent=''"></p>
+      <div class="contract-status-box">
+        <p id="contract-message" class="contract-status" role="status" onclick="this.textContent=''"></p>
+        <button type="button" class="contract-status-close" aria-label="Meldung schließen" onclick="document.getElementById('contract-message').textContent=''">✕</button>
+      </div>
       <section><h3>Änderungsverlauf</h3>${history.length ? history.map(row => {
         let before = {}, after = {};
         try { before = JSON.parse(row.vorher_json); after = JSON.parse(row.nachher_json); } catch (error) { /* Preserve legacy history display. */ }
