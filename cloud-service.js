@@ -358,6 +358,17 @@ const cloudService = {
         throw error;
     },
 
+    /**
+     * Fehler aus einer Backend-Antwort: Text, Code und – ab Backend 4.8.23 – das betroffene
+     * Formularfeld (`field`), damit die Oberfläche es markieren kann.
+     */
+    backendError(result, fallback) {
+        const error = new Error(result && result.message || fallback);
+        if (result && result.code) error.code = result.code;
+        if (result && result.field) error.field = result.field;
+        return error;
+    },
+
     async saveContract(payload) {
         this.assertFreshData(payload && payload.typ);
         // Financial changes must receive an explicit server acknowledgement; never queue them.
@@ -365,7 +376,7 @@ const cloudService = {
         if (capabilities.contract_writes !== true) throw new Error('Backend unterstützt Vertragsänderungen noch nicht.');
         const result = await this.post(payload);
         if (!result || result.status !== 'success' || !result.vertrag || !result.anpassung) {
-            throw new Error(result && result.message || 'Vertragsänderung nicht bestätigt.');
+            throw this.backendError(result, 'Die Vertragsänderung wurde vom Server nicht bestätigt. Bitte die App neu laden und prüfen, ob sie gespeichert ist.');
         }
         return result;
     },
@@ -388,9 +399,7 @@ const cloudService = {
         }
         const result = await this.post(payload);
         if (!result || result.status !== 'success' || !result.vertrag_neu) {
-            const error = new Error(result && result.message || 'Vertragsanlage nicht bestätigt.');
-            if (result && result.code) error.code = result.code;
-            throw error;
+            throw this.backendError(result, 'Die Vertragsanlage wurde vom Server nicht bestätigt. Bitte die App neu laden und prüfen, ob der Vertrag angelegt ist.');
         }
         return result;
     },
@@ -470,12 +479,17 @@ const cloudService = {
                 if (this.ENABLE_OFFLINE_SYNC && result.transient === true) {
                     return this.queueForLater(transactionData, 'In Queue verschoben');
                 }
-                return {
+                const failure = {
                     status: 'error',
                     code: result.code,
                     conflicts: result.conflicts,
                     message: result.message || 'Backend-Fehler'
                 };
+                // Ab Backend 4.8.23: betroffenes Feld, damit die Oberfläche es markieren kann.
+                if (result.field) failure.field = result.field;
+                // Zählerstände: welcher Zähler betroffen ist, damit sein Eingabefeld markiert wird.
+                if (result.zaehler_id) failure.zaehler_id = result.zaehler_id;
+                return failure;
             }
             return this.handleUnclearResponse(transactionData);
         } catch (error) {

@@ -1563,3 +1563,87 @@ describe('paymentUiService Sperre je Einstiegspunkt', () => {
     expect(service.importRows).toHaveLength(0);
   });
 });
+
+describe('paymentUiService Feldmarkierung (UX-2)', () => {
+  const feedbackCode = readFileSync(new URL('../form-feedback.js', import.meta.url), 'utf8');
+  const element = (id, value) => {
+    const el = { id, value, classes: new Set(), attrs: {}, focused: false,
+      classList: { add: c => el.classes.add(c), remove: c => el.classes.delete(c) },
+      setAttribute: (k, v) => { el.attrs[k] = v; }, removeAttribute: k => { delete el.attrs[k]; },
+      addEventListener() {}, insertAdjacentElement() {}, closest: () => null, focus() { el.focused = true; }, scrollIntoView() {} };
+    return el;
+  };
+  const load = (fields, cloudService) => {
+    const document = { getElementById: id => fields[id] || null, createElement: () => ({ textContent: '', remove() {} }) };
+    const factory = new Function('dataService', 'uiService', 'document', 'cloudService', 'confirm', 'contractService',
+      `${feedbackCode}; ${paymentRulesCode}; ${paymentCode}; return paymentUiService;`);
+    return factory({ state: baseState() }, { escapeHtml: v => String(v ?? ''), setNavigationState() {}, closeModal() {} },
+      document, cloudService, () => true, contractService);
+  };
+
+  it('markiert einen Betrag von 0 am Feld und sendet nichts', async () => {
+    const fields = { 'payment-amount': element('payment-amount', '0'), 'payment-date': element('payment-date', '2026-11-11'),
+      'payment-art': { value: 'Miete' } };
+    const saveTransaction = vi.fn();
+    const service = load(fields, { saveTransaction });
+    expect(await service.savePayment('V1', '2026-02')).toBeNull();
+    expect(saveTransaction).not.toHaveBeenCalled();
+    expect(fields['payment-amount'].classes.has('field-invalid')).toBe(true);
+    expect(fields['payment-amount'].focused).toBe(true);
+  });
+
+  it('markiert ein unlesbares Eingangsdatum', async () => {
+    const fields = { 'payment-amount': element('payment-amount', '100'), 'payment-date': element('payment-date', '2026-02-30'),
+      'payment-art': { value: 'Miete' } };
+    const saveTransaction = vi.fn();
+    const service = load(fields, { saveTransaction });
+    expect(await service.savePayment('V1', '2026-02')).toBeNull();
+    expect(saveTransaction).not.toHaveBeenCalled();
+    expect(fields['payment-date'].classes.has('field-invalid')).toBe(true);
+  });
+
+  it('unlesbarer Betrag (badInput) wird markiert und verständlich gemeldet', async () => {
+    const amount = element('payment-amount', '');
+    amount.validity = { badInput: true };
+    const fields = { 'payment-amount': amount, 'payment-date': element('payment-date', '2026-11-11'), 'payment-art': { value: 'Miete' } };
+    const saveTransaction = vi.fn();
+    const service = load(fields, { saveTransaction });
+    const messages = [];
+    service.showMessage = (text, kind) => messages.push([kind, text]);
+    expect(await service.savePayment('V1', '2026-02')).toBeNull();
+    expect(saveTransaction).not.toHaveBeenCalled();
+    expect(amount.classes.has('field-invalid')).toBe(true);
+    expect(messages.at(-1)).toEqual(['error', 'Betrag: Bitte eine Zahl eingeben.']);
+  });
+
+  it('markiert das Feld aus einer Fehlerantwort des Servers', async () => {
+    const fields = { 'payment-amount': element('payment-amount', '100'), 'payment-date': element('payment-date', '2026-11-11'),
+      'payment-art': { value: 'Miete' } };
+    const saveTransaction = vi.fn(async () => ({ status: 'error', code: 'PAYMENT_AMOUNT_INVALID', field: 'betrag', message: 'Der Betrag darf nicht 0 sein.' }));
+    const service = load(fields, { saveTransaction });
+    expect(await service.savePayment('V1', '2026-02')).toBeNull();
+    expect(saveTransaction).toHaveBeenCalledTimes(1);
+    expect(fields['payment-amount'].classes.has('field-invalid')).toBe(true);
+  });
+});
+
+describe('cloudService.saveTransaction gibt das Feld der Fehlerantwort weiter (UX-2)', () => {
+  it('übernimmt field neben code und message', async () => {
+    const cloudSource = readFileSync(new URL('../cloud-service.js', import.meta.url), 'utf8');
+    const cloud = new Function('CONFIG', 'fetch', 'localStorage', 'navigator', 'dataService', `${cloudSource}; return cloudService;`)(
+      {}, () => {}, { getItem: () => null, setItem() {}, removeItem() {} }, { onLine: true }, { state: {} });
+    cloud.post = async () => ({ status: 'error', code: 'PAYMENT_MONTH_INVALID', field: 'mietmonat', message: 'Text' });
+    cloud.assertFreshData = () => {};
+    const result = await cloud.saveTransaction({ typ: 'ZAHLUNG', data: [] });
+    expect(result).toMatchObject({ status: 'error', code: 'PAYMENT_MONTH_INVALID', field: 'mietmonat', message: 'Text' });
+  });
+});
+
+describe('Payments.gs nennt das Feld bei Eingabefehlern (UX-2)', () => {
+  it('Betrag, Mietmonat und Art tragen field', () => {
+    const source = readFileSync(new URL('../apps-script/Payments.gs', import.meta.url), 'utf8');
+    expect(source).toMatch(/PAYMENT_AMOUNT_INVALID'[^;]*\{ field: 'betrag' \}/);
+    expect(source).toMatch(/PAYMENT_MONTH_INVALID'[^;]*\{ field: 'mietmonat' \}/);
+    expect(source).toMatch(/PAYMENT_ART_INVALID'[^;]*\{ field: 'art' \}/);
+  });
+});

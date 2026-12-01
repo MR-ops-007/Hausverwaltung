@@ -1081,7 +1081,7 @@ const paymentUiService = {
     const dialogHint = isDeposit
       ? 'Die Kaution wird separat vom Mietmonat geführt. Das Eingangsdatum dokumentiert den tatsächlichen Geldfluss.'
       : 'Eingangsdatum und fachlicher Mietmonat werden getrennt gespeichert. Für einen anderen Mietmonat bitte die entsprechende Monatsspalte öffnen.';
-    body.innerHTML = `<div class="payment-dialog"><div class="payment-dialog-heading"><div><h2>${title}</h2><p>${this.escape(this.unitName(contract))} · ${this.escape(this.tenantName(contract))}</p></div><button type="button" class="payment-dialog-close" onclick="uiService.closeModal()" aria-label="Schließen">×</button></div><p class="payment-dialog-context">${context}</p><form onsubmit="event.preventDefault(); paymentUiService.savePayment('${this.escape(contractId)}','${this.escape(month)}')"><label>Betrag (EUR)<input id="payment-amount" type="number" min="-1000000" step="0.01" value="${this.escape(remaining.toFixed(2))}" required></label><label>Eingangsdatum<input id="payment-date" type="date" value="${this.todayInput()}" required></label>${monthField}<label>Art<select id="payment-art"><option value="Miete" ${initialArt === 'Miete' ? 'selected' : ''}>Miete</option><option value="Kaution" ${initialArt === 'Kaution' ? 'selected' : ''}>Kaution</option><option value="Nachzahlung" ${initialArt === 'Nachzahlung' ? 'selected' : ''}>Nachzahlung</option><option value="Erstattung" ${initialArt === 'Erstattung' ? 'selected' : ''}>Erstattung (wird negativ gespeichert)</option></select></label><p class="payment-dialog-hint">${dialogHint}</p><p class="payment-art-hint">Miete = regulärer Monatsbetrag · Nachzahlung = zusätzlicher Betrag für den ausgewählten Mietmonat · Erstattung = Rückzahlung an den Mieter und keine offene Miete.</p><p data-payment-dialog-message class="payment-message payment-message-error" role="alert" hidden></p><div class="payment-dialog-actions"><button class="btn-primary" type="submit">Zahlung speichern</button><button class="btn-secondary" type="button" onclick="uiService.closeModal()">Abbrechen</button></div></form>${history}</div>`;
+    body.innerHTML = `<div class="payment-dialog"><div class="payment-dialog-heading"><div><h2>${title}</h2><p>${this.escape(this.unitName(contract))} · ${this.escape(this.tenantName(contract))}</p></div><button type="button" class="payment-dialog-close" onclick="uiService.closeModal()" aria-label="Schließen">×</button></div><p class="payment-dialog-context">${context}</p><form novalidate onsubmit="event.preventDefault(); paymentUiService.savePayment('${this.escape(contractId)}','${this.escape(month)}')"><label>Betrag (EUR)<input id="payment-amount" type="number" min="-1000000" step="0.01" value="${this.escape(remaining.toFixed(2))}" required></label><label>Eingangsdatum<input id="payment-date" type="date" value="${this.todayInput()}" required></label>${monthField}<label>Art<select id="payment-art"><option value="Miete" ${initialArt === 'Miete' ? 'selected' : ''}>Miete</option><option value="Kaution" ${initialArt === 'Kaution' ? 'selected' : ''}>Kaution</option><option value="Nachzahlung" ${initialArt === 'Nachzahlung' ? 'selected' : ''}>Nachzahlung</option><option value="Erstattung" ${initialArt === 'Erstattung' ? 'selected' : ''}>Erstattung (wird negativ gespeichert)</option></select></label><p class="payment-dialog-hint">${dialogHint}</p><p class="payment-art-hint">Miete = regulärer Monatsbetrag · Nachzahlung = zusätzlicher Betrag für den ausgewählten Mietmonat · Erstattung = Rückzahlung an den Mieter und keine offene Miete.</p><p data-payment-dialog-message class="payment-message payment-message-error" role="alert" hidden></p><div class="payment-dialog-actions"><button class="btn-primary" type="submit">Zahlung speichern</button><button class="btn-secondary" type="button" onclick="uiService.closeModal()">Abbrechen</button></div></form>${history}</div>`;
     modal.style.display = 'flex';
   },
 
@@ -1253,9 +1253,18 @@ const paymentUiService = {
     const date = document.getElementById('payment-date')?.value || this.todayInput();
     const art = document.getElementById('payment-art')?.value || 'Miete';
     const amount = art === 'Erstattung' && rawAmount !== null ? -Math.abs(rawAmount) : rawAmount;
-    if (amount === null || amount === 0 || (art !== 'Erstattung' && amount < 0)) return this.showMessage('Bitte einen gültigen Betrag eingeben. Erstattungen werden als negativer Betrag gespeichert.', 'error');
+    const amountField = document.getElementById('payment-amount');
+    if (amountField && amountField.validity && amountField.validity.badInput) return this.fieldError('payment-amount', 'Betrag: Bitte eine Zahl eingeben.');
+    if (amount === null || amount === 0 || (art !== 'Erstattung' && amount < 0)) {
+      return this.fieldError('payment-amount', amount === 0 ? 'Der Betrag darf nicht 0 sein.' : 'Bitte einen Betrag größer als 0 eingeben. Für eine Rückzahlung die Art „Erstattung“ wählen.');
+    }
+    if (!this.isValidDateInput(document.getElementById('payment-date')?.value)) {
+      return this.fieldError('payment-date', 'Bitte das Eingangsdatum eintragen (TT.MM.JJJJ).');
+    }
     const assignedMonth = art === 'Kaution' ? '' : String(month || '').trim();
-    if (art !== 'Kaution' && !/^\d{4}-\d{2}$/.test(assignedMonth)) return this.showMessage('Bitte einen Mietmonat für diese Buchung auswählen.', 'error');
+    if (art !== 'Kaution' && !/^\d{4}-\d{2}$/.test(assignedMonth)) {
+      return this.fieldError('payment-month', 'Für diese Buchung fehlt der Mietmonat. Bitte den Dialog schließen und die Monatsspalte in der Übersicht anklicken.');
+    }
     const contract = (dataService.state.vertraege || []).find(row => String(row.vertrag_id) === String(contractId));
     const candidate = { vertrag_id: contractId, datum: date, mietmonat: assignedMonth, betrag: amount, art };
     const duplicates = this.findPossibleDuplicatePayments(candidate);
@@ -1311,7 +1320,11 @@ const paymentUiService = {
         }
       }
       const result = await cloudService.saveTransaction({ typ: 'ZAHLUNG', data: payments });
-      if (!result || result.status !== 'success') throw new Error(result && result.message || 'Zahlung wurde nicht bestätigt.');
+      if (!result || result.status !== 'success') {
+        const failure = new Error(result && result.message || 'Zahlung wurde nicht bestätigt.');
+        if (result && result.field) failure.field = result.field;
+        throw failure;
+      }
       // Vorgemerkt ist nicht gespeichert: dann kein Erfolgsstempel.
       saved = result.queued !== true;
       if (result.queued === true) {
@@ -1332,12 +1345,38 @@ const paymentUiService = {
       this.showMessage(message, 'success');
       return result;
     } catch (error) {
+      if (typeof formFeedback !== 'undefined') formFeedback.fromError(error, field => this.fieldElement(field));
       this.showMessage(error.message || String(error), 'error');
       return null;
     } finally {
       this.busy = false;
       if (indicator) indicator.end(hold, { ok: saved });
     }
+  },
+
+  /** Element im Zahlungsdialog zu einem Feldnamen des Backends (Spalten von Zahlungen). */
+  fieldElement(field) {
+    const ids = { betrag: 'payment-amount', datum: 'payment-date', mietmonat: 'payment-month', art: 'payment-art' };
+    const id = ids[field];
+    return id && typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById(id) : null;
+  },
+
+  /** Markiert ein Feld im Zahlungsdialog und zeigt die Meldung im Dialog (UX-2). Gibt null zurück. */
+  fieldError(id, message) {
+    const element = typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById(id) : null;
+    if (element && typeof formFeedback !== 'undefined') formFeedback.markAll([{ element, text: message }]);
+    this.showMessage(message, 'error');
+    return null;
+  },
+
+  /** Leeres Datumsfeld zählt als „heute“ (bisheriges Verhalten); nur unlesbare Werte sind Fehler. */
+  isValidDateInput(value) {
+    const text = String(value === undefined || value === null ? '' : value).trim();
+    if (!text) return true;
+    const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return false;
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return date.getUTCMonth() === Number(match[2]) - 1 && date.getUTCDate() === Number(match[3]);
   },
 
   /** Entfernt eine alte Meldung im Zahlungsdialog, bevor ein neuer Versuch startet. */

@@ -46,8 +46,10 @@ function setup({ vertraege, personen, einheiten } = {}) {
   const document = { getElementById: id => fields[id] || null };
   const dataService = { state, staleWriteBlock: () => '' };
   const uiService = { escapeHtml: value => String(value ?? ''), formatDashboardNumber: value => String(value) };
-  const ui = new Function('dataService', 'contractService', 'cloudService', 'contractUiService', 'uiService', 'document',
-    `${read('contract-create-ui.js')}; return contractCreateUiService;`)(dataService, contractService, cloudService, contractUiService, uiService, document);
+  // Wie im Browser: formFeedback (form-feedback.js) liegt im selben globalen Scope.
+  const formFeedback = new Function('document', `${read('form-feedback.js')}; return formFeedback;`)(document);
+  const ui = new Function('dataService', 'contractService', 'cloudService', 'contractUiService', 'uiService', 'document', 'formFeedback',
+    `${read('contract-create-ui.js')}; return contractCreateUiService;`)(dataService, contractService, cloudService, contractUiService, uiService, document, formFeedback);
   return { ui, state, calls, fields, cloudService, contractUiService, setResult: fn => { cloudResult = fn; } };
 }
 
@@ -128,17 +130,36 @@ describe('Vertragsanlage: Anfrage bauen', () => {
   it.each([
     [{ einheit_id: '' }, /Einheit wählen/],
     [{ start_datum: '' }, /Mietbeginn fehlt/],
-    [{ hauptmieter: '' }, /Hauptmieter fehlt/],
+    [{ hauptmieter: '' }, /Bitte einen Hauptmieter auswählen/],
     [{ hauptmieter: '__neu__', hauptmieter_neu: { vorname: 'Gitta', name: '' } }, /Nachname fehlt/],
     [{ mitmieter: 'P7' }, /verschiedene Personen/],
     [{ mietmodell: '' }, /Mietmodell/],
     [{ soll_kaltmiete: '' }, /Nettokaltmiete fehlt/],
-    [{ end_datum: '2026-11-01' }, /Vertragsende liegt vor/],
+    [{ end_datum: '2026-11-01' }, /Mietende liegt vor dem Mietbeginn/],
     [{ vertragsdokument_url: 'http://unsicher.example' }, /HTTPS|https|Link/i]
   ])('weist unvollständige Angaben ab: %o', (override, message) => {
     const { ui } = setup();
     expect(() => ui.buildRequest({ ...baseValues, einheit_id: 'TEST_WE_07', ...override }, { vertrag_id: '39', person_ids: ['P8', 'P9'] }, NOW))
       .toThrow(message);
+  });
+
+  it.each([
+    [{ einheit_id: '' }, 'einheit_id', 'contract-create-einheit'],
+    [{ hauptmieter: '' }, 'hauptmieter', 'contract-create-hauptmieter'],
+    [{ hauptmieter: '__neu__', hauptmieter_neu: { vorname: 'Gitta', name: '' } }, 'hauptmieter-name', 'contract-create-hauptmieter-name'],
+    [{ hauptmieter: '__neu__', hauptmieter_neu: { vorname: '', name: 'Gans' } }, 'hauptmieter-vorname', 'contract-create-hauptmieter-vorname'],
+    [{ mitmieter: '__neu__', mitmieter_neu: { vorname: 'Daisy', name: '=SUMME()' } }, 'mitmieter-name', 'contract-create-mitmieter-name'],
+    [{ mitmieter: 'P7' }, 'mitmieter', 'contract-create-mitmieter'],
+    [{ soll_kaltmiete: '' }, 'soll_kaltmiete', 'contract-create-soll_kaltmiete'],
+    [{ end_datum: '2026-11-01' }, 'end_datum', 'contract-create-end_datum']
+  ])('UX-2: Fehler nennt das Feld der Vertragsanlage: %o', (override, field, elementId) => {
+    const { ui, fields } = setup();
+    let caught = null;
+    try { ui.buildRequest({ ...baseValues, einheit_id: 'TEST_WE_07', ...override }, { vertrag_id: '39', person_ids: ['P8', 'P9'] }, NOW); }
+    catch (error) { caught = error; }
+    expect(caught && caught.field).toBe(field);
+    fields[elementId] = { id: elementId };
+    expect(ui.fieldForError(caught.field)).toBe(fields[elementId]);
   });
 
   it('Mieterwechsel mit Beginn vor dem bisherigen Vertrag wird abgewiesen', () => {
@@ -281,5 +302,43 @@ describe('Vertragsanlage: Zahlungsziel (UX-1, U7)', () => {
     expect(calls.saved).toHaveLength(0);
     expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-zahlungsziel_wert']]);
     expect(calls.invalid[0].text).toBe('Bitte einen Werktag zwischen 1 und 23 eingeben.');
+  });
+});
+
+describe('Vertragsanlage: unlesbare Zahlen (UX-2)', () => {
+  // Wie fill() oben: Formularfelder heißen teils anders als die Datenfelder (einheit, hauptmieter-vorname …).
+  const fillFields = (fields, values) => {
+    const { einheit_id, hauptmieter_neu = {}, mitmieter_neu = {}, ...rest } = values;
+    Object.entries({ ...rest, einheit: einheit_id, 'hauptmieter-vorname': hauptmieter_neu.vorname, 'hauptmieter-name': hauptmieter_neu.name,
+      'mitmieter-vorname': mitmieter_neu.vorname, 'mitmieter-name': mitmieter_neu.name })
+      .forEach(([name, value]) => { fields['contract-create-' + name] = { value: value ?? '' }; });
+  };
+
+  it('unlesbare Nebenkosten werden markiert, nichts gesendet', async () => {
+    const { ui, calls, fields } = setup();
+    fillFields(fields, { ...baseValues, einheit_id: 'TEST_WE_07', token: 'x' });
+    fields['contract-create-soll_nebenkosten'].validity = { badInput: true };
+    await ui.save();
+    expect(calls.saved).toHaveLength(0);
+    expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-soll_nebenkosten']]);
+    expect(calls.invalid[0].text).toBe('Nebenkosten gesamt: Bitte eine Zahl eingeben.');
+  });
+
+  it('ausgeblendete Indexbasis blockiert eine Normal-Vermietung nicht', async () => {
+    const { ui, calls, fields } = setup();
+    fillFields(fields, { ...baseValues, einheit_id: 'TEST_WE_07', erhoehungs_typ: 'Normal', token: 'x' });
+    fields['contract-create-index_basis_wert'] = { value: '', validity: { badInput: true } };
+    await ui.save();
+    expect(calls.saved).toHaveLength(1);
+    expect(calls.messages.at(-1)[0]).toBe('success');
+  });
+
+  it('bei Index wird die unlesbare Indexbasis markiert', async () => {
+    const { ui, calls, fields } = setup();
+    fillFields(fields, { ...baseValues, einheit_id: 'TEST_WE_07', erhoehungs_typ: 'Index', token: 'x' });
+    fields['contract-create-index_basis_wert'] = { value: '', validity: { badInput: true } };
+    await ui.save();
+    expect(calls.saved).toHaveLength(0);
+    expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-index_basis_wert']]);
   });
 });

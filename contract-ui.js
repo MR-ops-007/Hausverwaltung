@@ -37,51 +37,21 @@ const contractUiService = {
     }
   },
 
-  /**
-   * Markiert ein Eingabefeld als fehlerhaft: rote Umrandung, Hinweis direkt unter dem Feld,
-   * aria-invalid. Ein eingeklappter Bereich (z. B. „Administratorzugang“) wird geöffnet.
-   * Die Markierung verschwindet bei der nächsten Eingabe in diesem Feld.
-   */
-  markInvalid(element, text) {
-    if (!element) return;
-    const details = typeof element.closest === 'function' ? element.closest('details') : null;
-    if (details) details.open = true;
-    element.classList.add('field-invalid');
-    element.setAttribute('aria-invalid', 'true');
-    const hintId = element.id + '-error';
-    let hint = document.getElementById(hintId);
-    if (!hint) {
-      hint = document.createElement('span');
-      hint.id = hintId;
-      hint.className = 'field-error';
-      element.insertAdjacentElement('afterend', hint);
-    }
-    hint.textContent = text;
-    element.setAttribute('aria-describedby', hintId);
-    const clear = () => this.clearInvalid(element);
-    element.addEventListener('input', clear, { once: true });
-    element.addEventListener('change', clear, { once: true });
-  },
+  /** Feldmarkierung: gemeinsame Logik in form-feedback.js (UX-2). */
+  markInvalid(element, text) { formFeedback.markInvalid(element, text); },
 
-  clearInvalid(element) {
-    if (!element) return;
-    element.classList.remove('field-invalid');
-    element.removeAttribute('aria-invalid');
-    element.removeAttribute('aria-describedby');
-    const hint = document.getElementById(element.id + '-error');
-    if (hint) hint.remove();
-  },
+  clearInvalid(element) { formFeedback.clearInvalid(element); },
 
   /** Markiert alle Probleme und meldet sie; gibt false zurück, wenn etwas fehlt. */
   reportInvalid(problems) {
     if (!problems.length) return true;
-    problems.forEach(problem => this.markInvalid(problem.element, problem.text));
-    const first = problems[0].element;
-    if (first && typeof first.scrollIntoView === 'function') first.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    if (first && typeof first.focus === 'function') first.focus({ preventScroll: true });
+    formFeedback.markAll(problems);
     this.message(problems.length === 1 ? problems[0].message || problems[0].text : 'Bitte die markierten Felder prüfen.', 'error');
     return false;
   },
+
+  /** Element zu einem Feldnamen aus einem Fehler (ContractService oder Backend). */
+  fieldForError(field) { return this.field(field); },
 
   /** Prüfungen vor dem Speichern, die ein bestimmtes Feld betreffen. */
   saveProblems(isIndex) {
@@ -544,7 +514,7 @@ const contractUiService = {
       <p><strong>${this.escape(tenant)}</strong> · ${contractService.isCurrentlyActive(contract) ? 'Aktiv' : 'Inaktiv'}</p>
       <div class="contract-documents">${link('vertragsdokument_url', 'Mietvertrag öffnen')} ${link('sondervereinbarungen_url', 'Sondervereinbarungen öffnen')}</div>
       ${!schemaReady ? '<p class="contract-notice">Speichern ist noch nicht freigeschaltet: Die Vertrags-Erweiterung muss zuerst im Backend eingerichtet werden. Die Indexvorschau kannst du bereits ausprobieren.</p>' : ''}
-      <form id="contract-form" onsubmit="event.preventDefault(); contractUiService.save(false)">
+      <form id="contract-form" novalidate onsubmit="event.preventDefault(); contractUiService.save(false)">
         <div class="contract-fields">
           ${select('mietmodell', 'Mietmodell', ['Pauschal', 'Warmmiete', 'Kalt+NK'])}
           ${select('erhoehungs_typ', 'Erhöhungstyp', ['Normal', 'Staffel', 'Index'])}
@@ -710,7 +680,10 @@ const contractUiService = {
       const result = contractService.previewIndex(draft, input, this.unit(this.current()));
       document.getElementById('contract-index-preview').textContent =
         `${uiService.formatDashboardNumber(result.prozent)} % · Nettokaltmiete ${uiService.formatDashboardNumber(result.kalt_neu)} EUR · Gesamt ${uiService.formatDashboardNumber(result.gesamt_neu)} EUR · frühestens ${result.fruehestens_ab}${result.zugang_angenommen ? ' (bei Zugang heute)' : ''}`;
-    } catch (error) { document.getElementById('contract-index-preview').textContent = error.message; }
+    } catch (error) {
+      formFeedback.fromError(error, field => this.fieldForError(field));
+      document.getElementById('contract-index-preview').textContent = error.message;
+    }
   },
 
   async save(isIndex) {
@@ -719,6 +692,13 @@ const contractUiService = {
     if (staleBlock) { this.message(staleBlock, 'info'); return; }
     try {
       const current = this.current();
+      // Nur sichtbare, aktive Felder prüfen: Die Indexvereinbarung zählt nur beim Erhöhungstyp „Index“.
+      const indexActive = (this.field('erhoehungs_typ') || {}).value === 'Index';
+      const numberKeys = isIndex ? ['index_neu_wert']
+        : ['soll_kaltmiete', 'soll_nebenkosten', 'nk_betriebskosten', 'nk_heizung_warmwasser', 'zahlungsziel_wert']
+          .concat(indexActive ? ['index_basis_wert'] : []);
+      const unreadable = formFeedback.unreadableNumbers(numberKeys.map(key => ({ element: this.field(key), label: contractService.fieldLabels[key] || key })));
+      if (!this.reportInvalid(unreadable)) return;
       const data = isIndex ? this.indexInput() : contractService.diff(current, this.withDeadlineDefaults(current, contractService.editable.reduce((values, key) => {
         values[key] = this.field(key).value;
         return values;
@@ -741,7 +721,10 @@ const contractUiService = {
       dataService.state.mietanpassungen.push(result.anpassung);
       this.render();
       this.message(result.view_warning ? '✓ Gespeichert. Mieteransicht konnte noch nicht aktualisiert werden.' : '✓ Gespeichert und im Verlauf dokumentiert.', 'success');
-    } catch (error) { this.message(error.message, 'error'); }
+    } catch (error) {
+      formFeedback.fromError(error, field => this.fieldForError(field));
+      this.message(error.message, 'error');
+    }
     finally { this.busy = false; }
   }
 };

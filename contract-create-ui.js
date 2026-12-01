@@ -78,23 +78,31 @@ const contractCreateUiService = {
    */
   buildRequest(values, ids, now = new Date()) {
     const unitId = String(values.einheit_id || '').trim();
-    if (!unitId) throw new Error('Bitte eine Einheit wählen.');
+    if (!unitId) throw contractService.fail('Bitte eine Einheit wählen.', 'einheit_id');
     const { mode, predecessor } = this.modeFor(unitId, now);
     const newPersons = [];
-    const resolvePerson = (choice, newValues, index, label) => {
+    // Fehler einer neuen Person gehören zum Namensfeld der jeweiligen Rolle (z. B. hauptmieter-name).
+    const resolvePerson = (choice, newValues, index, label, role) => {
       if (choice === this.NEW_PERSON) {
-        const person = contractService.prepareNewPerson({ person_id: ids.person_ids[index], ...newValues });
+        let person;
+        try {
+          person = contractService.prepareNewPerson({ person_id: ids.person_ids[index], ...newValues });
+        } catch (error) {
+          error.message = label + ': ' + error.message;
+          error.field = error.field && error.field !== 'person_id' ? role + '-' + error.field : role;
+          throw error;
+        }
         newPersons.push(person);
         return person.person_id;
       }
-      if (contractService.blank(choice)) throw new Error(label + ' fehlt.');
+      if (contractService.blank(choice)) throw contractService.fail('Bitte einen ' + label + ' auswählen oder neu anlegen.', role);
       return String(choice);
     };
-    const mainPerson = resolvePerson(values.hauptmieter, values.hauptmieter_neu, 0, 'Hauptmieter');
+    const mainPerson = resolvePerson(values.hauptmieter, values.hauptmieter_neu, 0, 'Hauptmieter', 'hauptmieter');
     const parties = [{ person_id: mainPerson, rolle: 'Hauptmieter', ordnet: 1, vollmacht: false }];
     if (!contractService.blank(values.mitmieter)) {
-      const second = resolvePerson(values.mitmieter, values.mitmieter_neu, 1, 'Mitmieter');
-      if (second === mainPerson) throw new Error('Hauptmieter und Mitmieter müssen verschiedene Personen sein.');
+      const second = resolvePerson(values.mitmieter, values.mitmieter_neu, 1, 'Mitmieter', 'mitmieter');
+      if (second === mainPerson) throw contractService.fail('Hauptmieter und Mitmieter müssen verschiedene Personen sein.', 'mitmieter');
       parties.push({ person_id: second, rolle: 'Mitmieter', ordnet: 2, vollmacht: false });
     }
     const isIndex = values.erhoehungs_typ === 'Index';
@@ -223,7 +231,7 @@ const contractCreateUiService = {
     return `
       <details id="contract-create" class="contract-create">
         <summary>Neuen Vertrag anlegen (Neuvermietung oder Mieterwechsel)</summary>
-        <form id="contract-create-form" onsubmit="event.preventDefault(); contractCreateUiService.save()">
+        <form id="contract-create-form" novalidate onsubmit="event.preventDefault(); contractCreateUiService.save()">
           <div class="contract-fields">
             <label>Einheit<select id="contract-create-einheit" onchange="contractCreateUiService.updateDynamicParts()">${units.map(unit =>
               `<option value="${this.escape(unit.einheit_id)}" ${String(unit.einheit_id) === unitId ? 'selected' : ''}>${this.escape(this.unitOptionLabel(unit))}</option>`
@@ -269,6 +277,12 @@ const contractCreateUiService = {
       </details>`;
   },
 
+  /** Element zu einem Feldnamen aus einem Fehler (ContractService oder Backend). */
+  fieldForError(field) {
+    const ids = { einheit_id: 'einheit', hauptperson_id: 'hauptmieter' };
+    return this.field(ids[field] || field);
+  },
+
   /** Nach dem Einfügen ins DOM: Hinweise und Summen setzen. */
   afterRender() {
     if (this.field('form')) this.updateDynamicParts();
@@ -298,7 +312,12 @@ const contractCreateUiService = {
     const staleBlock = dataService.staleWriteBlock ? dataService.staleWriteBlock() : '';
     if (staleBlock) { contractUiService.message(staleBlock, 'info'); return; }
     try {
-      const problems = [];
+      // Nur aktive Felder prüfen: Die Indexbasis zählt nur beim Erhöhungstyp „Index“.
+      const indexActive = (this.field('erhoehungs_typ') || {}).value === 'Index';
+      const numberKeys = ['soll_kaltmiete', 'soll_nebenkosten', 'kaution_soll', 'zahlungsziel_wert'].concat(indexActive ? ['index_basis_wert'] : []);
+      const problems = typeof formFeedback !== 'undefined'
+        ? formFeedback.unreadableNumbers(numberKeys.map(key => ({ element: this.field(key), label: contractService.fieldLabels[key] || key })))
+        : [];
       const deadline = contractUiService.deadlineProblem((this.field('zahlungsziel_typ') || {}).value || 'WERKTAG', this.field('zahlungsziel_wert'));
       if (deadline) problems.push(deadline);
       if (!((this.field('token') || {}).value || '')) {
@@ -323,6 +342,7 @@ const contractCreateUiService = {
     } catch (error) {
       // Vergebene IDs: beim nächsten Versuch neue vergeben (nach dem Neuladen der Daten).
       if (error && /_ID_CONFLICT$|_PERSON_CONFLICT$/.test(String(error.code || ''))) this.resetDraft();
+      if (typeof formFeedback !== 'undefined') formFeedback.fromError(error, field => this.fieldForError(field));
       contractUiService.message(error && error.message || 'Vertrag konnte nicht angelegt werden.', 'error');
     } finally {
       this.busy = false;

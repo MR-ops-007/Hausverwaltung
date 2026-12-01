@@ -1,6 +1,6 @@
 /**
  * HAUSVERWALTUNG - BACKEND
- * Version: 4.8.22
+ * Version: 4.8.23
  * Stand: 2026-12-01
  * Deploy-Status und Historie: CHANGELOG.md im Repository
  *
@@ -166,6 +166,10 @@
  * - Code.gs nach Themen aufgeteilt; Verhalten unverändert. Interne Funktionen enden auf `_`
  *   und erscheinen nicht mehr in der Auswahlliste des Editors.
  *
+ * Änderungen seit v4.8.23:
+ * - Fehler der Vertragswege nennen das betroffene Formularfeld (`field` in der Antwort) und sind
+ *   verständlich formuliert; Einrichtungsfehler werden als solche benannt
+ *
  * Dateien des Backends (gemeinsamer globaler Scope):
  * - Code.gs: Web-App (doGet/doPost), Zugang, Wartungssperre, Lese-Views, gemeinsame Helfer
  * - Datenstand.gs: Datenstand-Stempel, Zwischenspeicher, onEdit
@@ -175,7 +179,7 @@
  * - Wartung.gs: einmalige Wartungsfunktionen; Restore.gs: Rücksicherung
  * - SheetDates.js, ContractService.js, PaymentRules.js: auch im Browser genutzt
  */
-const BACKEND_VERSION = "4.8.22";
+const BACKEND_VERSION = "4.8.23";
 
 function sendJSON_(obj) {
   return ContentService
@@ -514,6 +518,7 @@ function doPost(e) {
       message: err && err.message ? err.message : String(err)
     };
     if (err && err.code) response.code = err.code;
+    if (err && err.field) response.field = err.field;
     if (err && err.details) response.details = err.details;
     return sendJSON_(response);
   } finally {
