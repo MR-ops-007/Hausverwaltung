@@ -298,7 +298,11 @@ const contractCreateUiService = {
     try {
       const { mode, payload } = this.buildRequest(this.readValues(), this.ensureDraftIds());
       const token = (this.field('token') || {}).value || '';
-      if (!token) throw new Error('Schreibfreigabe fehlt: Zugangsschlüssel für Vertragsänderungen eingeben.');
+      if (!token) {
+        contractUiService.reportInvalid([{ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um den Vertrag anzulegen.',
+          message: 'Bitte den Zugangsschlüssel für Vertragsänderungen eingeben (unten im Formular).' }]);
+        return;
+      }
       this.busy = true;
       contractUiService.message(mode === 'MIETERWECHSEL' ? 'Mieterwechsel wird gespeichert …' : 'Neuvermietung wird gespeichert …', 'info');
       const result = await cloudService.saveNewContract({ ...payload, token });

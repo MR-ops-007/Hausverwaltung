@@ -1117,3 +1117,29 @@ input[type="text"] {
     background: #e2e8f0;
     color: #1e293b;
 }
+
+/* UX-1: Fehlerhafte Felder sichtbar markieren (contractUiService.markInvalid) */
+.field-invalid,
+.field-invalid:focus {
+    border-color: #dc2626 !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, .25);
+    outline: none;
+}
+.field-error {
+    display: block;
+    margin-top: 4px;
+    color: #991b1b;
+    font-size: .85rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+/* UX-1: Läuft unten der Ladehinweis, rückt die Meldung darüber, damit beide lesbar bleiben. */
+body:has(#busy-indicator:not([hidden])) .contract-status {
+    bottom: calc(20px + 48px + env(safe-area-inset-bottom, 0px));
+}
+.contract-status { transition: bottom .15s ease-out; }
+.contract-status::after {
+    content: " ✕";
+    font-weight: 400;
+    opacity: .6;
+}

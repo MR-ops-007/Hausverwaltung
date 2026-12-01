@@ -29,6 +29,11 @@ function setup({ vertraege, personen, einheiten } = {}) {
   const contractUiService = {
     selectedId: '37',
     message: (text, kind) => calls.messages.push([kind, text]),
+    reportInvalid: problems => {
+      calls.invalid = problems;
+      calls.messages.push(['error', problems[0].message || problems[0].text]);
+      return false;
+    },
     render: () => { calls.renders++; },
     tenantLabel: contract => `Mieter ${contract.hauptperson_id}`,
     startLabel: contract => String(contract.start_datum).split('-').reverse().join('.')
@@ -175,6 +180,7 @@ describe('Vertragsanlage: Speichern', () => {
     await ui.save();
     expect(calls.saved).toHaveLength(0);
     expect(calls.messages.at(-1)).toEqual(['error', expect.stringMatching(/Zugangsschlüssel/)]);
+    expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-token']]);
   });
 
   it('nach einem Netzfehler bleiben die IDs für die Wiederholung gleich; bei ID-Konflikt werden sie neu vergeben', async () => {

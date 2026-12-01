@@ -1024,6 +1024,86 @@ describe('contract view', () => {
     expect(fields['contract-message'].textContent).toMatch(/Keine Änderungen/);
     expect(ui.busy).toBe(false);
   });
+  describe('UX-1: Feldmarkierung beim Speichern', () => {
+    const element = (id, value = '', details = null) => {
+      const classes = new Set();
+      const attributes = {};
+      return {
+        id, value, classes, attributes, inserted: null, focused: false,
+        classList: { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name) },
+        setAttribute: (name, val) => { attributes[name] = val; },
+        removeAttribute: name => { delete attributes[name]; },
+        addEventListener() {},
+        insertAdjacentElement(position, node) { this.inserted = node; },
+        closest: selector => (selector === 'details' ? details : null),
+        focus() { this.focused = true; },
+        scrollIntoView() {}
+      };
+    };
+    const setup = (contract, values) => {
+      const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+      const saveContract = vi.fn();
+      const details = { open: false };
+      const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, element('contract-' + key, contract[key] ?? '')]));
+      Object.entries(values).filter(([key]) => key !== 'token').forEach(([key, value]) => { fields['contract-' + key].value = value; });
+      fields['contract-token'] = element('contract-token', values.token ?? '', details);
+      fields['contract-message'] = { textContent: '', setAttribute() {} };
+      const document = {
+        getElementById: id => fields[id] || null,
+        createElement: () => ({ textContent: '', remove() {} })
+      };
+      const dataService = { state: { vertraege: [contract], einheiten: [unit], mietanpassungen: [], view_aktive_mieter: [] } };
+      const ui = new Function('dataService', 'contractService', 'cloudService', 'document', `${source};return contractUiService;`)(
+        dataService, service, { saveContract }, document);
+      ui.selectedId = contract.vertrag_id;
+      return { ui, fields, details, saveContract };
+    };
+
+    it('fehlender Zugangsschlüssel: Bereich aufklappen, Feld markieren, nichts senden', async () => {
+      const contract = { ...current, erhoehungs_typ: 'Normal' };
+      const { ui, fields, details, saveContract } = setup(contract, { soll_nebenkosten: '99' });
+      await ui.save(false);
+      expect(saveContract).not.toHaveBeenCalled();
+      expect(details.open).toBe(true);
+      expect(fields['contract-token'].classes.has('field-invalid')).toBe(true);
+      expect(fields['contract-token'].attributes['aria-invalid']).toBe('true');
+      expect(fields['contract-token'].inserted.textContent).toMatch(/Zugangsschlüssel/);
+      expect(fields['contract-token'].focused).toBe(true);
+      expect(fields['contract-message'].textContent).toMatch(/Administratorzugang/);
+    });
+
+    it('fehlender Erhöhungstyp wird am Feld markiert und erklärt', async () => {
+      const contract = { ...current, erhoehungs_typ: '' };
+      const { ui, fields, saveContract } = setup(contract, { soll_nebenkosten: '99', token: 'x' });
+      await ui.save(false);
+      expect(saveContract).not.toHaveBeenCalled();
+      expect(fields['contract-erhoehungs_typ'].classes.has('field-invalid')).toBe(true);
+      expect(fields['contract-token'].classes.has('field-invalid')).toBe(false);
+      expect(fields['contract-message'].textContent).toMatch(/Erhöhungstyp wählen \(Normal, Staffel oder Index\)/);
+    });
+
+    it('mehrere Probleme: alle markieren, erstes Feld fokussieren', async () => {
+      const contract = { ...current, erhoehungs_typ: '' };
+      const { ui, fields } = setup(contract, { soll_nebenkosten: '99' });
+      await ui.save(false);
+      expect(fields['contract-erhoehungs_typ'].classes.has('field-invalid')).toBe(true);
+      expect(fields['contract-token'].classes.has('field-invalid')).toBe(true);
+      expect(fields['contract-erhoehungs_typ'].focused).toBe(true);
+      expect(fields['contract-message'].textContent).toBe('Bitte die markierten Felder prüfen.');
+    });
+
+    it('vorbelegtes Standard-Zahlungsziel gilt nicht als Änderung', () => {
+      const { ui } = setup({ ...current }, {});
+      const stored = { zahlungsziel_typ: '', zahlungsziel_wert: '' };
+      expect(service.diff(stored, ui.withDeadlineDefaults(stored, { zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: '3' }))).toEqual({});
+      expect(service.diff(stored, ui.withDeadlineDefaults(stored, { zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: '5' })))
+        .toEqual({ zahlungsziel_wert: '5' });
+      expect(service.diff(stored, ui.withDeadlineDefaults(stored, { zahlungsziel_typ: 'KALENDERTAG', zahlungsziel_wert: '3' })))
+        .toEqual({ zahlungsziel_typ: 'KALENDERTAG', zahlungsziel_wert: '3' });
+      const explicit = { zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: 3 };
+      expect(service.diff(explicit, ui.withDeadlineDefaults(explicit, { zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: '3' }))).toEqual({});
+    });
+  });
   it('renders existing document links, contract fields and adjustment history safely', () => {
     const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
     const fields = {};
@@ -1053,7 +1133,7 @@ describe('contract view', () => {
     expect(html).not.toContain('Aenderungen');
     expect(html).not.toContain('oeffnen');
     expect(html).toContain('Mieteingang spätestens am');
-    expect(html).toContain('Werktag oder Kalendertag');
+    expect(html).toContain('Werktag (1–23)');
     expect(html).toContain('Mieterhöhungsübersicht');
     expect(html).toContain('Keine rechtliche Bewertung');
     expect(html).toContain('Vertrag anzeigen');
