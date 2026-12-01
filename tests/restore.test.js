@@ -427,7 +427,7 @@ describe('Restore: nur im Editor auslösbar', () => {
   });
 
   it('kein Aufruf aus Code.gs oder anderen Web-App-Dateien, kein HtmlService', () => {
-    for (const name of ['Code.gs', 'Contracts.gs', 'ContractService.js', 'Payments.gs', 'PaymentRules.js', 'RentIncreaseReviews.gs', 'StandIdMigration.gs', 'Migration.gs.gs']) {
+    for (const name of ['Code.gs', 'Contracts.gs', 'ContractService.js', 'Payments.gs', 'PaymentRules.js', 'SheetDates.js', 'RentIncreaseReviews.gs', 'StandIdMigration.gs', 'Migration.gs.gs']) {
       const source = read(name);
       expect(source, name).not.toMatch(/restoreFromBackup|cancelRestore|restoreFromBackupLocked_/);
       expect(source, name).not.toMatch(/HtmlService|google\.script\.run/);

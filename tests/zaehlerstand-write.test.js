@@ -21,9 +21,11 @@ function backend({ lockFails = false, failLogAppend = false } = {}) {
     getName: () => name,
     getDataRange: () => ({ getValues: () => values.map(row => row.slice()) }),
     getLastColumn: () => values[0].length,
+    getLastRow: () => values.length,
     getRange: (row, column) => ({
       getValues: () => [values[0].slice()],
-      setValue: value => { values[row - 1][column - 1] = value; }
+      setValue: value => { values[row - 1][column - 1] = value; },
+      setNumberFormat: format => { (calls.formats ||= []).push({ sheet: name, row, column, format }); }
     }),
     appendRow: row => {
       if (failLogAppend && name === 'Zaehlerstand_Korrekturen' && values.length > 0) throw new Error('Protokoll nicht schreibbar');
@@ -50,7 +52,15 @@ function backend({ lockFails = false, failLogAppend = false } = {}) {
       })
     },
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush: () => { calls.flushes = (calls.flushes || 0) + 1; } },
-    Utilities: { formatDate: () => '2026-10-30 09:05:00' }
+    // Wie Apps Script: Formatierung in Europe/Berlin (nur die hier benutzten Muster).
+    Utilities: {
+      formatDate: (date, tz, pattern) => {
+        const [day, time] = sheetDates.timestampKey(date).split(' ');
+        const [y, m, d] = day.split('-');
+        const [hh, mm, ss] = time.split(':');
+        return pattern.replace('yyyy', y).replace('MM', m).replace('dd', d).replace('HH', hh).replace('mm', mm).replace('ss', ss);
+      }
+    }
   };
   const factory = new Function(...Object.keys(globals), 'calls', `${paymentRules}; ${code}
     updateAktiveMieterView = () => { calls.viewUpdates++; };
@@ -140,7 +150,7 @@ describe('Konflikt und Überschreiben', () => {
     expect(api.data.Zaehlerstaende).toHaveLength(3);
     expect(api.data.Zaehlerstand_Korrekturen).toEqual([
       ['korrigiert_am', 'stand_id', 'zaehler_id', 'alter_wert', 'neuer_wert', 'grund', 'quelle', 'art'],
-      ['2026-10-30 09:05:00', 'ST_Z1_2026-10-30 09:00', 'Z1', 1500, 1590, 'Zahlendreher', 'UI', 'GLEICHE_MINUTE']
+      [expect.any(Date), 'ST_Z1_2026-10-30 09:00', 'Z1', 1500, 1590, 'Zahlendreher', 'UI', 'GLEICHE_MINUTE']
     ]);
     expect(api.calls.viewUpdates).toBe(1);
   });
@@ -195,7 +205,7 @@ describe('Korrekturfenster (Minutenwechsel)', () => {
     expect(api.data.Zaehlerstaende[1][2]).toBe(1590);
     expect(api.data.Zaehlerstaende[1][3]).toBe('30.10.2026 09:00');
     expect(api.data.Zaehlerstand_Korrekturen[1]).toEqual(
-      ['2026-10-30 09:05:00', 'ST_Z1_2026-10-30 09:00', 'Z1', 1500, 1590, 'Zahlendreher', 'UI', 'NAHE_ABLESUNG']
+      [expect.any(Date), 'ST_Z1_2026-10-30 09:00', 'Z1', 1500, 1590, 'Zahlendreher', 'UI', 'NAHE_ABLESUNG']
     );
   });
 
@@ -254,9 +264,10 @@ describe('Korrekturfenster (Minutenwechsel)', () => {
       historicalZero.stand_id,
       'Z1',
       0,
-      historicalZero.zeitstempel,
+      sheetDates.toCell(historicalZero.zeitstempel, 'timestamp'),
       'UI',
     ]);
+    expect(sheetDates.display(api.data.Zaehlerstaende[3][3], 'timestamp')).toBe(historicalZero.zeitstempel);
   });
 
   it('legt Einträge mit früherem Zeitpunkt als den vorhandenen Wert an', () => {

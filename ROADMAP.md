@@ -28,16 +28,23 @@ allen erledigten Paketen steht unverändert in
   automatische Kopien mit gestaffeltem Alter, manuelle Kopien außerhalb der Rotation,
   privater Drive-Ordner mit Freigabeprüfung, Restore-Test in eine separate Testdatei.
 - TEST eingerichtet und Restore-Test bestanden (2026-11-27, Protokoll in
-  `docs/backup-restore.md`). Offen: Einrichtung in PROD nach Freigabe; die Rotation zeigt
-  sich real erst nach einigen Sonntagsläufen.
+  `docs/backup-restore.md`). PROD eingerichtet am 2026-11-30: erste Kopie, `UNCHANGED` beim
+  zweiten Lauf, Restore-Test ohne Abweichungen. Die Rotation zeigt sich real erst nach einigen
+  Sonntagsläufen.
 - P1.3b Rücksicherung (Backup-Projekt 1.1.0, Backend 4.8.19): Auswahl der Kopie über die
   Datei-ID, Vorbereitung im Backup-Projekt (`prepareRestore`), Schreiben nur in der Web-App
   (`Restore.gs`) mit Zustandsautomat und Wartungssperre. Reihenfolge vor PROD: manuelle
   TEST-Sicherung, Restore-Test mit Stichprobe abschließen, TEST-Deploy 4.8.19, vollständige
-  Restore-Abnahme in TEST, PROD nach separater Freigabe.
-- Vertrags-Token mit `constantTimeEquals` vergleichen: in 4.8.19 enthalten. Offen bleibt die
-  Entscheidung, ob das Repository privat gestellt und die produktive Bereitstellung rotiert
-  wird (die frühere PROD-URL ist in der Git-Historie sichtbar).
+  Restore-Abnahme in TEST, PROD nach separater Freigabe. Stand 2026-11-30: Rücksicherung in TEST
+  erfolgreich; der Fehlerfall mit Wiederholung wurde bewusst nicht real provoziert (Restrisiko,
+  `docs/backup-restore.md`). Backend-Teil mit 4.8.20 in PROD; Backup-Projekt 1.1.0 in PROD
+  eingerichtet.
+- Vertrags-Token mit `constantTimeEquals` vergleichen: in 4.8.19 enthalten.
+- Entschieden am 2026-11-30 (Product Owner): Das Repository bleibt öffentlich, die PROD-Bereitstellung
+  wird nicht rotiert. Die PROD-URL ist ohne Zugangsschlüssel wertlos (`UNAUTHORIZED`) und steht
+  ohnehin in der ausgelieferten `runtime-config.js`; alle älteren URLs aus der Git-Historie sind
+  nicht mehr erreichbar. Datei-, Ordner- und Script-IDs kommen nie ins Repository, nur in
+  `config.local.js` und die Script-Eigenschaften.
 
 **Nicht-Ziel:** tägliche Kopierflut, automatische Wiederherstellung der Produktion oder
 Rücksicherung einzelner Blätter.
@@ -52,8 +59,9 @@ Rücksicherung einzelner Blätter.
 - Abnahme mit den Entenhausen-Fixtures in TEST und im PROD-Testobjekt `TEST`.
 - Stand 2026-11-30: Backend 4.8.20 in TEST als `@17` bereitgestellt und die Maske „Neuen Vertrag
   anlegen“ (Mieterwechsel und Neuvermietung in einer Maske, neue Personen mit Vor- und Nachname)
-  vollständig im TEST-Objekt abgenommen. Die Ergebnisse stehen im P6.7-Testplan; PROD wurde nicht
-  verändert.
+  vollständig im TEST-Objekt abgenommen. Die Ergebnisse stehen im P6.7-Testplan. PR #74 gemergt,
+  Backend 4.8.20 in PROD als `@48` (enthält 4.8.19), Schema vorbereitet, Vertragsanlage in PROD
+  erfolgreich geprüft.
 
 ## Weitere offene Pakete
 
@@ -85,6 +93,11 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
   Matrix-Skript `--explain`; Cache-Busting über zentrale Asset-Version; verbleibende
   `innerHTML`-Ausgaben auf Escaping prüfen; ungenutzte Dateien `js/app.js` und
   `js/ui/navigation.js` entfernen; Dependabot; Node-/Toolchain-Upgrade getrennt prüfen.
+- **Datumsregel in der Oberfläche vervollständigen:** die älteren Datumshelfer in `ui-service.js`
+  (`parseGermanDate`, `formatGermanDateOnly`, Verbrauchszeiträume, Jahresableitung aus
+  Zählerständen) auf `sheetDates` umstellen und `SheetDates.js` von der Laufzeit-Zeitzone lösen.
+  Unter der Betriebsannahme Europe/Berlin kein Fehler, nur ein Randfall für Geräte in anderen
+  Zeitzonen (Review PR #75, vom Product Owner als nicht blockierend eingestuft).
 - **Manueller QA-Rest:** expliziter Abbruchpfad der Dublettenwarnung (native `confirm()`-Dialoge
   sind in der Browser-Automation nicht prüfbar).
 

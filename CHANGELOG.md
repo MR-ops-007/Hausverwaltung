@@ -40,6 +40,8 @@ Alle Deployments aktualisieren die bestehenden Bereitstellungen; die URLs bleibe
 
 | Datum | Version | Umgebung | Deployment-Version | Hinweis |
 | --- | --- | --- | --- | --- |
+| 2026-11-30 | 4.8.21 | TEST | `@18` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`b43bfa0`, 4.8.20 `@17`); Push aus dem PR-Stand von #75 (`072daa1`), neue Datei `SheetDates.js`; `npm run status`: Bereitstellung `@18`, Backend 4.8.21, anonym `UNAUTHORIZED`; `formatDateColumns()` durch den Product Owner nach Sicherungskopie: 462 Werte umgewandelt (`Vertraege` 25, `Zahlungen` 417, `MieterhöhungsPrüfungen` 9, `Mietanpassungen` 8, `MieterwechselProtokoll` 3; `Zaehlerstaende`, Korrekturen und Views waren bereits Datumswerte), 17.091 Zellen formatiert, keine nicht lesbaren Werte; Abnahme der Erfassungswege in TEST am 2026-12-01 durch den Product Owner: positiv (ein Ladeabbruch des Verbrauchs nach 46,7 s am 01.12. um 00:21 war eine vorübergehende Verzögerung, danach antwortete das Backend wieder in rund 1,5 s); Rollback-Stand 4.8.20 `@17` |
+| 2026-11-30 | 4.8.20 | PROD | `@48` | **per `clasp` verifiziert:** PROD vorher bytegleich mit 4.8.18 (`d7fe547`, `@47`); Push aus `main` nach Merge von PR #74 (`b43bfa0`), enthält auch 4.8.19 (Restore, P1.3b); `npm run status`: Bereitstellung `@48`, Code = `main`, anonym `UNAUTHORIZED`; Pages `b43bfa0` ausgeliefert; Restore-Fehlerfall mit Wiederholung als Restrisiko akzeptiert (`docs/backup-restore.md`); `prepareContractSchema()` in PROD durch den Product Owner ausgeführt (16:13, ohne Fehler), `CONTRACT_WRITE_TOKEN` war bereits gesetzt; Vertragsanlage in PROD erfolgreich geprüft (Product Owner); Tag `v4.8.20` auf `b43bfa0`; Rollback-Stand 4.8.18 `@47` |
 | 2026-11-30 | 4.8.20 | TEST | `@17` | Bereitstellung durch den Product Owner aus dem PR-Stand von #74 (P6.7c); `npm run status`: Backend 4.8.20, Code ≠ `main` (Code, ContractService, Contracts), anonym `UNAUTHORIZED`; `prepareContractSchema()` ausgeführt; Abnahme Neuvermietung `TEST_WE_07`, Mieterwechsel `TEST_WE_08` und Maske in der TEST-Oberfläche (Protokoll in `docs/p6-7-mieterwechsel-testplan.md`); Rollback-Stand 4.8.19 `@16` |
 | 2026-11-30 | 4.8.19 | TEST | `@16` | Bereitstellung durch den Product Owner; `npm run status`: Code = `main` `8911382` (Merge von PR #73), anonym `UNAUTHORIZED`; Backup-Projekt 1.1.0 in TEST; Rücksicherung in TEST erfolgreich (Protokoll in `docs/backup-restore.md`); Fehlerfall mit Wiederholung noch nicht real provoziert; Rollback-Stand 4.8.18 `@15` |
 | 2026-11-26 | 4.8.18 | PROD | `@47` | **per `clasp` verifiziert:** PROD vorher bytegleich mit 4.8.17 (`c93b08d`, `@46`); Push aus `main` nach Merge von PR #65 (`d7fe547`), nach Push erneut gepullt und bytegleich mit `main`; Bereitstellung zeigt auf `@47`; anonyme Abrufe (GET, `LESEN stammdaten`) liefern `UNAUTHORIZED`; kein Schemaschritt nötig; Prüfung „unverändert“ mit Schlüssel durch den Product Owner; Rollback-Stand 4.8.17 `@46` |
@@ -67,7 +69,46 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
-## 4.8.20 · 2026-11-30 · test
+## 4.8.21 · 2026-11-30 · test
+
+Einheitliche Datumsregel für alle Tabellenblätter.
+
+Anlass: Bei der Stichprobe in der PROD-Restore-Testdatei stand ein Vertragsende als `2027-01-31`,
+die übrigen Zeilen als `31.12.2025`. Die Prüfung aller Schreibwege ergab fünf verschiedene Formen
+(ISO-Text, deutscher Text, Text mit Uhrzeit, UTC-Zeitpunkt als Text, als Text formatierte Spalten).
+
+- Neue gemeinsame Datei `apps-script/SheetDates.js` (Apps Script, Browser, Mock, Tests): Datum als
+  echtes Datum mit `dd.MM.yyyy`, Zeitpunkt als echtes Datum mit `dd.MM.yyyy HH:mm:ss`, beides in
+  Europe/Berlin; Monate (`mietmonat`, `index_*_monat`) bleiben Text `YYYY-MM`. Welche Spalte welche
+  Art hat, steht nur dort (`sheetDates.columns`).
+- Umgestellt: `Vertraege` (Beginn, Ende, letzte Anpassung), `Zahlungen.datum`,
+  `Zaehlerstaende.zeitstempel`, `Zaehlerstand_Korrekturen.korrigiert_am`,
+  `MieterhöhungsPrüfungen` (Abschluss, Wiedervorlage, Aktualisierung; Spalten nicht mehr als Text
+  formatiert), `Mietanpassungen` (Erfassung, wirksam ab, Zugang), `MieterwechselProtokoll.erfasst_am`
+  sowie die Views `_view_aktive_mieter` und `_view_verbrauch_*`. Erfassungszeitpunkte stehen damit in
+  deutscher Zeit statt als UTC-Text.
+- Vergleiche laufen über den Kalendertag bzw. Zeitpunkt in Europe/Berlin: Wiederholungen von
+  Zahlungen und Mieterhöhungsprüfungen werden auch gegen bereits als Datum gespeicherte Werte erkannt.
+- Bei einem Fehler im Vertragsschreibweg wird neben dem Wert auch das Zahlenformat zurückgesetzt.
+  Die Antwort enthält die geschriebenen Vertragsdaten so, wie sie gespeichert sind; eine zweite
+  Änderung ohne Neuladen meldet daher keinen Konflikt.
+- Oberfläche: Wiedervorlage, Prüfdatum, Änderungsverlauf und „Verbrauch berechnet am“ werden über
+  die Regel gelesen und deutsch angezeigt (bisher zeigte der Berechnungszeitpunkt die UTC-Stunde,
+  sobald Sheets ihn als Datum gespeichert hatte).
+- Neue manuelle Funktion `formatDateColumns()` (Datei `Code.gs`): stellt alle eingetragenen Spalten
+  auf allen Blättern einmalig um. Lesbarer Text wird zum Datum, vorhandene Datumswerte und leere
+  Zellen bleiben, nicht lesbare Werte bleiben stehen und werden gemeldet (höchstens 50). Wiederholbar,
+  im Script-Lock, gesperrt während einer Rücksicherung; erneuert die Datenstempel nur bei Änderungen.
+- Regeltest `tests/date-rule.test.js`: schlägt fehl, wenn eine Datums- oder Zeitspalte der App nicht
+  eingetragen ist oder eine neue schreibende Funktion die Regel weder anwendet noch begründet
+  ausgenommen ist.
+- `formatDateColumns()` lässt Formeln in Datumsspalten als Formeln stehen und normalisiert vorhandene
+  Datumswerte nicht.
+- Betriebsannahme Europe/Berlin (Manifest, Tests, Geräte) dokumentiert und per Test geprüft. Die
+  älteren Datumshelfer in `ui-service.js` sind als Folgepunkt in der ROADMAP vermerkt.
+- Kein Schemaschritt nötig. Nach dem Deploy `formatDateColumns()` einmal ausführen.
+
+## 4.8.20 · 2026-11-30 · produktiv
 
 P6.7c Vertragsanlage in der Oberfläche.
 
@@ -94,7 +135,7 @@ P6.7c Vertragsanlage in der Oberfläche.
   sind nicht wählbar. Gegen ein Backend vor 4.8.20 meldet die Neuvermietung die nötige Version.
 - Mock-Backend: Mieterwechsel und Neuvermietung laufen mit dem echten Code aus `Contracts.gs`.
 
-## 4.8.19 · 2026-11-28 · test
+## 4.8.19 · 2026-11-28 · ersetzt
 
 P1.3b Rücksicherung aus einer Backup-Kopie und Vertrags-Token ohne frühen Abbruch.
 
@@ -122,7 +163,7 @@ P1.3b Rücksicherung aus einer Backup-Kopie und Vertrags-Token ohne frühen Abbr
   die Web-App bereits hat; kein `DriveApp`. Kein Schemaschritt nötig.
 - Ablauf und Abnahme: `docs/backup-restore.md`, Abschnitt „Rücksicherung“.
 
-## 4.8.18 · 2026-11-25 · produktiv
+## 4.8.18 · 2026-11-25 · ersetzt
 
 Performance Schritt 3: Datenstand-Stempel und Zwischenspeicher im Backend.
 

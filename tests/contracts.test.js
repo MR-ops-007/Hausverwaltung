@@ -5,6 +5,8 @@ import { tenantChangeFixture } from '../tools/mock-rental-fixtures.mjs';
 const shared = readFileSync(new URL('../apps-script/ContractService.js', import.meta.url), 'utf8');
 const service = new Function(`${shared}; return contractService;`)();
 const now = new Date('2026-10-21T12:00:00Z');
+// Kalendertag eines gespeicherten Datums (Date aus Sheets oder ISO-Text).
+const day = value => value instanceof Date ? service.iso(service.date(value)) : value;
 const current = {
   vertrag_id: 'V_TEST', einheit_id: 'TEST_WE_01', hauptperson_id: 'P_OLD', start_datum: '2024-03-01',
   end_datum: '', aktiv: true, mietmodell: 'Pauschal', erhoehungs_typ: 'Index',
@@ -394,6 +396,8 @@ function backendFixture({ token = 'test-only', writeFailure = false, partyWriteF
       return {
         getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => values[r - 1 + i]?.[c - 1 + j] ?? '')),
         getValue: () => values[r - 1]?.[c - 1] ?? '', getFormula: () => '',
+        getNumberFormat: () => (values.formats ||= {})[r + ',' + c] || 'General',
+        setNumberFormat(format) { (values.formats ||= {})[r + ',' + c] = format; },
         setValue(value) { values[r - 1][c - 1] = value; },
         setValues(rows) {
           if (values === log && writeFailure) throw new Error('History write failed');
@@ -520,10 +524,12 @@ describe('contract backend persistence', () => {
       }
     });
     expect(result.status).toBe('success');
-    expect(result.vertrag_alt).toMatchObject({ vertrag_id: current.vertrag_id, end_datum: '2026-05-31', aktiv: false });
-    expect(result.vertrag_neu).toMatchObject({ vertrag_id: 'V_NEW', start_datum: '2026-06-01', aktiv: true, soll_gesamt: 860 });
+    expect(result.vertrag_alt).toMatchObject({ vertrag_id: current.vertrag_id, aktiv: false });
+    expect(day(result.vertrag_alt.end_datum)).toBe('2026-05-31');
+    expect(result.vertrag_neu).toMatchObject({ vertrag_id: 'V_NEW', aktiv: true, soll_gesamt: 860 });
+    expect(day(result.vertrag_neu.start_datum)).toBe('2026-06-01');
     expect(fixture.grid).toHaveLength(3);
-    expect(fixture.grid[1][fixture.headers.indexOf('end_datum')]).toBe('2026-05-31');
+    expect(day(fixture.grid[1][fixture.headers.indexOf('end_datum')])).toBe('2026-05-31');
     expect(fixture.grid[1][fixture.headers.indexOf('aktiv')]).toBe(false);
     expect(fixture.parties).toContainEqual(['V_NEW', 'P_NEW', 'Hauptmieter', 1, false]);
     expect(fixture.updates()).toBe(1);
@@ -570,8 +576,10 @@ describe('contract backend persistence', () => {
         vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(fixture.original),
         data: { vertrag_id: 'V_FUTURE', einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2027-01-01' }
       });
-      expect(result.vertrag_alt).toMatchObject({ end_datum: '2026-12-31', aktiv: true });
-      expect(result.vertrag_neu).toMatchObject({ start_datum: '2027-01-01', aktiv: false });
+      expect(result.vertrag_alt).toMatchObject({ aktiv: true });
+      expect(day(result.vertrag_alt.end_datum)).toBe('2026-12-31');
+      expect(result.vertrag_neu).toMatchObject({ aktiv: false });
+      expect(day(result.vertrag_neu.start_datum)).toBe('2027-01-01');
       expect(fixture.grid[1][fixture.headers.indexOf('aktiv')]).toBe(true);
       expect(fixture.grid[2][fixture.headers.indexOf('aktiv')]).toBe(false);
     } finally { vi.useRealTimers(); }
@@ -850,7 +858,8 @@ describe('contract schema preparation', () => {
     expect(sheets.MieterwechselProtokoll.headers).toEqual(service.tenantChangeProtocolHeaders);
     expect(sheets['MieterhöhungsPrüfungen'].headers).toEqual(service.rentIncreaseReviewHeaders);
     expect(sheets.Objekte.headers).toEqual(service.objectRuleFields);
-    expect(sheets['MieterhöhungsPrüfungen'].formatCalls).toEqual(['@', '@', '@']);
+    // Datumsregel: Datums- und Zeitspalten als Datum formatiert, nicht als Text.
+    expect(sheets['MieterhöhungsPrüfungen'].formatCalls).toEqual(['dd.MM.yyyy HH:mm:ss', 'dd.MM.yyyy', 'dd.MM.yyyy HH:mm:ss']);
   });
 });
 
@@ -1214,5 +1223,101 @@ describe('contract view', () => {
     expect(html).not.toContain('Prüfung als erledigt markieren');
     expect(dataService.state.mieterhoehungspruefungen).toHaveLength(0);
     expect(ui.render).not.toHaveBeenCalled();
+  });
+});
+
+describe('Datumsfelder in Vertraege als echtes Datum (Backend 4.8.21)', () => {
+  const VACANT = 'TEST_WE_07';
+  const col = (fixture, key) => fixture.headers.indexOf(key) + 1;
+  const format = (fixture, row, key) => fixture.grid.formats?.[row + ',' + col(fixture, key)];
+  const rowRecord = (fixture, index) => Object.fromEntries(fixture.headers.map((key, i) => [key, fixture.grid[index][i]]));
+
+  it('schreibt beim Mieterwechsel Vertragsende und -beginn als Datum im Format dd.MM.yyyy', () => {
+    const fixture = backendFixture();
+    const result = fixture.tenantChange({ vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(fixture.original),
+      data: { vertrag_id: 'V_NEW', einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2027-02-01',
+        end_datum: '2028-01-31', mietmodell: 'Pauschal', erhoehungs_typ: 'Normal', soll_kaltmiete: 650, soll_nebenkosten: 210 } });
+    expect(result.status).toBe('success');
+    const oldEnd = fixture.grid[1][col(fixture, 'end_datum') - 1];
+    const newStart = fixture.grid[2][col(fixture, 'start_datum') - 1];
+    const newEnd = fixture.grid[2][col(fixture, 'end_datum') - 1];
+    [oldEnd, newStart, newEnd].forEach(value => {
+      expect(value).toBeInstanceOf(Date);
+      expect([value.getHours(), value.getMinutes()]).toEqual([0, 0]); // lokale Mitternacht, Europe/Berlin
+    });
+    expect([day(oldEnd), day(newStart), day(newEnd)]).toEqual(['2027-01-31', '2027-02-01', '2028-01-31']);
+    expect(format(fixture, 2, 'end_datum')).toBe('dd.MM.yyyy');
+    expect(format(fixture, 3, 'start_datum')).toBe('dd.MM.yyyy');
+    expect(format(fixture, 3, 'end_datum')).toBe('dd.MM.yyyy');
+    // Die Antwort entspricht dem Gespeicherten: eine Folgeänderung ohne Neuladen meldet keinen Konflikt.
+    expect(service.snapshot(result.vertrag_neu)).toBe(service.snapshot(rowRecord(fixture, 2)));
+  });
+
+  it('stellt beim gescheiterten Mieterwechsel Wert und Format des alten Vertragsendes wieder her', () => {
+    const fixture = backendFixture({ partyWriteFailure: true });
+    expect(() => fixture.tenantChange({ vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(fixture.original),
+      data: { vertrag_id: 'V_NEW', einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2027-02-01' } }))
+      .toThrow('Party write failed');
+    expect(fixture.grid[1][col(fixture, 'end_datum') - 1]).toBe('');
+    expect(format(fixture, 2, 'end_datum')).toBe('General');
+  });
+
+  it('schreibt bei der Neuvermietung echte Daten und lässt leere Felder leer', () => {
+    const fixture = backendFixture({ extraUnits: [{ einheit_id: VACANT, typ: 'Wohnung' }] });
+    const result = fixture.newLease({ data: { vertrag_id: '39', einheit_id: VACANT, hauptperson_id: 'P_NEW', start_datum: '2026-12-01',
+      mietmodell: 'Kalt+NK', erhoehungs_typ: 'Normal', soll_kaltmiete: 700, soll_nebenkosten: 180 } });
+    expect(result.status).toBe('success');
+    const stored = rowRecord(fixture, 2);
+    expect(stored.start_datum).toBeInstanceOf(Date);
+    expect(day(stored.start_datum)).toBe('2026-12-01');
+    expect(stored.end_datum).toBe('');
+    expect(stored.letzte_anpassung).toBe('');
+    expect(format(fixture, 3, 'start_datum')).toBe('dd.MM.yyyy');
+    expect(JSON.parse(service.snapshot(result.vertrag_neu)).start_datum).toBe(JSON.parse(service.snapshot(stored)).start_datum);
+  });
+
+  it('schreibt letzte_anpassung bei einer Indexanpassung als Datum und stellt bei Fehlern das Format zurück', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    try {
+      const ok = backendFixture();
+      const result = ok.write({ typ: 'INDEX_ANWENDEN', data: input });
+      const stored = ok.grid[1][col(ok, 'letzte_anpassung') - 1];
+      expect(stored).toBeInstanceOf(Date);
+      expect(day(stored)).toBe('2026-09-01');
+      expect(format(ok, 2, 'letzte_anpassung')).toBe('dd.MM.yyyy');
+      expect(format(ok, 2, 'soll_kaltmiete')).toBeUndefined();
+      ok.write({ typ: 'VERTRAG_AKTUALISIEREN', data: { vertrag_hinweis: 'ohne Neuladen' }, erwarteter_stand: service.snapshot(result.vertrag) });
+
+      const failing = backendFixture({ writeFailure: true });
+      const before = failing.grid[1][col(failing, 'letzte_anpassung') - 1];
+      expect(() => failing.write({ typ: 'INDEX_ANWENDEN', data: input })).toThrow('History write failed');
+      expect(failing.grid[1][col(failing, 'letzte_anpassung') - 1]).toBe(before);
+      expect(format(failing, 2, 'letzte_anpassung')).toBe('General');
+    } finally { vi.useRealTimers(); }
+  });
+  it('schreibt Änderungshistorie und Mieterwechsel-Protokoll nach der Datumsregel', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    try {
+      const fixture = backendFixture();
+      fixture.write({ typ: 'INDEX_ANWENDEN', data: input });
+      const [header, entry] = fixture.log;
+      const at = name => entry[header.indexOf(name)];
+      expect(at('erfasst_am')).toBeInstanceOf(Date);
+      expect(at('erfasst_am').getTime()).toBe(now.getTime());
+      expect(day(at('wirksam_ab'))).toBe('2026-09-01');
+      expect(day(at('zugang_datum'))).toBe('2026-07-15');
+      expect(at('index_neu_monat')).toBe('2026-07'); // Monat bleibt Text
+      expect(fixture.log.formats['2,' + (header.indexOf('erfasst_am') + 1)]).toBe('dd.MM.yyyy HH:mm:ss');
+      expect(fixture.log.formats['2,' + (header.indexOf('wirksam_ab') + 1)]).toBe('dd.MM.yyyy');
+
+      const change = backendFixture();
+      change.tenantChange({ vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(change.original),
+        data: { vertrag_id: 'V_NEW', einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2027-02-01' } });
+      const protocolHeader = change.protocol[0];
+      expect(change.protocol[1][protocolHeader.indexOf('erfasst_am')]).toBeInstanceOf(Date);
+      expect(change.protocol.formats['2,' + (protocolHeader.indexOf('erfasst_am') + 1)]).toBe('dd.MM.yyyy HH:mm:ss');
+    } finally { vi.useRealTimers(); }
   });
 });

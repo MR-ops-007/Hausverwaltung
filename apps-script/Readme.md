@@ -85,8 +85,9 @@ Dieses Verzeichnis dient dazu, den Apps-Script-Code im GitHub-Repository nachvol
 | :--- | :--- |
 | `Code.gs` | Einstieg (`doGet`/`doPost`), Zugriffsprüfung, Lese-Views, Zählerstände, Zahlungen, Verbrauchsviews |
 | `ContractService.js` | Gemeinsame Vertrags-, Zeitraum- und Mieterhöhungsregeln für Browser, Backend und Mock |
-| `Contracts.gs` | Vertrags-Schreibweg, Mieterwechsel, Änderungshistorie und `prepareContractSchema()` |
+| `Contracts.gs` | Vertrags-Schreibweg, Mieterwechsel, Neuvermietung, Änderungshistorie und `prepareContractSchema()` |
 | `PaymentRules.js` | Gemeinsame Pure Functions für Zahlungsart, Mietmonat, Storno und Status |
+| `SheetDates.js` | Datumsregel für alle Blätter (`sheetDates`, `applySheetDateFormats`); auch im Browser geladen |
 | `Payments.gs` | Explizite Vorbereitung der optionalen Zahlungsspalten, einschließlich Zahlungsgruppen |
 | `RentIncreaseReviews.gs` | Backend-Schreibweg für geräteübergreifende Mieterhöhungsprüfungen und Wiedervorlagen |
 | `Migration.gs.gs` | Bestehende historische GAS-Migrationsfunktion aus dem produktiven Projekt |
