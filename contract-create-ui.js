@@ -269,6 +269,12 @@ const contractCreateUiService = {
       </details>`;
   },
 
+  /** Element zu einem Feldnamen aus einem Fehler (ContractService oder Backend). */
+  fieldForError(field) {
+    const ids = { einheit_id: 'einheit', hauptperson_id: 'hauptmieter' };
+    return this.field(ids[field] || field);
+  },
+
   /** Nach dem Einfügen ins DOM: Hinweise und Summen setzen. */
   afterRender() {
     if (this.field('form')) this.updateDynamicParts();
@@ -323,6 +329,7 @@ const contractCreateUiService = {
     } catch (error) {
       // Vergebene IDs: beim nächsten Versuch neue vergeben (nach dem Neuladen der Daten).
       if (error && /_ID_CONFLICT$|_PERSON_CONFLICT$/.test(String(error.code || ''))) this.resetDraft();
+      if (typeof formFeedback !== 'undefined') formFeedback.fromError(error, field => this.fieldForError(field));
       contractUiService.message(error && error.message || 'Vertrag konnte nicht angelegt werden.', 'error');
     } finally {
       this.busy = false;

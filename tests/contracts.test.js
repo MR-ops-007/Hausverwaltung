@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { tenantChangeFixture } from '../tools/mock-rental-fixtures.mjs';
 
 const shared = readFileSync(new URL('../apps-script/ContractService.js', import.meta.url), 'utf8');
+// contract-ui.js nutzt formFeedback (form-feedback.js) im selben globalen Scope wie im Browser.
+const contractUiSource = () => readFileSync(new URL('../form-feedback.js', import.meta.url), 'utf8') + ';\n'
+  + readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
 const service = new Function(`${shared}; return contractService;`)();
 const now = new Date('2026-10-21T12:00:00Z');
 // Kalendertag eines gespeicherten Datums (Date aus Sheets oder ISO-Text).
@@ -244,7 +247,7 @@ describe('contract domain rules', () => {
       .toMatchObject({ zahlungsziel_typ: 'KALENDERTAG', zahlungsziel_wert: 15 });
     expect(service.preparePatch(current, { zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: '3' }))
       .toMatchObject({ zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: 3 });
-    expect(() => service.preparePatch(current, { zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: 0 })).toThrow(/Zahlungsziel/);
+    expect(() => service.preparePatch(current, { zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: 0 })).toThrow(/Werktag zwischen 1 und 23/);
   });
   it('lets an empty index series be completed but never changes a stored index basis', () => {
     const legacy = { ...current, index_reihe: '' };
@@ -309,7 +312,7 @@ describe('contract domain rules', () => {
     })).toThrow(/Einheit/);
     expect(() => service.prepareTenantChange(current, {
       vertrag_id: 'V_NEW', einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2026-06-01', end_datum: '2026-05-31'
-    })).toThrow(/Vertragsende/);
+    })).toThrow(/Mietende liegt vor dem Mietbeginn/);
   });
 
   it('reports invalid and incomplete contract periods without throwing', () => {
@@ -487,7 +490,7 @@ describe('contract backend persistence', () => {
   it('rejects a save without real changes and writes no history entry', () => {
     const fixture = backendFixture();
     expect(() => fixture.write({ typ: 'VERTRAG_AKTUALISIEREN', data: { vertrag_hinweis: '', soll_nebenkosten: '200,00' } }))
-      .toThrow(/Keine Aenderungen/);
+      .toThrow(/Keine Änderungen/);
     expect(fixture.log).toHaveLength(1);
     expect(Object.fromEntries(fixture.headers.map((key, i) => [key, fixture.grid[1][i]]))).toEqual(fixture.original);
   });
@@ -504,7 +507,7 @@ describe('contract backend persistence', () => {
     const fixture = backendFixture();
     expect(() => fixture.write({ data: {}, erwarteter_stand: 'stale' })).toThrow(/inzwischen/);
     expect(fixture.log).toHaveLength(1);
-    expect(() => backendFixture({ token: '' }).write({ data: {} })).toThrow(/freigeschaltet/);
+    expect(() => backendFixture({ token: '' }).write({ data: {} })).toThrow(/Zugangsschlüssel für Vertragsänderungen ist falsch/);
   });
   it('restores the original contract if the history write fails', () => {
     const fixture = backendFixture({ writeFailure: true });
@@ -593,7 +596,7 @@ describe('contract backend persistence', () => {
     expect(() => overlap.tenantChange({
       vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(overlap.original),
       data: { vertrag_id: 'V_NEW', einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2027-06-01' }
-    })).toThrow(/überschneidet/);
+    })).toThrow(/überschneidet|liegt vor dem Ende/);
     expect(overlap.grid).toHaveLength(2);
     expect(overlap.parties).toHaveLength(2);
 
@@ -601,7 +604,7 @@ describe('contract backend persistence', () => {
     expect(() => unknown.tenantChange({
       vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(unknown.original),
       data: { vertrag_id: 'V_NEW', einheit_id: current.einheit_id, hauptperson_id: 'P_UNKNOWN', start_datum: '2026-06-01' }
-    })).toThrow(/unbekannte Person/);
+    })).toThrow(/Person ist nicht mehr vorhanden/);
     expect(unknown.grid).toHaveLength(2);
 
     const stale = backendFixture();
@@ -634,13 +637,13 @@ describe('contract backend persistence', () => {
         { person_id: 'P_NEW', rolle: 'Hauptmieter' },
         { person_id: 'P_NEW', rolle: 'Mitmieter' }
       ]
-    })).toThrow(/nur einmal/);
+    })).toThrow(/verschiedene Personen/);
 
     const forbidden = backendFixture();
     expect(() => forbidden.tenantChange({
       token: 'wrong-token', vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(forbidden.original),
       data: { vertrag_id: 'V_FORBIDDEN', einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2026-06-01' }
-    })).toThrow(/freigeschaltet/);
+    })).toThrow(/Zugangsschlüssel für Vertragsänderungen ist falsch/);
   });
 });
 
@@ -706,12 +709,12 @@ describe('Neuvermietung und neue Personen (P6.7c, Backend 4.8.20)', () => {
 
   it('unbekannte Einheit, fehlende Pflichtangaben, falsches Token und erfassen-Rechte werden abgewiesen', () => {
     const fixture = vacantFixture();
-    expect(() => fixture.newLease(lease({ data: { einheit_id: 'GIBT_ES_NICHT' } }))).toThrow(/Einheit ist nicht bekannt/);
+    expect(() => fixture.newLease(lease({ data: { einheit_id: 'GIBT_ES_NICHT' } }))).toThrow(/Einheit ist nicht mehr vorhanden/);
     expect(() => fixture.newLease(lease({ data: { mietmodell: '' } }))).toThrow(/Mietmodell/);
     expect(() => fixture.newLease(lease({ data: { start_datum: '' } }))).toThrow();
     expect(() => fixture.newLease(lease({ data: { vertrag_id: '' } }))).toThrow(/Vertrags-ID fehlt/);
-    expect(() => fixture.newLease({ ...lease(), token: 'falsch' })).toThrow(/freigeschaltet/);
-    expect(() => fixture.newLease(lease({ data: { hauptperson_id: 'P_UNBEKANNT' } }))).toThrow(/unbekannte Person/);
+    expect(() => fixture.newLease({ ...lease(), token: 'falsch' })).toThrow(/Zugangsschlüssel für Vertragsänderungen ist falsch/);
+    expect(() => fixture.newLease(lease({ data: { hauptperson_id: 'P_UNBEKANNT' } }))).toThrow(/Person ist nicht mehr vorhanden/);
     expect(fixture.grid).toHaveLength(2);
     expect(fixture.people).toHaveLength(3);
   });
@@ -725,7 +728,7 @@ describe('Neuvermietung und neue Personen (P6.7c, Backend 4.8.20)', () => {
     expect(fixture.grid).toHaveLength(3);
     expect(fixture.people).toHaveLength(4);
     expect(fixture.parties).toHaveLength(3);
-    expect(() => fixture.newLease(lease({ data: { soll_kaltmiete: 701 } }))).toThrow(/bereits vergeben/);
+    expect(() => fixture.newLease(lease({ data: { soll_kaltmiete: 701 } }))).toThrow(/inzwischen vergeben/);
   });
 
   it('legt neue Personen mit an, schützt Text vor Umdeutung und weist Namenskonflikte ab', () => {
@@ -745,7 +748,7 @@ describe('Neuvermietung und neue Personen (P6.7c, Backend 4.8.20)', () => {
     expect(() => conflict.newLease(lease({ data: { hauptperson_id: 'P8' },
       neue_personen: [{ person_id: 'P8', vorname: '=HYPERLINK("x")', name: 'Gans' }] }))).toThrow(/darf nicht mit/);
     expect(() => conflict.newLease(lease({ data: { hauptperson_id: 'P_NEW' },
-      neue_personen: [{ person_id: 'P8', vorname: 'Ohne', name: 'Vertrag' }] }))).toThrow(/keiner Vertragspartei/);
+      neue_personen: [{ person_id: 'P8', vorname: 'Ohne', name: 'Vertrag' }] }))).toThrow(/weder Haupt- noch Mitmieter/);
     expect(conflict.people).toHaveLength(3);
     expect(conflict.grid).toHaveLength(2);
   });
@@ -804,7 +807,7 @@ describe('Vertrags-Token (constantTimeEquals_, Backend 4.8.19)', () => {
       expect(() => fixture.tenantChange({
         token, vertrag_id: current.vertrag_id, erwarteter_stand: service.snapshot(fixture.original),
         data: { vertrag_id: 'V_T', einheit_id: current.einheit_id, hauptperson_id: 'P_NEW', start_datum: '2026-06-01' }
-      }), String(token)).toThrow(/freigeschaltet/);
+      }), String(token)).toThrow(/Zugangsschlüssel für Vertragsänderungen ist falsch/);
     }
   });
 });
@@ -935,7 +938,7 @@ describe('contract client data access', () => {
 
 describe('contract view', () => {
   it('saves the original selected contract even if selection changes during the request', async () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     let resolveSave;
     const saveContract = vi.fn(() => new Promise(resolve => { resolveSave = resolve; }));
     const first = { ...current, erhoehungs_typ: 'Normal' };
@@ -967,7 +970,7 @@ describe('contract view', () => {
     expect(fields['contract-message'].className).toContain('contract-status-success');
   });
   it('reports a failed save as an error message', async () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const first = { ...current, erhoehungs_typ: 'Normal' };
     const dataService = { state: { vertraege: [first], einheiten: [unit], mietanpassungen: [], view_aktive_mieter: [] } };
     const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, { value: first[key] ?? '' }]));
@@ -987,7 +990,7 @@ describe('contract view', () => {
   });
   it('fades out success messages but keeps errors, even when messages replace each other', () => {
     vi.useFakeTimers();
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const element = { textContent: '', className: '', setAttribute: vi.fn() };
     const ui = new Function('dataService', 'contractService', 'cloudService', 'document', `${source};return contractUiService;`)(
       {}, service, {}, { getElementById: () => element });
@@ -1009,7 +1012,7 @@ describe('contract view', () => {
     vi.useRealTimers();
   });
   it('does not send or require a token when nothing was changed', async () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const saveContract = vi.fn();
     const first = { ...current, erhoehungs_typ: 'Normal' };
     const dataService = { state: { vertraege: [first], einheiten: [unit], mietanpassungen: [], view_aktive_mieter: [] } };
@@ -1041,7 +1044,7 @@ describe('contract view', () => {
       };
     };
     const setup = (contract, values) => {
-      const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+      const source = contractUiSource();
       const saveContract = vi.fn();
       const details = { open: false };
       const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, element('contract-' + key, contract[key] ?? '')]));
@@ -1113,7 +1116,7 @@ describe('contract view', () => {
     });
 
     it('der Schließen-Button leert die Meldung (echter Button mit Beschriftung)', () => {
-      const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+      const source = contractUiSource();
       const markup = source.match(/<button type="button" class="contract-status-close"[^>]*>/)[0];
       expect(markup).toContain('aria-label="Meldung schließen"');
       const handler = markup.match(/onclick="([^"]*)"/)[1];
@@ -1135,7 +1138,7 @@ describe('contract view', () => {
     });
   });
   it('renders existing document links, contract fields and adjustment history safely', () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const fields = {};
     const getElementById = id => fields[id] ||= { innerHTML: '', textContent: '', value: '', addEventListener() {} };
     const escape = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1172,7 +1175,7 @@ describe('contract view', () => {
     expect(html).toContain('noch nicht freigeschaltet');
   });
   it('shows rent-increase reminders only for currently active contracts', () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const oldContract = { ...current, vertrag_id: 'V_OLD', end_datum: '2026-01-31', hauptperson_id: 'P_OLD' };
     const activeContract = { ...current, vertrag_id: 'V_ACTIVE', start_datum: '2026-02-01', hauptperson_id: 'P_ACTIVE' };
     const dataService = { state: {
@@ -1193,7 +1196,7 @@ describe('contract view', () => {
     expect(html).not.toContain('data-vertrag-id="V_OLD"');
   });
   it('focuses the contract editor after opening a reminder', () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const anchor = { scrollIntoView: vi.fn(), focus: vi.fn() };
     const ui = new Function('dataService', 'contractService', 'document', 'requestAnimationFrame', `${source};return contractUiService;`)(
       {}, service, { getElementById: id => id === 'contract-editor' ? anchor : null }, callback => callback()
@@ -1205,7 +1208,7 @@ describe('contract view', () => {
     expect(anchor.focus).toHaveBeenCalledWith({ preventScroll: true });
   });
   it('summarizes open rent-increase reviews across objects', () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const other = { ...current, vertrag_id: 'V_OTHER', einheit_id: 'OTHER_WE_01', hauptperson_id: 'P_OTHER' };
     const dataService = { state: {
       vertraege: [current, other],
@@ -1221,7 +1224,7 @@ describe('contract view', () => {
     expect(html).toContain('Erste offene Prüfung öffnen');
   });
   it('stores and reopens a completed due review through the backend', async () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const dataService = { state: { vertraege: [current], einheiten: [unit], mietanpassungen: [], mieterhoehungspruefungen: [] } };
     const fields = {
       'contract-message': { textContent: '', className: '', setAttribute() {} },
@@ -1250,7 +1253,7 @@ describe('contract view', () => {
     expect(ui.render).toHaveBeenCalledTimes(2);
   });
   it('shows a busy state while saving, ignores repeated taps and restores the button after an error', async () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const dataService = { state: { vertraege: [current], einheiten: [unit], mietanpassungen: [], mieterhoehungspruefungen: [] } };
     const fields = { 'contract-message': { textContent: '', className: '', setAttribute() {} } };
     const classes = new Set();
@@ -1290,7 +1293,7 @@ describe('contract view', () => {
     expect(fields['contract-message'].textContent).toContain('Zeitüberschreitung');
   });
   it('reopens a completed review when the reminder signature changes', () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const reminder = service.rentIncreaseReminder(current, [], new Date());
     const dataService = { state: { vertraege: [{ ...current }], einheiten: [unit], mietanpassungen: [], mieterhoehungspruefungen: [{
       vertrag_id: current.vertrag_id, status: 'ERLEDIGT', signatur: '',
@@ -1308,7 +1311,7 @@ describe('contract view', () => {
     expect(ui.rentIncreaseReviewedAt(changed, changedReminder)).toBe('');
   });
   it('shows a completed review again when the twelve-month resubmission date is reached', () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const dataService = { state: { vertraege: [current], einheiten: [unit], mietanpassungen: [], mieterhoehungspruefungen: [] } };
     const ui = new Function('dataService', 'contractService', 'uiService', `${source};return contractUiService;`)(
       dataService, service, { escapeHtml: value => String(value ?? '') }
@@ -1321,7 +1324,7 @@ describe('contract view', () => {
     expect(ui.rentIncreaseReviewState(current, reminder)).toMatchObject({ reviewedAt: '', dueAgain: true });
   });
   it('does not offer or store completion for a required data-fix case', () => {
-    const source = readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
+    const source = contractUiSource();
     const required = { ...current, vertrag_id: 'V_REQUIRED', erhoehungs_typ: 'Normal', start_datum: '' };
     const dataService = { state: { vertraege: [required], einheiten: [unit], mietanpassungen: [], mieterhoehungspruefungen: [] } };
     const fields = { 'contract-message': { textContent: '', className: '', setAttribute() {} } };
@@ -1431,5 +1434,132 @@ describe('Datumsfelder in Vertraege als echtes Datum (Backend 4.8.21)', () => {
       expect(change.protocol[1][protocolHeader.indexOf('erfasst_am')]).toBeInstanceOf(Date);
       expect(change.protocol.formats['2,' + (protocolHeader.indexOf('erfasst_am') + 1)]).toBe('dd.MM.yyyy HH:mm:ss');
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('UX-2: Fehler mit Feldbezug und verständliche Meldungen', () => {
+  const fieldOf = fn => { try { fn(); } catch (error) { return { field: error.field, message: error.message }; } return null; };
+
+  it('ContractService nennt das betroffene Feld', () => {
+    expect(fieldOf(() => service.preparePatch({ ...current, erhoehungs_typ: '' }, { soll_nebenkosten: 210 })))
+      .toMatchObject({ field: 'erhoehungs_typ', message: expect.stringMatching(/Erhöhungstyp wählen/) });
+    expect(fieldOf(() => service.preparePatch(current, { soll_nebenkosten: 'abc' })))
+      .toMatchObject({ field: 'soll_nebenkosten', message: expect.stringMatching(/^Nebenkosten gesamt: Bitte eine Zahl ab 0/) });
+    expect(fieldOf(() => service.preparePatch(current, { vertragsdokument_url: 'http://x.de' })))
+      .toMatchObject({ field: 'vertragsdokument_url', message: expect.stringMatching(/https:\/\//) });
+    expect(fieldOf(() => service.preparePatch(current, { zahlungsziel_typ: 'KALENDERTAG', zahlungsziel_wert: 40 })))
+      .toMatchObject({ field: 'zahlungsziel_wert', message: 'Bitte einen Kalendertag zwischen 1 und 31 eingeben.' });
+    expect(fieldOf(() => service.prepareNewLease({ einheit_id: unit.einheit_id, vertrag_id: '99', hauptperson_id: 'P1',
+      start_datum: '31.04.2027', mietmodell: 'Kalt+NK', erhoehungs_typ: 'Normal', soll_kaltmiete: 1, soll_nebenkosten: 1 })))
+      .toMatchObject({ field: 'start_datum', message: expect.stringMatching(/Dieses Datum gibt es nicht/) });
+  });
+
+  it('Indexanpassung: fehlende Angaben werden einzeln dem Feld zugeordnet', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    try {
+      expect(fieldOf(() => service.prepareIndex(current, { ...input, zugang_datum: '' }, unit))).toMatchObject({ field: 'zugang_datum' });
+      expect(fieldOf(() => service.prepareIndex(current, { ...input, textform_bestaetigt: false }, unit))).toMatchObject({ field: 'textform_bestaetigt' });
+      expect(fieldOf(() => service.prepareIndex(current, { ...input, erklaerung_url: '' }, unit))).toMatchObject({ field: 'erklaerung_url' });
+      expect(fieldOf(() => service.prepareIndex(current, { ...input, bestaetigt: false }, unit))).toMatchObject({ field: 'bestaetigt' });
+      expect(fieldOf(() => service.prepareIndex(current, { ...input, wirksam_ab: '2026-07-15' }, unit)))
+        .toMatchObject({ field: 'wirksam_ab', message: expect.stringMatching(/Monatsersten/) });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('Backend gibt Feld und verständlichen Text weiter (falscher Schlüssel, fehlende Spalte)', () => {
+    const fixture = backendFixture();
+    expect(fieldOf(() => fixture.write({ token: 'falsch', data: { vertrag_hinweis: 'x' } })))
+      .toMatchObject({ field: 'token', message: expect.stringMatching(/Zugangsschlüssel für Vertragsänderungen ist falsch/) });
+    expect(fieldOf(() => fixture.write({ data: { soll_nebenkosten: 'abc' } }))).toMatchObject({ field: 'soll_nebenkosten' });
+    const code = backendCode();
+    expect(code).toMatch(/if \(err && err\.field\) response\.field = err\.field;/);
+    const contracts = readFileSync(new URL('../apps-script/Contracts.gs', import.meta.url), 'utf8');
+    expect(contracts).toMatch(/Die Tabelle ist noch nicht vollständig eingerichtet \(' \+ detail \+ '\)\. Bitte den Administrator informieren\./);
+  });
+
+  it('keine Meldung mit ae/oe/ue statt Umlaut in den Schreibwegen der App', () => {
+    const ascii = /\b\w*(ungueltig|gueltig|fuer\b|ueber|aender|Aender|erhoeh|Erhoeh|muess|bestaetig|Bestaetig|erklaerung|Erklaerung|zukuenftig|Zukuenftig|frueh|ausserhalb|unzulaessig|pruef|Pruef)\w*/;
+    const strings = source => [...source.matchAll(/(?:new Error|fail|contractWriteFailure|contractSetupFailure_)\(\s*(?:[^'`]*?,\s*)?(['`])((?:\\.|(?!\1).)*)\1/g)].map(m => m[2]);
+    ['apps-script/ContractService.js', 'apps-script/Contracts.gs'].forEach(name => {
+      const offenders = strings(readFileSync(new URL('../' + name, import.meta.url), 'utf8')).filter(text => ascii.test(text));
+      expect(offenders, name).toEqual([]);
+    });
+  });
+
+  it('Vertragsmaske markiert das Feld aus einer Server-Antwort', async () => {
+    const source = contractUiSource();
+    const first = { ...current, erhoehungs_typ: 'Normal' };
+    const dataService = { state: { vertraege: [first], einheiten: [unit], mietanpassungen: [], view_aktive_mieter: [] } };
+    const marks = [];
+    const element = id => ({ id, value: '', classList: { add: () => marks.push(id), remove() {} }, setAttribute() {}, removeAttribute() {},
+      addEventListener() {}, insertAdjacentElement() {}, closest: () => null, focus() {}, scrollIntoView() {} });
+    const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, { ...element('contract-' + key), value: first[key] ?? '' }]));
+    fields['contract-token'] = { ...element('contract-token'), value: 'falsch' };
+    fields['contract-message'] = { textContent: '', setAttribute() {} };
+    fields['contract-soll_nebenkosten'].value = '220';
+    const failure = Object.assign(new Error('Der Zugangsschlüssel für Vertragsänderungen ist falsch. Bitte prüfen und erneut speichern.'), { field: 'token' });
+    const saveContract = vi.fn().mockRejectedValue(failure);
+    const document = { getElementById: id => fields[id] || null, createElement: () => ({ textContent: '', remove() {} }) };
+    const ui = new Function('dataService', 'contractService', 'cloudService', 'document', `${source};return contractUiService;`)(
+      dataService, service, { saveContract }, document);
+    ui.selectedId = first.vertrag_id;
+    ui.loadedSnapshot = service.snapshot(first);
+    await ui.save(false);
+    expect(marks).toEqual(['contract-token']);
+    expect(fields['contract-message'].textContent).toMatch(/Zugangsschlüssel/);
+  });
+
+  it('cloudService übernimmt Code und Feld aus der Backend-Antwort', () => {
+    const cloudSource = readFileSync(new URL('../cloud-service.js', import.meta.url), 'utf8');
+    const cloud = new Function('CONFIG', 'fetch', 'localStorage', 'navigator', 'dataService', `${cloudSource}; return cloudService;`)(
+      {}, () => {}, { getItem: () => null, setItem() {}, removeItem() {} }, { onLine: true }, { state: {} });
+    const error = cloud.backendError({ status: 'error', message: 'Text', code: 'X', field: 'token' }, 'Fallback');
+    expect(error).toMatchObject({ message: 'Text', code: 'X', field: 'token' });
+    expect(cloud.backendError(null, 'Fallback').message).toBe('Fallback');
+  });
+});
+
+describe('UX-2: formFeedback', () => {
+  const load = document => new Function('document', `${readFileSync(new URL('../form-feedback.js', import.meta.url), 'utf8')}; return formFeedback;`)(document);
+  const fakeElement = (id, details = null) => {
+    const listeners = {};
+    const el = { id, classes: new Set(), attrs: {}, focused: false, hint: null,
+      classList: { add: c => el.classes.add(c), remove: c => el.classes.delete(c) },
+      setAttribute: (k, v) => { el.attrs[k] = v; }, removeAttribute: k => { delete el.attrs[k]; },
+      addEventListener: (type, fn) => { listeners[type] = fn; }, fire: type => listeners[type] && listeners[type](),
+      insertAdjacentElement(position, node) { el.hint = node; hints[node.id] = node; },
+      closest: () => details, focus() { el.focused = true; }, scrollIntoView() {} };
+    return el;
+  };
+  const hints = {};
+  const document = { getElementById: id => hints[id] || null,
+    createElement: () => { const node = { textContent: '', remove() { delete hints[node.id]; } }; return node; } };
+
+  it('markiert, beschreibt und entfernt die Markierung bei der nächsten Eingabe', () => {
+    const feedback = load(document);
+    const details = { open: false };
+    const field = fakeElement('f1', details);
+    feedback.markInvalid(field, 'Bitte eingeben.');
+    expect(details.open).toBe(true);
+    expect(field.classes.has('field-invalid')).toBe(true);
+    expect(field.attrs).toMatchObject({ 'aria-invalid': 'true', 'aria-describedby': 'f1-error' });
+    expect(field.hint.textContent).toBe('Bitte eingeben.');
+    field.fire('input');
+    expect(field.classes.has('field-invalid')).toBe(false);
+    expect(field.attrs['aria-invalid']).toBeUndefined();
+    expect(hints['f1-error']).toBeUndefined();
+  });
+
+  it('markAll fokussiert das erste Feld, fromError nutzt den Feldnamen des Fehlers', () => {
+    const feedback = load(document);
+    const a = fakeElement('a'); const b = fakeElement('b');
+    expect(feedback.markAll([{ element: a, text: 'A' }, { element: b, text: 'B' }, { element: null, text: 'C' }])).toBe(2);
+    expect(a.focused).toBe(true);
+    expect(b.focused).toBe(false);
+    const c = fakeElement('contract-token');
+    expect(feedback.fromError(Object.assign(new Error('Falscher Schlüssel'), { field: 'token' }), name => (name === 'token' ? c : null))).toBe(true);
+    expect(c.classes.has('field-invalid')).toBe(true);
+    expect(feedback.fromError(new Error('ohne Feld'), () => c)).toBe(false);
   });
 });

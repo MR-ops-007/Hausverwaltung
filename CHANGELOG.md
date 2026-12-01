@@ -72,6 +72,24 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
+## 4.8.23 · 2026-12-01 · lokal
+
+Verständliche Fehlermeldungen mit Feldbezug (Paket UX-2 aus `docs/ux-check-20261201.md`).
+
+- `ContractService.js` (Browser und Backend): Fehler tragen das betroffene Feld (`error.field`)
+  und nennen es so, wie es im Formular heißt, mit nächstem Schritt. Beispiele: „Nebenkosten
+  gesamt: Bitte eine Zahl ab 0 eingeben …“, „Dieses Datum gibt es nicht (z. B. 31.04.) …“, „Die
+  neue Miete gilt frühestens ab 01.03.2027 …“. Die Indexanpassung meldet fehlenden Zugang,
+  Textform, Link, Wirksamkeitsdatum und Bestätigung einzeln statt in einer Sammelmeldung.
+- Backend: Die Fehlerantwort enthält `field`, wenn ein Feld betroffen ist. Ein falscher
+  Zugangsschlüssel für Vertragsänderungen wird als solcher gemeldet (Feld `token`) statt
+  „Vertrags-Schreibzugriff nicht freigeschaltet“. Fehlende Blätter oder Spalten heißen „Die Tabelle
+  ist noch nicht vollständig eingerichtet (…). Bitte den Administrator informieren.“
+- Alle Meldungen der Vertragswege mit Umlauten; ein Test verhindert neue Schreibweisen wie
+  „ungueltig“ oder „fuer“.
+- Kein Schemaschritt und keine manuelle Funktion nach dem Deploy. Ein älteres Frontend zeigt die
+  neuen Texte, markiert aber noch keine Felder.
+
 ## 4.8.22 · 2026-12-01 · produktiv
 
 `Code.gs` aufgeräumt. Am Verhalten ändert sich nichts.

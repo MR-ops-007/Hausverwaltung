@@ -133,7 +133,7 @@ describe('Vertragsanlage: Anfrage bauen', () => {
     [{ mitmieter: 'P7' }, /verschiedene Personen/],
     [{ mietmodell: '' }, /Mietmodell/],
     [{ soll_kaltmiete: '' }, /Nettokaltmiete fehlt/],
-    [{ end_datum: '2026-11-01' }, /Vertragsende liegt vor/],
+    [{ end_datum: '2026-11-01' }, /Mietende liegt vor dem Mietbeginn/],
     [{ vertragsdokument_url: 'http://unsicher.example' }, /HTTPS|https|Link/i]
   ])('weist unvollständige Angaben ab: %o', (override, message) => {
     const { ui } = setup();

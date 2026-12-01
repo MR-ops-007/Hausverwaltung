@@ -1253,9 +1253,16 @@ const paymentUiService = {
     const date = document.getElementById('payment-date')?.value || this.todayInput();
     const art = document.getElementById('payment-art')?.value || 'Miete';
     const amount = art === 'Erstattung' && rawAmount !== null ? -Math.abs(rawAmount) : rawAmount;
-    if (amount === null || amount === 0 || (art !== 'Erstattung' && amount < 0)) return this.showMessage('Bitte einen gültigen Betrag eingeben. Erstattungen werden als negativer Betrag gespeichert.', 'error');
+    if (amount === null || amount === 0 || (art !== 'Erstattung' && amount < 0)) {
+      return this.fieldError('payment-amount', amount === 0 ? 'Der Betrag darf nicht 0 sein.' : 'Bitte einen Betrag größer als 0 eingeben. Für eine Rückzahlung die Art „Erstattung“ wählen.');
+    }
+    if (!this.isValidDateInput(document.getElementById('payment-date')?.value)) {
+      return this.fieldError('payment-date', 'Bitte das Eingangsdatum eintragen (TT.MM.JJJJ).');
+    }
     const assignedMonth = art === 'Kaution' ? '' : String(month || '').trim();
-    if (art !== 'Kaution' && !/^\d{4}-\d{2}$/.test(assignedMonth)) return this.showMessage('Bitte einen Mietmonat für diese Buchung auswählen.', 'error');
+    if (art !== 'Kaution' && !/^\d{4}-\d{2}$/.test(assignedMonth)) {
+      return this.fieldError('payment-month', 'Für diese Buchung fehlt der Mietmonat. Bitte den Dialog schließen und die Monatsspalte in der Übersicht anklicken.');
+    }
     const contract = (dataService.state.vertraege || []).find(row => String(row.vertrag_id) === String(contractId));
     const candidate = { vertrag_id: contractId, datum: date, mietmonat: assignedMonth, betrag: amount, art };
     const duplicates = this.findPossibleDuplicatePayments(candidate);
@@ -1338,6 +1345,24 @@ const paymentUiService = {
       this.busy = false;
       if (indicator) indicator.end(hold, { ok: saved });
     }
+  },
+
+  /** Markiert ein Feld im Zahlungsdialog und zeigt die Meldung im Dialog (UX-2). Gibt null zurück. */
+  fieldError(id, message) {
+    const element = typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById(id) : null;
+    if (element && typeof formFeedback !== 'undefined') formFeedback.markAll([{ element, text: message }]);
+    this.showMessage(message, 'error');
+    return null;
+  },
+
+  /** Leeres Datumsfeld zählt als „heute“ (bisheriges Verhalten); nur unlesbare Werte sind Fehler. */
+  isValidDateInput(value) {
+    const text = String(value === undefined || value === null ? '' : value).trim();
+    if (!text) return true;
+    const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return false;
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return date.getUTCMonth() === Number(match[2]) - 1 && date.getUTCDate() === Number(match[3]);
   },
 
   /** Entfernt eine alte Meldung im Zahlungsdialog, bevor ein neuer Versuch startet. */

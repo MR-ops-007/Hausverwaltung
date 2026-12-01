@@ -1151,3 +1151,5 @@ body:has(#busy-indicator:not([hidden])) .contract-status-box {
     bottom: calc(20px + 48px + env(safe-area-inset-bottom, 0px));
 }
 .contract-status-box { transition: bottom .15s ease-out; }
+/* UX-2: Kontrollkästchen haben keinen Rahmen; die Markierung läuft als Umriss. */
+input[type="checkbox"].field-invalid { outline: 2px solid #dc2626; outline-offset: 2px; box-shadow: none; }

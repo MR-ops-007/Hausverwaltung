@@ -2762,6 +2762,7 @@ const uiService = {
     const transactions = [];
     const warnings = [];
     const errors = [];
+    const invalidInputs = [];
     const zeitstempel = this.formatGermanTimestamp(new Date());
 
     const validator = await this.getValidationService();
@@ -2800,6 +2801,7 @@ const uiService = {
 
       if (validationResult.status === validator.VALIDATION_STATUS.FEHLER) {
         errors.push(message);
+        invalidInputs.push({ element: input, text: validationResult.message || message });
         return;
       }
 
@@ -2822,6 +2824,8 @@ const uiService = {
     });
 
     if (errors.length > 0) {
+      // Fehlerhafte Eingabefelder markieren (UX-2); die Zusammenfassung bleibt als Hinweis.
+      if (typeof formFeedback !== 'undefined') formFeedback.markAll(invalidInputs);
       alert(
         'Folgende Eingaben sind fehlerhaft und wurden nicht gespeichert:\n\n' +
         errors.join('\n\n')

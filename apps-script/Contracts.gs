@@ -46,11 +46,17 @@ function prepareContractSchema() {
   return { addedHeaders: missing, addedObjectHeaders: missingObjectFields };
 }
 
-function contractWriteFailure(code, message, details) {
+function contractWriteFailure(code, message, details, field) {
   const error = new Error(message);
   error.code = code;
   if (details) error.details = details;
+  if (field) error.field = field;
   return error;
+}
+
+/** Einrichtungsfehler: verständlicher Text, technische Angabe in Klammern. */
+function contractSetupFailure_(code, detail) {
+  return contractWriteFailure(code, 'Die Tabelle ist noch nicht vollständig eingerichtet (' + detail + '). Bitte den Administrator informieren.');
 }
 
 function normalizeTenantChangeParties(parties) {
@@ -113,10 +119,10 @@ function tenantChangeRequestFingerprint(oldId, input, parties, newPersons) {
  */
 function resolveNewContractParties_(peopleSheet, payload, next, newId, codePrefix) {
   const peopleRows = peopleSheet.getDataRange().getValues();
-  if (!peopleRows.length) throw contractWriteFailure(codePrefix + '_SCHEMA_MISSING', 'Personen enthält keine Kopfzeile.');
+  if (!peopleRows.length) throw contractSetupFailure_(codePrefix + '_SCHEMA_MISSING', 'Blatt Personen ohne Kopfzeile');
   const peopleHeaders = peopleRows[0].map(String);
   ['person_id', 'name', 'vorname'].forEach(header => {
-    if (peopleHeaders.indexOf(header) < 0) throw contractWriteFailure(codePrefix + '_SCHEMA_MISSING', 'Personen-Spalte fehlt: ' + header);
+    if (peopleHeaders.indexOf(header) < 0) throw contractSetupFailure_(codePrefix + '_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt Personen');
   });
   const knownPeople = {};
   peopleRows.slice(1).forEach(row => {
@@ -132,7 +138,7 @@ function resolveNewContractParties_(peopleSheet, payload, next, newId, codePrefi
     try {
       person = contractService.prepareNewPerson(raw);
     } catch (error) {
-      throw contractWriteFailure(codePrefix + '_PERSON_INVALID', String(error.message || error));
+      throw contractWriteFailure(codePrefix + '_PERSON_INVALID', 'Neue Person: ' + String(error.message || error));
     }
     const existing = knownPeople[person.person_id];
     if (existing) {
@@ -140,7 +146,7 @@ function resolveNewContractParties_(peopleSheet, payload, next, newId, codePrefi
         throw contractWriteFailure(codePrefix + '_PERSON_CONFLICT', 'Eine neue Person ist doppelt angegeben.');
       }
       if (String(existing.vorname).trim() === person.vorname && String(existing.name).trim() === person.name) return;
-      throw contractWriteFailure(codePrefix + '_PERSON_CONFLICT', 'Die Personen-ID ' + person.person_id + ' ist bereits mit einem anderen Namen vergeben. Bitte neu laden.');
+      throw contractWriteFailure(codePrefix + '_PERSON_CONFLICT', 'Die Personen-ID ' + person.person_id + ' ist inzwischen mit einem anderen Namen vergeben. Bitte die App neu laden und den Vertrag erneut anlegen.');
     }
     newPersons.push(person);
     knownPeople[person.person_id] = person;
@@ -149,27 +155,27 @@ function resolveNewContractParties_(peopleSheet, payload, next, newId, codePrefi
   const requestedParties = Array.isArray(payload.parteien) ? payload.parteien : [{
     person_id: next.hauptperson_id, rolle: 'Hauptmieter', ordnet: 1, vollmacht: false
   }];
-  if (!requestedParties.length) throw contractWriteFailure(codePrefix + '_PARTIES_MISSING', 'Mindestens eine Vertragspartei ist erforderlich.');
+  if (!requestedParties.length) throw contractWriteFailure(codePrefix + '_PARTIES_MISSING', 'Bitte einen Hauptmieter auswählen oder neu anlegen.');
   const parties = requestedParties.map((party, index) => {
     const personId = String(party && party.person_id || '').trim();
     const role = String(party && party.rolle || '').trim() || (index === 0 ? 'Hauptmieter' : 'Mitmieter');
-    if (!personId || !knownPeople[personId]) throw contractWriteFailure(codePrefix + '_PERSON_UNKNOWN', 'Vertragspartei verweist auf eine unbekannte Person.');
+    if (!personId || !knownPeople[personId]) throw contractWriteFailure(codePrefix + '_PERSON_UNKNOWN', 'Eine ausgewählte Person ist nicht mehr vorhanden. Bitte die App neu laden.');
     return { vertrag_id: newId, person_id: personId, rolle: role, ordnet: party.ordnet || index + 1, vollmacht: party.vollmacht === true || String(party.vollmacht).toLowerCase() === 'true' };
   });
   const partyPersonIds = {};
   parties.forEach(party => {
     if (partyPersonIds[party.person_id]) {
-      throw contractWriteFailure(codePrefix + '_PARTIES_DUPLICATE', 'Eine Person darf im neuen Vertrag nur einmal als Vertragspartei vorkommen.');
+      throw contractWriteFailure(codePrefix + '_PARTIES_DUPLICATE', 'Hauptmieter und Mitmieter müssen verschiedene Personen sein.');
     }
     partyPersonIds[party.person_id] = true;
   });
   if (!parties.some(party => party.person_id === String(next.hauptperson_id) && party.rolle.toLowerCase() === 'hauptmieter')) {
-    throw contractWriteFailure(codePrefix + '_PARTIES_INVALID', 'Die Hauptperson muss als Hauptmieter verknüpft werden.');
+    throw contractWriteFailure(codePrefix + '_PARTIES_INVALID', 'Die ausgewählte Hauptperson muss als Hauptmieter eingetragen sein. Bitte die Auswahl prüfen.');
   }
   // Nur Personen anlegen, die tatsächlich Vertragspartei werden.
   newPersons.forEach(person => {
     if (!partyPersonIds[person.person_id]) {
-      throw contractWriteFailure(codePrefix + '_PERSON_INVALID', 'Eine neue Person ist keiner Vertragspartei zugeordnet.');
+      throw contractWriteFailure(codePrefix + '_PERSON_INVALID', 'Eine neu angelegte Person ist weder Haupt- noch Mitmieter. Bitte die Auswahl prüfen.');
     }
   });
   return {
@@ -201,7 +207,7 @@ function contractStoredRecord_(record, writtenFields) {
 function handleTenantChange(ss, payload) {
   const configuredToken = PropertiesService.getScriptProperties().getProperty('CONTRACT_WRITE_TOKEN');
   if (!configuredToken || !constantTimeEquals_(payload.token, configuredToken)) {
-    throw contractWriteFailure('CONTRACT_WRITE_FORBIDDEN', 'Vertrags-Schreibzugriff nicht freigeschaltet.');
+    throw contractWriteFailure('CONTRACT_WRITE_FORBIDDEN', 'Der Zugangsschlüssel für Vertragsänderungen ist falsch. Bitte prüfen und erneut speichern.', null, 'token');
   }
   const contractSheet = ss.getSheetByName('Vertraege');
   const partySheet = ss.getSheetByName('Vertragsparteien');
@@ -209,11 +215,11 @@ function handleTenantChange(ss, payload) {
   const unitSheet = ss.getSheetByName('Einheiten');
   const protocolSheet = ss.getSheetByName('MieterwechselProtokoll');
   if (!contractSheet || !partySheet || !peopleSheet || !unitSheet || !protocolSheet) {
-    throw contractWriteFailure('TENANT_CHANGE_SCHEMA_MISSING', 'Mieterwechsel-Schema ist nicht vollständig vorbereitet.');
+    throw contractSetupFailure_('TENANT_CHANGE_SCHEMA_MISSING', 'Mieterwechsel nicht vorbereitet');
   }
 
   const contractRows = contractSheet.getDataRange().getValues();
-  if (!contractRows.length) throw contractWriteFailure('TENANT_CHANGE_SCHEMA_MISSING', 'Vertraege enthält keine Kopfzeile.');
+  if (!contractRows.length) throw contractSetupFailure_('TENANT_CHANGE_SCHEMA_MISSING', 'Blatt Vertraege ohne Kopfzeile');
   const contractHeaders = contractRows[0].map(String);
   const contractRecords = contractRows.slice(1).map(row => {
     const item = {};
@@ -223,21 +229,21 @@ function handleTenantChange(ss, payload) {
   const oldId = String(payload.vertrag_id || '').trim();
   const input = payload.data || {};
   const newId = String(input.vertrag_id || '').trim();
-  if (!oldId || !newId) throw contractWriteFailure('TENANT_CHANGE_ID_MISSING', 'Alte und neue Vertrags-ID sind erforderlich.');
-  if (oldId === newId) throw contractWriteFailure('TENANT_CHANGE_ID_CONFLICT', 'Die neue Vertrags-ID muss sich von der alten unterscheiden.');
+  if (!oldId || !newId) throw contractWriteFailure('TENANT_CHANGE_ID_MISSING', 'Interner Fehler: Vertrags-IDs fehlen. Bitte die App neu laden.');
+  if (oldId === newId) throw contractWriteFailure('TENANT_CHANGE_ID_CONFLICT', 'Interner Fehler: Die neue Vertrags-ID gleicht der alten. Bitte die App neu laden.');
 
   const oldMatches = contractRecords.map((item, index) => String(item.vertrag_id) === oldId ? index : -1).filter(index => index >= 0);
-  if (oldMatches.length !== 1) throw contractWriteFailure('TENANT_CHANGE_SOURCE_NOT_UNIQUE', 'Der bisherige Vertrag ist nicht eindeutig gefunden worden.');
+  if (oldMatches.length !== 1) throw contractWriteFailure('TENANT_CHANGE_SOURCE_NOT_UNIQUE', 'Der bisherige Vertrag ist im Blatt Vertraege nicht eindeutig zu finden. Bitte den Administrator informieren.');
   const oldIndex = oldMatches[0];
   const current = contractRecords[oldIndex];
   ['vertrag_id', 'einheit_id', 'start_datum', 'end_datum', 'aktiv'].forEach(header => {
-    if (contractHeaders.indexOf(header) < 0) throw contractWriteFailure('TENANT_CHANGE_SCHEMA_MISSING', 'Vertraege-Spalte fehlt: ' + header);
+    if (contractHeaders.indexOf(header) < 0) throw contractSetupFailure_('TENANT_CHANGE_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt Vertraege');
   });
   const protocolRows = protocolSheet.getDataRange().getValues();
-  if (!protocolRows.length) throw contractWriteFailure('TENANT_CHANGE_SCHEMA_MISSING', 'MieterwechselProtokoll enthält keine Kopfzeile.');
+  if (!protocolRows.length) throw contractSetupFailure_('TENANT_CHANGE_SCHEMA_MISSING', 'Blatt MieterwechselProtokoll ohne Kopfzeile');
   const protocolHeaders = protocolRows[0].map(String);
   contractService.tenantChangeProtocolHeaders.forEach(header => {
-    if (protocolHeaders.indexOf(header) < 0) throw contractWriteFailure('TENANT_CHANGE_SCHEMA_MISSING', 'MieterwechselProtokoll-Spalte fehlt: ' + header);
+    if (protocolHeaders.indexOf(header) < 0) throw contractSetupFailure_('TENANT_CHANGE_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt MieterwechselProtokoll');
   });
   const protocolRecords = protocolRows.slice(1).map(row => {
     const item = {};
@@ -249,7 +255,7 @@ function handleTenantChange(ss, payload) {
   // A completed request is safe to replay. A different payload with the same
   // new ID is a conflict and must never create a second historical branch.
   if (newMatches.length) {
-    if (newMatches.length !== 1) throw contractWriteFailure('TENANT_CHANGE_ID_CONFLICT', 'Die neue Vertrags-ID ist nicht eindeutig.');
+    if (newMatches.length !== 1) throw contractWriteFailure('TENANT_CHANGE_ID_CONFLICT', 'Die neue Vertrags-ID ist bereits mehrfach vergeben. Bitte die App neu laden und erneut speichern.');
     const existing = contractRecords[newMatches[0]];
     let candidate;
     try {
@@ -257,7 +263,7 @@ function handleTenantChange(ss, payload) {
       // field so a retry with omitted end_datum has the same input defaults.
       candidate = contractService.prepareTenantChange(Object.assign({}, current, { end_datum: '' }), input);
     } catch (error) {
-      throw contractWriteFailure('TENANT_CHANGE_ID_CONFLICT', 'Die neue Vertrags-ID ist bereits mit ungueltigen oder abweichenden Daten gespeichert.');
+      throw contractWriteFailure('TENANT_CHANGE_ID_CONFLICT', 'Die neue Vertrags-ID ist bereits mit anderen Daten vergeben. Bitte die App neu laden und erneut speichern.');
     }
     const dateFields = ['start_datum', 'end_datum', 'letzte_anpassung'];
     const compareFields = ['einheit_id', 'hauptperson_id', 'start_datum', 'end_datum', 'mietmodell',
@@ -286,21 +292,21 @@ function handleTenantChange(ss, payload) {
       return { status: 'success', message: 'Mieterwechsel war bereits gespeichert.', bereits_vorhanden: true,
         vertrag_alt: current, vertrag_neu: existing };
     }
-    throw contractWriteFailure('TENANT_CHANGE_ID_CONFLICT', 'Die neue Vertrags-ID ist bereits mit anderen Daten gespeichert.');
+    throw contractWriteFailure('TENANT_CHANGE_ID_CONFLICT', 'Die neue Vertrags-ID ist bereits mit anderen Daten vergeben. Bitte die App neu laden und erneut speichern.');
   }
 
   if (payload.erwarteter_stand !== contractService.snapshot(current)) {
-    throw contractWriteFailure('TENANT_CHANGE_STALE', 'Der bisherige Vertrag wurde inzwischen geändert. Bitte neu laden.');
+    throw contractWriteFailure('TENANT_CHANGE_STALE', 'Der bisherige Vertrag wurde inzwischen geändert. Bitte die App neu laden und erneut speichern.');
   }
   if (!contractService.isCurrentlyActive(current)) {
-    throw contractWriteFailure('TENANT_CHANGE_SOURCE_INACTIVE', 'Der bisherige Vertrag ist nicht aktiv.');
+    throw contractWriteFailure('TENANT_CHANGE_SOURCE_INACTIVE', 'Der bisherige Vertrag ist nicht mehr aktiv. Für eine leerstehende Einheit bitte eine Neuvermietung anlegen.');
   }
 
   let next;
   try {
     next = contractService.prepareTenantChange(current, input);
   } catch (error) {
-    throw contractWriteFailure('TENANT_CHANGE_INVALID', String(error.message || error));
+    throw contractWriteFailure('TENANT_CHANGE_INVALID', String(error.message || error), null, error.field);
   }
 
   const newStart = contractService.iso(contractService.date(next.start_datum));
@@ -308,23 +314,23 @@ function handleTenantChange(ss, payload) {
   try {
     oldStart = contractService.iso(contractService.date(current.start_datum));
   } catch (error) {
-    throw contractWriteFailure('TENANT_CHANGE_SOURCE_INVALID', 'Der bisherige Vertrag hat kein gültiges Startdatum.');
+    throw contractWriteFailure('TENANT_CHANGE_SOURCE_INVALID', 'Beim bisherigen Vertrag fehlt ein gültiger Mietbeginn. Bitte die Zeile im Blatt Vertraege prüfen.');
   }
   let oldEnd = '';
   try {
     oldEnd = contractService.blank(current.end_datum) ? '' : contractService.iso(contractService.date(current.end_datum));
   } catch (error) {
-    throw contractWriteFailure('TENANT_CHANGE_SOURCE_INVALID', 'Der bisherige Vertrag hat ein ungültiges Enddatum.');
+    throw contractWriteFailure('TENANT_CHANGE_SOURCE_INVALID', 'Beim bisherigen Vertrag ist das Mietende nicht lesbar. Bitte die Zeile im Blatt Vertraege prüfen.');
   }
   if (oldEnd && newStart <= oldEnd) {
-    throw contractWriteFailure('CONTRACT_PERIOD_OVERLAP', 'Der neue Mietbeginn überschneidet sich mit dem bisherigen Vertragsende.');
+    throw contractWriteFailure('CONTRACT_PERIOD_OVERLAP', 'Der neue Mietbeginn liegt vor dem Ende des bisherigen Vertrags. Bitte den Mietbeginn prüfen.', null, 'start_datum');
   }
   if (String(next.einheit_id) !== String(current.einheit_id)) {
-    throw contractWriteFailure('TENANT_CHANGE_UNIT_MISMATCH', 'Einheit des neuen Vertrags stimmt nicht mit dem Vorgänger überein.');
+    throw contractWriteFailure('TENANT_CHANGE_UNIT_MISMATCH', 'Beim Mieterwechsel muss der neue Vertrag dieselbe Einheit haben wie der bisherige. Bitte die Einheit prüfen.');
   }
   const knownUnits = getSheetData_(unitSheet);
   if (!knownUnits.some(unit => String(unit.einheit_id).trim() === String(next.einheit_id).trim())) {
-    throw contractWriteFailure('TENANT_CHANGE_UNIT_UNKNOWN', 'Die Einheit des Mieterwechsels ist nicht bekannt.');
+    throw contractWriteFailure('TENANT_CHANGE_UNIT_UNKNOWN', 'Die Einheit ist nicht mehr vorhanden. Bitte die App neu laden.');
   }
 
   const closedEnd = oldEnd || contractService.iso(new Date(contractService.date(newStart).getTime() - 24 * 60 * 60 * 1000));
@@ -335,7 +341,7 @@ function handleTenantChange(ss, payload) {
   const proposed = contractRecords.map((item, index) => index === oldIndex ? closed : item).concat([next]);
   const periodResult = contractService.validateContractPeriods(proposed.filter(item => String(item.einheit_id) === String(current.einheit_id)));
   if (!periodResult.valid) {
-    throw contractWriteFailure('CONTRACT_PERIOD_INVALID', 'Der Mieterwechsel erzeugt ungültige Vertragszeiträume.', periodResult.errors);
+    throw contractWriteFailure('CONTRACT_PERIOD_INVALID', 'Der Mieterwechsel würde sich mit einem anderen Vertrag der Einheit überschneiden. Bitte Mietbeginn und Mietende prüfen.', periodResult.errors);
   }
 
   const resolved = resolveNewContractParties_(peopleSheet, payload, next, newId, 'TENANT_CHANGE');
@@ -343,10 +349,10 @@ function handleTenantChange(ss, payload) {
   const requestFingerprint = tenantChangeRequestFingerprint(oldId, input, resolved.signature, payload.neue_personen);
 
   const partyRows = partySheet.getDataRange().getValues();
-  if (!partyRows.length) throw contractWriteFailure('TENANT_CHANGE_SCHEMA_MISSING', 'Vertragsparteien enthält keine Kopfzeile.');
+  if (!partyRows.length) throw contractSetupFailure_('TENANT_CHANGE_SCHEMA_MISSING', 'Blatt Vertragsparteien ohne Kopfzeile');
   const partyHeaders = partyRows[0].map(String);
   ['vertrag_id', 'person_id', 'rolle'].forEach(header => {
-    if (partyHeaders.indexOf(header) < 0) throw contractWriteFailure('TENANT_CHANGE_SCHEMA_MISSING', 'Vertragsparteien-Spalte fehlt: ' + header);
+    if (partyHeaders.indexOf(header) < 0) throw contractSetupFailure_('TENANT_CHANGE_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt Vertragsparteien');
   });
   const contractRowNumber = contractSheet.getLastRow() + 1;
   const partyRowNumber = partySheet.getLastRow() + 1;
@@ -413,7 +419,7 @@ function newPersonRowValues_(resolved) {
 function handleNewLease(ss, payload) {
   const configuredToken = PropertiesService.getScriptProperties().getProperty('CONTRACT_WRITE_TOKEN');
   if (!configuredToken || !constantTimeEquals_(payload.token, configuredToken)) {
-    throw contractWriteFailure('CONTRACT_WRITE_FORBIDDEN', 'Vertrags-Schreibzugriff nicht freigeschaltet.');
+    throw contractWriteFailure('CONTRACT_WRITE_FORBIDDEN', 'Der Zugangsschlüssel für Vertragsänderungen ist falsch. Bitte prüfen und erneut speichern.', null, 'token');
   }
   const contractSheet = ss.getSheetByName('Vertraege');
   const partySheet = ss.getSheetByName('Vertragsparteien');
@@ -421,13 +427,13 @@ function handleNewLease(ss, payload) {
   const unitSheet = ss.getSheetByName('Einheiten');
   const protocolSheet = ss.getSheetByName('MieterwechselProtokoll');
   if (!contractSheet || !partySheet || !peopleSheet || !unitSheet || !protocolSheet) {
-    throw contractWriteFailure('NEW_LEASE_SCHEMA_MISSING', 'Vertrags-Schema ist nicht vollständig vorbereitet.');
+    throw contractSetupFailure_('NEW_LEASE_SCHEMA_MISSING', 'Vertragsanlage nicht vorbereitet');
   }
   const contractRows = contractSheet.getDataRange().getValues();
-  if (!contractRows.length) throw contractWriteFailure('NEW_LEASE_SCHEMA_MISSING', 'Vertraege enthält keine Kopfzeile.');
+  if (!contractRows.length) throw contractSetupFailure_('NEW_LEASE_SCHEMA_MISSING', 'Blatt Vertraege ohne Kopfzeile');
   const contractHeaders = contractRows[0].map(String);
   ['vertrag_id', 'einheit_id', 'hauptperson_id', 'start_datum', 'end_datum', 'aktiv'].forEach(header => {
-    if (contractHeaders.indexOf(header) < 0) throw contractWriteFailure('NEW_LEASE_SCHEMA_MISSING', 'Vertraege-Spalte fehlt: ' + header);
+    if (contractHeaders.indexOf(header) < 0) throw contractSetupFailure_('NEW_LEASE_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt Vertraege');
   });
   const contractRecords = contractRows.slice(1).map(row => {
     const item = {};
@@ -435,15 +441,15 @@ function handleNewLease(ss, payload) {
     return item;
   });
   const protocolRows = protocolSheet.getDataRange().getValues();
-  if (!protocolRows.length) throw contractWriteFailure('NEW_LEASE_SCHEMA_MISSING', 'MieterwechselProtokoll enthält keine Kopfzeile.');
+  if (!protocolRows.length) throw contractSetupFailure_('NEW_LEASE_SCHEMA_MISSING', 'Blatt MieterwechselProtokoll ohne Kopfzeile');
   const protocolHeaders = protocolRows[0].map(String);
   contractService.tenantChangeProtocolHeaders.forEach(header => {
-    if (protocolHeaders.indexOf(header) < 0) throw contractWriteFailure('NEW_LEASE_SCHEMA_MISSING', 'MieterwechselProtokoll-Spalte fehlt: ' + header);
+    if (protocolHeaders.indexOf(header) < 0) throw contractSetupFailure_('NEW_LEASE_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt MieterwechselProtokoll');
   });
 
   const input = payload.data || {};
   const newId = String(input.vertrag_id || '').trim();
-  if (!newId) throw contractWriteFailure('NEW_LEASE_ID_MISSING', 'Die neue Vertrags-ID fehlt.');
+  if (!newId) throw contractWriteFailure('NEW_LEASE_ID_MISSING', 'Interner Fehler: Die neue Vertrags-ID fehlt. Bitte die App neu laden.');
   const partySignature = normalizeTenantChangeParties(Array.isArray(payload.parteien) ? payload.parteien : [{
     person_id: input.hauptperson_id, rolle: 'Hauptmieter', ordnet: 1, vollmacht: false
   }]);
@@ -455,18 +461,18 @@ function handleNewLease(ss, payload) {
     if (newMatches.length === 1 && protocol && String(protocol[protocolHeaders.indexOf('request_fingerprint')]) === requestFingerprint) {
       return { status: 'success', message: 'Neuvermietung war bereits gespeichert.', bereits_vorhanden: true, vertrag_neu: newMatches[0] };
     }
-    throw contractWriteFailure('NEW_LEASE_ID_CONFLICT', 'Die Vertrags-ID ' + newId + ' ist bereits vergeben. Bitte neu laden.');
+    throw contractWriteFailure('NEW_LEASE_ID_CONFLICT', 'Die Vertrags-ID ' + newId + ' ist inzwischen vergeben. Bitte die App neu laden und den Vertrag erneut anlegen.');
   }
 
   let next;
   try {
     next = contractService.prepareNewLease(input);
   } catch (error) {
-    throw contractWriteFailure('NEW_LEASE_INVALID', String(error.message || error));
+    throw contractWriteFailure('NEW_LEASE_INVALID', String(error.message || error), null, error.field);
   }
   const unitId = String(next.einheit_id).trim();
   if (!getSheetData_(unitSheet).some(unit => String(unit.einheit_id).trim() === unitId)) {
-    throw contractWriteFailure('NEW_LEASE_UNIT_UNKNOWN', 'Die Einheit ist nicht bekannt.');
+    throw contractWriteFailure('NEW_LEASE_UNIT_UNKNOWN', 'Die Einheit ist nicht mehr vorhanden. Bitte die App neu laden.', null, 'einheit_id');
   }
   const unitContracts = contractService.unitContracts(contractRecords, unitId);
   const running = unitContracts.find(item => contractService.isCurrentlyActive(item));
@@ -476,15 +482,15 @@ function handleNewLease(ss, payload) {
   }
   const periodResult = contractService.validateContractPeriods(unitContracts.concat([next]));
   if (!periodResult.valid) {
-    throw contractWriteFailure('CONTRACT_PERIOD_INVALID', 'Der neue Vertrag überschneidet sich mit einem anderen Vertrag der Einheit.', periodResult.errors);
+    throw contractWriteFailure('CONTRACT_PERIOD_INVALID', 'Der neue Vertrag überschneidet sich mit einem anderen Vertrag der Einheit. Bitte Mietbeginn und Mietende prüfen.', periodResult.errors);
   }
 
   const resolved = resolveNewContractParties_(peopleSheet, payload, next, newId, 'NEW_LEASE');
   const partyRows = partySheet.getDataRange().getValues();
-  if (!partyRows.length) throw contractWriteFailure('NEW_LEASE_SCHEMA_MISSING', 'Vertragsparteien enthält keine Kopfzeile.');
+  if (!partyRows.length) throw contractSetupFailure_('NEW_LEASE_SCHEMA_MISSING', 'Blatt Vertragsparteien ohne Kopfzeile');
   const partyHeaders = partyRows[0].map(String);
   ['vertrag_id', 'person_id', 'rolle'].forEach(header => {
-    if (partyHeaders.indexOf(header) < 0) throw contractWriteFailure('NEW_LEASE_SCHEMA_MISSING', 'Vertragsparteien-Spalte fehlt: ' + header);
+    if (partyHeaders.indexOf(header) < 0) throw contractSetupFailure_('NEW_LEASE_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt Vertragsparteien');
   });
 
   const contractRowNumber = contractSheet.getLastRow() + 1;
@@ -524,38 +530,38 @@ function handleNewLease(ss, payload) {
 
 function handleContractWrite(ss, payload) {
   const configuredToken = PropertiesService.getScriptProperties().getProperty('CONTRACT_WRITE_TOKEN');
-  if (!configuredToken || !constantTimeEquals_(payload.token, configuredToken)) throw new Error('Vertrags-Schreibzugriff nicht freigeschaltet.');
+  if (!configuredToken || !constantTimeEquals_(payload.token, configuredToken)) throw contractWriteFailure('CONTRACT_WRITE_FORBIDDEN', 'Der Zugangsschlüssel für Vertragsänderungen ist falsch. Bitte prüfen und erneut speichern.', null, 'token');
   const sheet = ss.getSheetByName('Vertraege');
   const history = ss.getSheetByName('Mietanpassungen');
-  if (!sheet || !history) throw new Error('Vertragsschema nicht vorbereitet.');
+  if (!sheet || !history) throw contractSetupFailure_('CONTRACT_SCHEMA_MISSING', 'Blatt Vertraege oder Mietanpassungen fehlt');
   const rows = sheet.getDataRange().getValues();
   const headers = rows[0].map(String);
   const idColumn = headers.indexOf('vertrag_id');
   const matches = rows.map((row, index) => index > 0 && String(row[idColumn]) === String(payload.vertrag_id) ? index : -1).filter(index => index > 0);
-  if (matches.length !== 1) throw new Error('Vertrag nicht eindeutig gefunden.');
+  if (matches.length !== 1) throw new Error('Der Vertrag ist im Blatt Vertraege nicht eindeutig zu finden. Bitte den Administrator informieren.');
   const rowIndex = matches[0];
   const current = {};
   headers.forEach((header, index) => { current[header] = rows[rowIndex][index]; });
-  if (payload.erwarteter_stand !== contractService.snapshot(current)) throw new Error('Vertrag wurde inzwischen geaendert. Bitte neu laden.');
+  if (payload.erwarteter_stand !== contractService.snapshot(current)) throw contractWriteFailure('CONTRACT_STALE', 'Der Vertrag wurde inzwischen an anderer Stelle geändert. Bitte die App neu laden und die Änderung erneut eintragen.');
   const input = payload.data || {};
   const isIndex = payload.typ === 'INDEX_ANWENDEN';
   const unit = getSheetData_(ss.getSheetByName('Einheiten')).find(item => String(item.einheit_id) === String(current.einheit_id));
   const patch = isIndex
     ? contractService.prepareIndex(current, input, unit)
     : contractService.preparePatch(current, input);
-  if (isIndex && !contractService.isCurrentlyActive(current)) throw new Error('Vertrag ist nicht aktiv.');
+  if (isIndex && !contractService.isCurrentlyActive(current)) throw new Error('Die Indexanpassung ist nur bei einem aktiven Vertrag möglich.');
   const rentChanged = String(patch.soll_kaltmiete) !== String(current.soll_kaltmiete);
   if (!isIndex && rentChanged && current.soll_kaltmiete !== '' && current.soll_kaltmiete != null) {
     patch.letzte_anpassung = contractService.iso(contractService.date(new Date()));
   }
   // Write real changes only; a save without changes must not create a history entry.
   Object.keys(patch).forEach(key => { if (contractService.same(patch[key], current[key])) delete patch[key]; });
-  if (!Object.keys(patch).length) throw new Error('Keine Aenderungen zu speichern.');
+  if (!Object.keys(patch).length) throw new Error('Keine Änderungen zu speichern.');
   const keys = Object.keys(patch);
-  keys.forEach(key => { if (headers.indexOf(key) < 0) throw new Error('Vertragsspalte fehlt: ' + key); });
+  keys.forEach(key => { if (headers.indexOf(key) < 0) throw contractSetupFailure_('CONTRACT_SCHEMA_MISSING', 'Spalte ' + key + ' fehlt im Blatt Vertraege'); });
   const historyHeaders = history.getRange(1, 1, 1, history.getLastColumn()).getValues()[0];
   contractService.historyHeaders.forEach(header => {
-    if (!historyHeaders.includes(header)) throw new Error('Historienspalte fehlt: ' + header);
+    if (!historyHeaders.includes(header)) throw contractSetupFailure_('CONTRACT_SCHEMA_MISSING', 'Spalte ' + header + ' fehlt im Blatt Mietanpassungen');
   });
   const next = Object.assign({}, current, patch);
   const entry = {

@@ -1563,3 +1563,42 @@ describe('paymentUiService Sperre je Einstiegspunkt', () => {
     expect(service.importRows).toHaveLength(0);
   });
 });
+
+describe('paymentUiService Feldmarkierung (UX-2)', () => {
+  const feedbackCode = readFileSync(new URL('../form-feedback.js', import.meta.url), 'utf8');
+  const element = (id, value) => {
+    const el = { id, value, classes: new Set(), attrs: {}, focused: false,
+      classList: { add: c => el.classes.add(c), remove: c => el.classes.delete(c) },
+      setAttribute: (k, v) => { el.attrs[k] = v; }, removeAttribute: k => { delete el.attrs[k]; },
+      addEventListener() {}, insertAdjacentElement() {}, closest: () => null, focus() { el.focused = true; }, scrollIntoView() {} };
+    return el;
+  };
+  const load = (fields, cloudService) => {
+    const document = { getElementById: id => fields[id] || null, createElement: () => ({ textContent: '', remove() {} }) };
+    const factory = new Function('dataService', 'uiService', 'document', 'cloudService', 'confirm', 'contractService',
+      `${feedbackCode}; ${paymentRulesCode}; ${paymentCode}; return paymentUiService;`);
+    return factory({ state: baseState() }, { escapeHtml: v => String(v ?? ''), setNavigationState() {}, closeModal() {} },
+      document, cloudService, () => true, contractService);
+  };
+
+  it('markiert einen Betrag von 0 am Feld und sendet nichts', async () => {
+    const fields = { 'payment-amount': element('payment-amount', '0'), 'payment-date': element('payment-date', '2026-11-11'),
+      'payment-art': { value: 'Miete' } };
+    const saveTransaction = vi.fn();
+    const service = load(fields, { saveTransaction });
+    expect(await service.savePayment('V1', '2026-02')).toBeNull();
+    expect(saveTransaction).not.toHaveBeenCalled();
+    expect(fields['payment-amount'].classes.has('field-invalid')).toBe(true);
+    expect(fields['payment-amount'].focused).toBe(true);
+  });
+
+  it('markiert ein unlesbares Eingangsdatum', async () => {
+    const fields = { 'payment-amount': element('payment-amount', '100'), 'payment-date': element('payment-date', '2026-02-30'),
+      'payment-art': { value: 'Miete' } };
+    const saveTransaction = vi.fn();
+    const service = load(fields, { saveTransaction });
+    expect(await service.savePayment('V1', '2026-02')).toBeNull();
+    expect(saveTransaction).not.toHaveBeenCalled();
+    expect(fields['payment-date'].classes.has('field-invalid')).toBe(true);
+  });
+});

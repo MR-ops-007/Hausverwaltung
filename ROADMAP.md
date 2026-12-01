@@ -68,7 +68,7 @@ Rücksicherung einzelner Blätter.
 **Ziel:** Fehler sind lesbar, zeigen auf das betroffene Feld und sagen, was zu tun ist.
 Befunde und Pakete: `docs/ux-check-20261201.md`. Freigegeben am 2026-12-01. UX-1 (Ladehinweis und
 Meldung gleichzeitig lesbar, Zugangsschlüssel-Hinweis, Erhöhungstyp am Feld, Zahlungsziel
-vorbelegt) umgesetzt; offen: UX-2 und UX-3.
+vorbelegt) umgesetzt; UX-2 (Feldbezug, verständliche Texte) in Arbeit (Backend 4.8.23); offen: UX-3.
 
 ### 4. P6.8 Mietänderung mit Wirksamkeitsdatum
 

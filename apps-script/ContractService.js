@@ -22,57 +22,87 @@ const contractService = {
     'kappungsgrenze_gueltig_bis', 'kappungsgrenze_quelle', 'kappungsgrenze_geprueft_am',
     'vergleichsmiete_monatlich', 'vergleichsmiete_pro_qm', 'gewerbe_pruefung_intervall_jahre'],
 
+  /** Beschriftungen der Formularfelder; Fehler nennen das Feld so, wie es im Formular heißt. */
+  fieldLabels: {
+    mietmodell: 'Mietmodell', erhoehungs_typ: 'Erhöhungstyp', soll_kaltmiete: 'Nettokaltmiete',
+    soll_nebenkosten: 'Nebenkosten gesamt', nk_betriebskosten: 'Betriebskosten',
+    nk_heizung_warmwasser: 'Heizung / Warmwasser', kaution_soll: 'Kaution Soll',
+    index_basis_monat: 'Bezugsmonat der bisherigen Miete', index_basis_wert: 'Verbraucherpreisindex im Bezugsmonat',
+    index_reihe: 'Verbraucherpreisindex / Bezugsbasis', index_neu_monat: 'Neuer Indexmonat', index_neu_wert: 'Neuer Indexstand',
+    zugang_datum: 'Zugang der Erklärung', wirksam_ab: 'Wirksam ab', erklaerung_url: 'Erklärung (HTTPS-Link)',
+    vertragsdokument_url: 'Mietvertrag (HTTPS-Link)', sondervereinbarungen_url: 'Sondervereinbarungen (HTTPS-Link)',
+    zahlungsziel_typ: 'Mieteingang spätestens am', zahlungsziel_wert: 'Werktag oder Kalendertag',
+    start_datum: 'Mietbeginn', end_datum: 'Mietende', einheit_id: 'Einheit', hauptperson_id: 'Hauptmieter',
+    vertrag_id: 'Vertrags-ID'
+  },
+
+  /** Fehler mit Feldbezug: `field` ist der Feldname, damit die Oberfläche das Feld markieren kann. */
+  fail(message, field) {
+    const error = new Error(message);
+    if (field) error.field = field;
+    return error;
+  },
+
   number(value, label, optional = false) {
+    const field = Object.prototype.hasOwnProperty.call(this.fieldLabels, label) ? label : '';
+    const name = field ? this.fieldLabels[field] : label;
     if (value === undefined || value === null || typeof value === 'string' && value.trim() === '') {
       if (optional) return '';
-      throw new Error(label + ' fehlt.');
+      throw this.fail(name + ' fehlt. Bitte einen Wert eingeben.', field);
     }
-    if (typeof value !== 'number' && typeof value !== 'string') throw new Error(label + ' ist ungueltig.');
+    if (typeof value !== 'number' && typeof value !== 'string') throw this.fail(name + ': Bitte eine Zahl eingeben.', field);
     const number = typeof value === 'number' ? value : Number(String(value).trim().replace(',', '.'));
-    if (!Number.isFinite(number) || number < 0) throw new Error(label + ' ist ungueltig.');
+    if (!Number.isFinite(number) || number < 0) throw this.fail(name + ': Bitte eine Zahl ab 0 eingeben (Komma oder Punkt als Dezimaltrennzeichen).', field);
     return number;
   },
 
   money(value) {
-    if (!Number.isFinite(value) || Math.abs(value * 100) > Number.MAX_SAFE_INTEGER) throw new Error('Geldbetrag ausserhalb des gueltigen Bereichs.');
+    if (!Number.isFinite(value) || Math.abs(value * 100) > Number.MAX_SAFE_INTEGER) throw new Error('Der Betrag ist zu groß. Bitte die Eingabe prüfen.');
     return Math.round((value + Number.EPSILON) * 100) / 100;
   },
 
-  date(value) {
+  date(value, field = '') {
     const text = value instanceof Date ? value.toISOString() : String(value || '').trim();
     if (/^\d{4}-\d{2}-\d{2}T/.test(text)) {
       const instant = new Date(text);
-      if (!Number.isFinite(instant.getTime())) throw new Error('Ungueltiges Datum.');
+      if (!Number.isFinite(instant.getTime())) throw this.fail('Das Datum ist nicht lesbar. Bitte ein Datum im Format TT.MM.JJJJ eingeben.', field);
       const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(instant);
       const part = type => parts.find(item => item.type === type).value;
-      return this.date(part('year') + '-' + part('month') + '-' + part('day'));
+      return this.date(part('year') + '-' + part('month') + '-' + part('day'), field);
     }
     let match = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
     if (!match) {
       const german = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:$|\s)/);
       if (german) match = [text, german[3], german[2], german[1]];
     }
-    if (!match) throw new Error('Gueltiges Datum erforderlich.');
+    if (!match) {
+      const name = field && this.fieldLabels[field] ? this.fieldLabels[field] + ': ' : '';
+      throw this.fail(name + (text ? 'Das Datum ist nicht lesbar. Bitte ein Datum im Format TT.MM.JJJJ eingeben.' : 'Bitte ein Datum eingeben.'), field);
+    }
     const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
     const result = new Date(Date.UTC(year, month - 1, day));
     if (result.getUTCFullYear() !== year || result.getUTCMonth() !== month - 1 || result.getUTCDate() !== day) {
-      throw new Error('Ungueltiges Kalenderdatum.');
+      throw this.fail('Dieses Datum gibt es nicht (z. B. 31.04.). Bitte das Datum prüfen.', field);
     }
     return result;
   },
 
   iso(date) { return date.toISOString().slice(0, 10); },
 
-  month(value) {
+  month(value, field = '') {
     const text = String(value || '').trim();
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) throw new Error('Indexmonat muss YYYY-MM sein.');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) {
+      const name = field && this.fieldLabels[field] ? this.fieldLabels[field] : 'Monat';
+      throw this.fail(name + ': Bitte einen Monat auswählen (JJJJ-MM).', field);
+    }
     return text;
   },
 
-  documentUrl(value) {
+  documentUrl(value, field = '') {
     const text = String(value || '').trim();
     if (text && !/^https:\/\/[^\s/]+(?:\/[^\s]*)?$/.test(text)) {
-      throw new Error('Dokumentlink muss eine HTTPS-Adresse sein.');
+      const name = field && this.fieldLabels[field] ? this.fieldLabels[field] + ': ' : '';
+      throw this.fail(name + 'Der Link muss mit https:// beginnen, z. B. ein Freigabelink aus Google Drive.', field);
     }
     return text;
   },
@@ -115,7 +145,7 @@ const contractService = {
 
   paymentDeadlineType(value) {
     const type = this.blank(value) ? 'WERKTAG' : String(value).trim().toUpperCase();
-    if (!['WERKTAG', 'KALENDERTAG'].includes(type)) throw new Error('Zahlungszieltyp ungueltig.');
+    if (!['WERKTAG', 'KALENDERTAG'].includes(type)) throw this.fail('Bitte beim Zahlungsziel „Werktag“ oder „Kalendertag“ wählen.', 'zahlungsziel_typ');
     return type;
   },
 
@@ -123,7 +153,9 @@ const contractService = {
     if (this.blank(value)) return type === 'WERKTAG' ? 3 : 1;
     const number = Number(String(value).trim().replace(',', '.'));
     const maximum = type === 'WERKTAG' ? 23 : 31;
-    if (!Number.isInteger(number) || number < 1 || number > maximum) throw new Error('Zahlungszielwert ungueltig.');
+    if (!Number.isInteger(number) || number < 1 || number > maximum) {
+      throw this.fail(type === 'WERKTAG' ? 'Bitte einen Werktag zwischen 1 und 23 eingeben.' : 'Bitte einen Kalendertag zwischen 1 und 31 eingeben.', 'zahlungsziel_wert');
+    }
     return number;
   },
 
@@ -151,25 +183,25 @@ const contractService = {
    */
   prepareTenantChange(current, input) {
     if (!current || !input || typeof input !== 'object' || Array.isArray(input)) {
-      throw new Error('Daten fuer den neuen Mietvertrag fehlen.');
+      throw new Error('Die Angaben zum neuen Mietvertrag fehlen. Bitte das Formular neu laden und erneut ausfüllen.');
     }
     Object.keys(input).forEach(key => {
-      if (!this.tenantChangeFields.includes(key)) throw new Error('Nicht bearbeitbares Feld im Mieterwechsel: ' + key);
+      if (!this.tenantChangeFields.includes(key)) throw new Error('Interner Fehler: Das Feld „' + key + '“ kann beim Mieterwechsel nicht gesetzt werden. Bitte die App neu laden.');
     });
-    if (this.blank(input.vertrag_id)) throw new Error('Neue Vertrags-ID fehlt.');
+    if (this.blank(input.vertrag_id)) throw this.fail('Die neue Vertrags-ID fehlt. Bitte die App neu laden.', 'vertrag_id');
     if (this.blank(input.einheit_id) || String(input.einheit_id) !== String(current.einheit_id)) {
-      throw new Error('Einheit des neuen Vertrags muss der bisherigen Einheit entsprechen.');
+      throw this.fail('Beim Mieterwechsel muss der neue Vertrag dieselbe Einheit haben wie der bisherige. Bitte die Einheit prüfen.', 'einheit_id');
     }
-    if (this.blank(input.hauptperson_id)) throw new Error('Hauptperson des neuen Vertrags fehlt.');
-    const start = this.iso(this.date(input.start_datum));
-    const end = this.blank(input.end_datum) ? '' : this.iso(this.date(input.end_datum));
-    if (end && end < start) throw new Error('Das neue Vertragsende liegt vor dem Vertragsbeginn.');
+    if (this.blank(input.hauptperson_id)) throw this.fail('Bitte einen Hauptmieter auswählen oder neu anlegen.', 'hauptperson_id');
+    const start = this.iso(this.date(input.start_datum, 'start_datum'));
+    const end = this.blank(input.end_datum) ? '' : this.iso(this.date(input.end_datum, 'end_datum'));
+    if (end && end < start) throw this.fail('Das Mietende liegt vor dem Mietbeginn. Bitte die Daten prüfen.', 'end_datum');
 
     const source = Object.assign({}, current, input);
-    if (!['Pauschal', 'Warmmiete', 'Kalt+NK'].includes(source.mietmodell)) throw new Error('Mietmodell ungueltig.');
-    if (!['Index', 'Staffel', 'Normal'].includes(source.erhoehungs_typ)) throw new Error('Erhoehungstyp ungueltig.');
-    const cold = this.money(this.number(source.soll_kaltmiete, 'Nettokaltmiete'));
-    const costs = this.money(this.number(source.soll_nebenkosten, 'Nebenkosten'));
+    if (!['Pauschal', 'Warmmiete', 'Kalt+NK'].includes(source.mietmodell)) throw this.fail('Bitte ein Mietmodell wählen (Pauschal, Warmmiete oder Kalt+NK).', 'mietmodell');
+    if (!['Index', 'Staffel', 'Normal'].includes(source.erhoehungs_typ)) throw this.fail('Bitte einen Erhöhungstyp wählen (Normal, Staffel oder Index).', 'erhoehungs_typ');
+    const cold = this.money(this.number(source.soll_kaltmiete, 'soll_kaltmiete'));
+    const costs = this.money(this.number(source.soll_nebenkosten, 'soll_nebenkosten'));
     const depositSoll = Object.prototype.hasOwnProperty.call(input, 'kaution_soll') ? input.kaution_soll : source.kaution_soll;
     const result = Object.assign({}, source, {
       vertrag_id: String(input.vertrag_id).trim(),
@@ -181,12 +213,12 @@ const contractService = {
       soll_kaltmiete: cold,
       soll_nebenkosten: costs,
       soll_gesamt: this.money(cold + costs),
-      kaution_soll: this.number(this.blank(depositSoll) ? 0 : depositSoll, 'Kaution Soll'),
+      kaution_soll: this.number(this.blank(depositSoll) ? 0 : depositSoll, 'kaution_soll'),
       // The paid deposit is derived from payment rows, never trusted from the client.
       kaution_ist: 0
     });
     if (Object.prototype.hasOwnProperty.call(input, 'letzte_anpassung') && !this.blank(input.letzte_anpassung)) {
-      result.letzte_anpassung = this.iso(this.date(input.letzte_anpassung));
+      result.letzte_anpassung = this.iso(this.date(input.letzte_anpassung, 'letzte_anpassung'));
     }
     if (Object.prototype.hasOwnProperty.call(input, 'zahlungsziel_typ') || Object.prototype.hasOwnProperty.call(input, 'zahlungsziel_wert')) {
       const type = this.paymentDeadlineType(source.zahlungsziel_typ);
@@ -194,7 +226,7 @@ const contractService = {
       result.zahlungsziel_wert = this.paymentDeadlineValue(source.zahlungsziel_wert, type);
     }
     ['vertragsdokument_url', 'sondervereinbarungen_url'].forEach(key => {
-      if (Object.prototype.hasOwnProperty.call(input, key)) result[key] = this.documentUrl(input[key]);
+      if (Object.prototype.hasOwnProperty.call(input, key)) result[key] = this.documentUrl(input[key], key);
     });
     return result;
   },
@@ -205,8 +237,8 @@ const contractService = {
    * gilt der 3. Werktag als Zahlungsziel.
    */
   prepareNewLease(input) {
-    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Daten fuer den neuen Mietvertrag fehlen.');
-    if (this.blank(input.einheit_id)) throw new Error('Einheit des neuen Vertrags fehlt.');
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Die Angaben zum neuen Mietvertrag fehlen. Bitte das Formular neu laden und erneut ausfüllen.');
+    if (this.blank(input.einheit_id)) throw this.fail('Bitte eine Einheit auswählen.', 'einheit_id');
     return this.prepareTenantChange({
       einheit_id: String(input.einheit_id).trim(), zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: 3
     }, input);
@@ -236,9 +268,9 @@ const contractService = {
   prepareNewPerson(input) {
     const text = (value, label) => {
       const result = this.blank(value) ? '' : String(value).trim();
-      if (!result) throw new Error(label + ' fehlt.');
-      if (result.length > 100) throw new Error(label + ' ist zu lang.');
-      if (/^[=+\-@]/.test(result)) throw new Error(label + ' darf nicht mit =, +, - oder @ beginnen.');
+      if (!result) throw new Error(label + ' fehlt. Bitte eingeben.');
+      if (result.length > 100) throw new Error(label + ' ist zu lang (höchstens 100 Zeichen).');
+      if (/^[=+\-@]/.test(result)) throw new Error(label + ' darf nicht mit =, +, - oder @ beginnen (wird sonst als Formel gelesen).');
       return result;
     };
     return {
@@ -259,12 +291,12 @@ const contractService = {
     const day = 24 * 60 * 60 * 1000;
 
     if (!Array.isArray(contracts)) {
-      return { valid: false, errors: [{ code: 'PERIODS_NOT_ARRAY', message: 'Vertragszeitraeume muessen als Liste uebergeben werden.' }], warnings: [], periods: [] };
+      return { valid: false, errors: [{ code: 'PERIODS_NOT_ARRAY', message: 'Interner Fehler: Die Vertragszeiträume müssen als Liste übergeben werden.' }], warnings: [], periods: [] };
     }
 
     contracts.forEach((contract, index) => {
       if (!contract || this.blank(contract.vertrag_id) || this.blank(contract.einheit_id)) {
-        errors.push({ code: 'PERIOD_IDENTITY_MISSING', index, message: 'Vertrag und Einheit muessen fuer eine Zeitraumpruefung eindeutig sein.' });
+        errors.push({ code: 'PERIOD_IDENTITY_MISSING', index, message: 'Ein Vertrag ohne Vertrags-ID oder Einheit kann nicht geprüft werden. Bitte die Zeile im Blatt Vertraege ergänzen.' });
         return;
       }
 
@@ -550,13 +582,15 @@ const contractService = {
   },
 
   preparePatch(current, patch) {
-    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Vertragsfelder fehlen.');
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Keine Vertragsdaten zum Speichern übergeben. Bitte die App neu laden.');
     Object.keys(patch).forEach(key => {
-      if (!this.editable.includes(key)) throw new Error('Nicht bearbeitbares Feld: ' + key);
+      if (!this.editable.includes(key)) throw new Error('Interner Fehler: Das Feld „' + key + '“ kann hier nicht geändert werden. Bitte die App neu laden.');
     });
     const next = Object.assign({}, current, patch);
-    if (!['Pauschal', 'Warmmiete', 'Kalt+NK'].includes(next.mietmodell)) throw new Error('Mietmodell ungueltig.');
-    if (!['Index', 'Staffel', 'Normal'].includes(next.erhoehungs_typ)) throw new Error('Erhoehungstyp ungueltig.');
+    if (!['Pauschal', 'Warmmiete', 'Kalt+NK'].includes(next.mietmodell)) throw this.fail('Bitte ein Mietmodell wählen (Pauschal, Warmmiete oder Kalt+NK).', 'mietmodell');
+    if (!['Index', 'Staffel', 'Normal'].includes(next.erhoehungs_typ)) {
+      throw this.fail('Bitte einen Erhöhungstyp wählen (Normal, Staffel oder Index). Ohne ihn kann der Vertrag nicht gespeichert werden.', 'erhoehungs_typ');
+    }
     const result = Object.assign({}, patch);
     ['soll_kaltmiete', 'soll_nebenkosten'].forEach(key => {
       result[key] = this.money(this.number(next[key], key));
@@ -565,25 +599,25 @@ const contractService = {
       if (Object.prototype.hasOwnProperty.call(patch, key)) result[key] = this.number(patch[key], key, true);
     });
     ['vertragsdokument_url', 'sondervereinbarungen_url'].forEach(key => {
-      if (Object.prototype.hasOwnProperty.call(patch, key)) result[key] = this.documentUrl(patch[key]);
+      if (Object.prototype.hasOwnProperty.call(patch, key)) result[key] = this.documentUrl(patch[key], key);
     });
     if (Object.prototype.hasOwnProperty.call(patch, 'zahlungsziel_typ') || Object.prototype.hasOwnProperty.call(patch, 'zahlungsziel_wert')) {
       const type = this.paymentDeadlineType(next.zahlungsziel_typ);
       result.zahlungsziel_typ = type;
       result.zahlungsziel_wert = this.paymentDeadlineValue(next.zahlungsziel_wert, type);
     }
-    if (patch.index_basis_monat) result.index_basis_monat = this.month(patch.index_basis_monat);
+    if (patch.index_basis_monat) result.index_basis_monat = this.month(patch.index_basis_monat, 'index_basis_monat');
     result.soll_gesamt = this.money(result.soll_kaltmiete + result.soll_nebenkosten);
     // Rent/index changes need the separate documented adjustment flow once a baseline exists.
     if (current.erhoehungs_typ === 'Index' && current.soll_kaltmiete !== '' && current.soll_kaltmiete != null &&
         result.soll_kaltmiete !== Number(current.soll_kaltmiete)) {
-      throw new Error('Indexmiete nur ueber dokumentierte Indexanpassung aendern.');
+      throw this.fail('Bei einer Indexmiete ändert sich die Nettokaltmiete nur über „Dokumentierte Anpassung übernehmen“ im Bereich Indexanpassung.', 'soll_kaltmiete');
     }
     if (!this.blank(current.index_basis_wert)) {
       // Stored values are protected; empty companion fields (e.g. a missing series) may be completed.
       ['index_basis_wert', 'index_basis_monat', 'index_reihe'].forEach(key => {
         if (key in patch && !this.blank(current[key]) && !this.same(patch[key], current[key])) {
-          throw new Error('Bestehende Indexbasis nicht ueber Stammdaten aendern.');
+          throw this.fail('Die gespeicherte Indexbasis bleibt erhalten. Eine neue Basis entsteht nur über eine dokumentierte Indexanpassung.', key);
         }
       });
     }
@@ -591,28 +625,29 @@ const contractService = {
   },
 
   previewIndex(contract, input, unit, now = new Date()) {
-    if (contract.erhoehungs_typ !== 'Index') throw new Error('Kein Indexmietvertrag.');
-    if (!unit || unit.typ !== 'Wohnung') throw new Error('Indexpruefung ist nur fuer Wohnraum vorbereitet.');
-    const base = this.number(contract.index_basis_wert, 'Basisindex');
-    const target = this.number(input.index_neu_wert, 'Neuer Index');
-    if (base <= 0 || target <= 0) throw new Error('Indexstaende muessen positiv sein.');
-    const baseMonth = this.month(contract.index_basis_monat);
-    const targetMonth = this.month(input.index_neu_monat);
-    if (targetMonth <= baseMonth) throw new Error('Neuer Indexmonat muss nach dem Basismonat liegen.');
+    if (contract.erhoehungs_typ !== 'Index') throw this.fail('Die Indexanpassung gilt nur für Indexmietverträge. Bitte zuerst den Erhöhungstyp „Index“ speichern.', 'erhoehungs_typ');
+    if (!unit || unit.typ !== 'Wohnung') throw new Error('Die Indexprüfung ist bisher nur für Wohnungen vorbereitet.');
+    const base = this.number(contract.index_basis_wert, 'index_basis_wert');
+    const target = this.number(input.index_neu_wert, 'index_neu_wert');
+    if (base <= 0) throw this.fail('Der Verbraucherpreisindex im Bezugsmonat muss größer als 0 sein.', 'index_basis_wert');
+    if (target <= 0) throw this.fail('Der neue Indexstand muss größer als 0 sein.', 'index_neu_wert');
+    const baseMonth = this.month(contract.index_basis_monat, 'index_basis_monat');
+    const targetMonth = this.month(input.index_neu_monat, 'index_neu_monat');
+    if (targetMonth <= baseMonth) throw this.fail('Der neue Indexmonat muss nach dem Bezugsmonat der bisherigen Miete liegen.', 'index_neu_monat');
     if (!contract.index_reihe || input.index_reihe !== contract.index_reihe) {
-      throw new Error('Identische Indexreihe und identisches Basisjahr erforderlich.');
+      throw this.fail('Bisheriger und neuer Indexstand müssen aus derselben Indexreihe mit demselben Basisjahr stammen. Bitte die Indexreihe prüfen.', 'index_reihe');
     }
     const today = this.date(now);
-    if (targetMonth > this.iso(today).slice(0, 7)) throw new Error('Zukuenftiger Indexmonat unzulaessig.');
-    const cold = this.number(contract.soll_kaltmiete, 'Nettokaltmiete');
-    const costs = this.number(contract.soll_nebenkosten, 'Nebenkosten');
+    if (targetMonth > this.iso(today).slice(0, 7)) throw this.fail('Der neue Indexmonat liegt in der Zukunft. Bitte einen bereits veröffentlichten Monat wählen.', 'index_neu_monat');
+    const cold = this.number(contract.soll_kaltmiete, 'soll_kaltmiete');
+    const costs = this.number(contract.soll_nebenkosten, 'soll_nebenkosten');
     const previous = this.date(contract.letzte_anpassung || contract.start_datum);
     const anniversary = new Date(previous.getTime());
     anniversary.setUTCFullYear(anniversary.getUTCFullYear() + 1);
     const firstAnnualMonth = new Date(Date.UTC(anniversary.getUTCFullYear(), anniversary.getUTCMonth() + (anniversary.getUTCDate() === 1 ? 0 : 1), 1));
-    const access = input.zugang_datum ? this.date(input.zugang_datum) : null;
+    const access = input.zugang_datum ? this.date(input.zugang_datum, 'zugang_datum') : null;
     if (access && targetMonth > this.iso(access).slice(0, 7)) {
-      throw new Error('Indexmonat liegt nach dem Zugang der Erklaerung.');
+      throw this.fail('Der neue Indexmonat liegt nach dem Zugang der Erklärung. Die Erklärung kann sich nur auf einen bereits veröffentlichten Index beziehen.', 'index_neu_monat');
     }
     const accessBasis = access || today;
     const afterAccess = new Date(Date.UTC(accessBasis.getUTCFullYear(), accessBasis.getUTCMonth() + 2, 1));
@@ -630,22 +665,26 @@ const contractService = {
 
   prepareIndex(contract, input, unit, now = new Date()) {
     const preview = this.previewIndex(contract, input, unit, now);
-    if (input.bestaetigt !== true || input.textform_bestaetigt !== true || !input.zugang_datum) {
-      throw new Error('Bestaetigung, Textform und Zugang der Erklaerung erforderlich.');
+    if (!input.zugang_datum) throw this.fail('Bitte das Datum eintragen, an dem die Erklärung dem Mieter zugegangen ist.', 'zugang_datum');
+    if (input.textform_bestaetigt !== true) throw this.fail('Bitte bestätigen, dass die Erklärung dem Mieter in Textform zugestellt wurde.', 'textform_bestaetigt');
+    const url = this.documentUrl(input.erklaerung_url, 'erklaerung_url');
+    if (!url) throw this.fail('Bitte den Link zur Erklärung eintragen (HTTPS-Link, z. B. aus Google Drive).', 'erklaerung_url');
+    if (this.blank(input.wirksam_ab)) throw this.fail('Bitte eintragen, ab wann die neue Miete gilt.', 'wirksam_ab');
+    const effective = this.iso(this.date(input.wirksam_ab, 'wirksam_ab'));
+    const german = iso => iso.split('-').reverse().join('.');
+    if (!effective.endsWith('-01')) throw this.fail('Die neue Miete gilt immer ab einem Monatsersten. Bitte den 1. eines Monats wählen.', 'wirksam_ab');
+    if (effective < preview.fruehestens_ab) throw this.fail('Die neue Miete gilt frühestens ab ' + german(preview.fruehestens_ab) + '. Bitte ein Datum ab dann wählen.', 'wirksam_ab');
+    if (preview.zugang_datum > preview.heute) throw this.fail('Der Zugang der Erklärung liegt in der Zukunft. Bitte das Datum prüfen.', 'zugang_datum');
+    if (effective > preview.heute) {
+      throw this.fail('Die Anpassung gilt erst ab ' + german(effective) + '. Bitte sie an diesem Tag übernehmen.', 'wirksam_ab');
     }
-    const url = this.documentUrl(input.erklaerung_url);
-    if (!url) throw new Error('Dokumentierte Erklaerung erforderlich.');
-    const effective = this.iso(this.date(input.wirksam_ab));
-    if (!effective.endsWith('-01') || effective < preview.fruehestens_ab) throw new Error('Wirksamkeitsdatum zu frueh oder kein Monatserster.');
-    if (effective > preview.heute || preview.zugang_datum > preview.heute) {
-      throw new Error('Zukuenftige Anpassung erst am Wirksamkeitstag uebernehmen.');
-    }
-    if (contract.end_datum && effective > this.iso(this.date(contract.end_datum))) throw new Error('Anpassung liegt nach Vertragsende.');
+    if (contract.end_datum && effective > this.iso(this.date(contract.end_datum))) throw this.fail('Die Anpassung liegt nach dem Vertragsende. Bitte das Datum prüfen.', 'wirksam_ab');
+    if (input.bestaetigt !== true) throw this.fail('Bitte die Übernahme der neuen Miete ab dem angegebenen Datum bestätigen.', 'bestaetigt');
     return {
       soll_kaltmiete: preview.kalt_neu, soll_nebenkosten: preview.nebenkosten,
       soll_gesamt: preview.gesamt_neu, letzte_anpassung: effective,
-      index_basis_wert: this.number(input.index_neu_wert, 'Neuer Index'),
-      index_basis_monat: this.month(input.index_neu_monat), index_reihe: input.index_reihe
+      index_basis_wert: this.number(input.index_neu_wert, 'index_neu_wert'),
+      index_basis_monat: this.month(input.index_neu_monat, 'index_neu_monat'), index_reihe: input.index_reihe
     };
   }
 };
