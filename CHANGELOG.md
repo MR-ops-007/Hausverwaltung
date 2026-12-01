@@ -92,7 +92,9 @@ Verständliche Fehlermeldungen mit Feldbezug (Paket UX-2 aus `docs/ux-check-2026
   und Zählererfassung weiter. Zählerstand-Fehler des Backends nennen bisher kein Feld; die App
   markiert dort, sobald die Antwort `field` und `zaehler_id` enthält.
 - Neue Personen in der Vertragsanlage: ein fehlender oder unzulässiger Vor- oder Nachname wird am
-  Feld der jeweiligen Rolle markiert.
+  Feld der jeweiligen Rolle markiert, auch wenn erst das Backend ablehnt (`field` z. B.
+  `hauptmieter-name`, Rolle aus den Vertragsparteien).
+- Der gemeinsame Schreibweg reicht bei Zählerständen auch `zaehler_id` weiter.
 - Kein Schemaschritt und keine manuelle Funktion nach dem Deploy. Ein älteres Frontend zeigt die
   neuen Texte, markiert aber noch keine Felder.
 

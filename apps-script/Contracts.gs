@@ -138,7 +138,14 @@ function resolveNewContractParties_(peopleSheet, payload, next, newId, codePrefi
     try {
       person = contractService.prepareNewPerson(raw);
     } catch (error) {
-      throw contractWriteFailure(codePrefix + '_PERSON_INVALID', 'Neue Person: ' + String(error.message || error));
+      // Feld wie im Formular der Vertragsanlage: Rolle aus den Vertragsparteien + Feld (z. B. hauptmieter-name).
+      const rawId = String(raw && raw.person_id || '').trim();
+      const party = (Array.isArray(payload.parteien) ? payload.parteien : [])
+        .find(item => rawId && String(item && item.person_id || '').trim() === rawId);
+      const roleLabel = party && String(party.rolle || '').trim() || 'Neue Person';
+      const role = party ? roleLabel.toLowerCase() : '';
+      const field = role && error.field && error.field !== 'person_id' ? role + '-' + error.field : (role || error.field);
+      throw contractWriteFailure(codePrefix + '_PERSON_INVALID', roleLabel + ': ' + String(error.message || error), null, field);
     }
     const existing = knownPeople[person.person_id];
     if (existing) {

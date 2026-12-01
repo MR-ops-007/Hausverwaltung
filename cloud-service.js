@@ -487,6 +487,8 @@ const cloudService = {
                 };
                 // Ab Backend 4.8.23: betroffenes Feld, damit die Oberfläche es markieren kann.
                 if (result.field) failure.field = result.field;
+                // Zählerstände: welcher Zähler betroffen ist, damit sein Eingabefeld markiert wird.
+                if (result.zaehler_id) failure.zaehler_id = result.zaehler_id;
                 return failure;
             }
             return this.handleUnclearResponse(transactionData);

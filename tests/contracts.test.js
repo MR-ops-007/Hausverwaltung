@@ -731,6 +731,21 @@ describe('Neuvermietung und neue Personen (P6.7c, Backend 4.8.20)', () => {
     expect(() => fixture.newLease(lease({ data: { soll_kaltmiete: 701 } }))).toThrow(/inzwischen vergeben/);
   });
 
+  it('UX-2: Backend behält das Feld einer ungültigen neuen Person samt Rolle (bis zur Web-App-Antwort)', () => {
+    const fieldOf = fn => { try { fn(); } catch (error) { return { field: error.field, code: error.code, message: error.message }; } return null; };
+    const parteien = [{ person_id: 'P8', rolle: 'Hauptmieter' }, { person_id: 'P9', rolle: 'Mitmieter' }];
+    expect(fieldOf(() => vacantFixture().newLease(lease({ data: { hauptperson_id: 'P8' }, parteien,
+      neue_personen: [{ person_id: 'P8', vorname: 'Gitta', name: '' }, { person_id: 'P9', vorname: 'Franz', name: 'Gans' }] }))))
+      .toMatchObject({ field: 'hauptmieter-name', code: 'NEW_LEASE_PERSON_INVALID', message: 'Hauptmieter: Nachname fehlt. Bitte eingeben.' });
+    expect(fieldOf(() => vacantFixture().newLease(lease({ data: { hauptperson_id: 'P8' }, parteien,
+      neue_personen: [{ person_id: 'P8', vorname: 'Gitta', name: 'Gans' }, { person_id: 'P9', vorname: '=X', name: 'Gans' }] }))))
+      .toMatchObject({ field: 'mitmieter-vorname', message: expect.stringMatching(/^Mitmieter: Vorname darf nicht mit/) });
+    // Ohne passende Vertragspartei bleibt das reine Feld erhalten.
+    expect(fieldOf(() => vacantFixture().newLease(lease({ data: { hauptperson_id: 'P8' },
+      neue_personen: [{ person_id: 'P8', vorname: '', name: 'Gans' }] }))))
+      .toMatchObject({ field: 'vorname', message: expect.stringMatching(/^Neue Person: Vorname fehlt/) });
+  });
+
   it('legt neue Personen mit an, schützt Text vor Umdeutung und weist Namenskonflikte ab', () => {
     const fixture = vacantFixture();
     const result = fixture.newLease(lease({

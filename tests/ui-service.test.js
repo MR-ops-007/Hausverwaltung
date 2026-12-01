@@ -49,6 +49,7 @@ function loadUiService({
   queueProblems = [],
   promptResult = 'Tippfehler',
   queueEntries = [],
+  formFeedback = undefined,
 } = {}) {
   const uiServiceCode = readFileSync(
     new URL('../ui-service.js', import.meta.url),
@@ -218,6 +219,7 @@ function loadUiService({
     'calcService',
     'prompt',
     'consumptionChartService',
+    'formFeedback',
     `${uiServiceCode}; return uiService;`
   );
 
@@ -230,7 +232,8 @@ function loadUiService({
     confirm,
     calcService,
     prompt,
-    consumptionChartService
+    consumptionChartService,
+    formFeedback
   );
 
   // Die Produktion zeigt den Erfolgsstempel kurz sichtbar. Tests prüfen den Zustand
@@ -2229,5 +2232,27 @@ describe('uiService: mehrere Zählerstände, Konflikte und beschädigte Queue', 
     const { uiService, prompts } = loadUiService({ queueProblems: [{ key: 'offline_queue' }] });
     uiService.showCorruptQueue();
     expect(prompts[0]).toContain('Beschädigte Queue-Daten');
+  });
+});
+
+describe('uiService.saveZaehler: Feld aus der Serverantwort (UX-2)', () => {
+  it('reicht field und zaehler_id durch den echten Schreibweg bis zur Markierung des Eingabefelds', async () => {
+    const cloudSource = readFileSync(new URL('../cloud-service.js', import.meta.url), 'utf8');
+    const cloud = new Function('CONFIG', 'fetch', 'localStorage', 'navigator', 'dataService', `${cloudSource}; return cloudService;`)(
+      {}, () => {}, { getItem: () => null, setItem() {}, removeItem() {} }, { onLine: true }, { state: {} });
+    cloud.post = async () => ({ status: 'error', code: 'ZAEHLERSTAND_INVALID', field: 'wert', zaehler_id: 'Z001', message: 'Der Wert ist zu groß.' });
+    cloud.assertFreshData = () => {};
+    const response = await cloud.saveTransaction({ typ: 'ZAEHLERSTAND_NEU', data: [] });
+    expect(response).toMatchObject({ status: 'error', field: 'wert', zaehler_id: 'Z001' });
+
+    const marked = [];
+    const formFeedback = { fromError: (error, resolve) => { marked.push({ field: error.field, message: error.message, element: resolve(error.field) }); return true; } };
+    const meter = { zaehler_id: 'Z001', objekt_id: 'OBJ001', einheit_id: 'WE001', bezeichnung: 'Strom HT' };
+    const { uiService, alerts } = loadUiService({ currentMeters: [meter], inputValuesByZaehlerId: { Z001: '1250' }, saveResponse: response, formFeedback });
+    await uiService.saveZaehler();
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toMatchObject({ field: 'wert', message: 'Der Wert ist zu groß.' });
+    expect(marked[0].element).toMatchObject({ value: '1250' });
+    expect(alerts.at(-1)).toMatch(/Der Wert ist zu groß/);
   });
 });
