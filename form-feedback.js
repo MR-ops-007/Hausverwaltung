@@ -49,6 +49,17 @@ const formFeedback = {
     if (hint && typeof hint.remove === 'function') hint.remove();
   },
 
+  /**
+   * Zahlenfelder, in die etwas Unlesbares getippt wurde: Der Browser liefert dann value === ''
+   * und validity.badInput === true. Ohne diese Prüfung hieße es fälschlich „fehlt“.
+   * `items` = [{ element, label }].
+   */
+  unreadableNumbers(items) {
+    return (items || [])
+      .filter(item => item && item.element && item.element.validity && item.element.validity.badInput)
+      .map(item => ({ element: item.element, text: item.label + ': Bitte eine Zahl eingeben.' }));
+  },
+
   /** Markiert alle Probleme ({ element, text }) und fokussiert das erste. Gibt die Anzahl zurück. */
   markAll(problems) {
     const marked = (problems || []).filter(problem => problem && problem.element);

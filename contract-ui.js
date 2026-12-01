@@ -514,7 +514,7 @@ const contractUiService = {
       <p><strong>${this.escape(tenant)}</strong> · ${contractService.isCurrentlyActive(contract) ? 'Aktiv' : 'Inaktiv'}</p>
       <div class="contract-documents">${link('vertragsdokument_url', 'Mietvertrag öffnen')} ${link('sondervereinbarungen_url', 'Sondervereinbarungen öffnen')}</div>
       ${!schemaReady ? '<p class="contract-notice">Speichern ist noch nicht freigeschaltet: Die Vertrags-Erweiterung muss zuerst im Backend eingerichtet werden. Die Indexvorschau kannst du bereits ausprobieren.</p>' : ''}
-      <form id="contract-form" onsubmit="event.preventDefault(); contractUiService.save(false)">
+      <form id="contract-form" novalidate onsubmit="event.preventDefault(); contractUiService.save(false)">
         <div class="contract-fields">
           ${select('mietmodell', 'Mietmodell', ['Pauschal', 'Warmmiete', 'Kalt+NK'])}
           ${select('erhoehungs_typ', 'Erhöhungstyp', ['Normal', 'Staffel', 'Index'])}
@@ -692,6 +692,10 @@ const contractUiService = {
     if (staleBlock) { this.message(staleBlock, 'info'); return; }
     try {
       const current = this.current();
+      const numberKeys = isIndex ? ['index_neu_wert']
+        : ['soll_kaltmiete', 'soll_nebenkosten', 'nk_betriebskosten', 'nk_heizung_warmwasser', 'index_basis_wert', 'zahlungsziel_wert'];
+      const unreadable = formFeedback.unreadableNumbers(numberKeys.map(key => ({ element: this.field(key), label: contractService.fieldLabels[key] || key })));
+      if (!this.reportInvalid(unreadable)) return;
       const data = isIndex ? this.indexInput() : contractService.diff(current, this.withDeadlineDefaults(current, contractService.editable.reduce((values, key) => {
         values[key] = this.field(key).value;
         return values;

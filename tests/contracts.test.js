@@ -1140,6 +1140,25 @@ describe('contract view', () => {
       expect(message.textContent).toBe('');
     });
 
+    it('unlesbare Eingabe im Zahlenfeld: „Bitte eine Zahl eingeben“ statt „fehlt“, nichts senden', async () => {
+      const contract = { ...current, erhoehungs_typ: 'Normal' };
+      const { ui, fields, saveContract } = setup(contract, { soll_nebenkosten: '', token: 'x' });
+      fields['contract-soll_nebenkosten'].validity = { badInput: true };
+      await ui.save(false);
+      expect(saveContract).not.toHaveBeenCalled();
+      expect(fields['contract-soll_nebenkosten'].classes.has('field-invalid')).toBe(true);
+      expect(fields['contract-message'].textContent).toBe('Nebenkosten gesamt: Bitte eine Zahl eingeben.');
+    });
+
+    it('Formulare prüfen selbst (novalidate), damit keine Browser-Blase die Markierung ersetzt', () => {
+      ['contract-ui.js', 'contract-create-ui.js', 'payment-ui.js'].forEach(name => {
+        const source = readFileSync(new URL('../' + name, import.meta.url), 'utf8');
+        const forms = source.match(/<form\b[^>]*>/g);
+        expect(forms.length, name).toBeGreaterThan(0);
+        forms.forEach(form => expect(form, name).toContain('novalidate'));
+      });
+    });
+
     it('vorbelegtes Standard-Zahlungsziel gilt nicht als Änderung', () => {
       const { ui } = setup({ ...current }, {});
       const stored = { zahlungsziel_typ: '', zahlungsziel_wert: '' };

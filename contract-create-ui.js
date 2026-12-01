@@ -231,7 +231,7 @@ const contractCreateUiService = {
     return `
       <details id="contract-create" class="contract-create">
         <summary>Neuen Vertrag anlegen (Neuvermietung oder Mieterwechsel)</summary>
-        <form id="contract-create-form" onsubmit="event.preventDefault(); contractCreateUiService.save()">
+        <form id="contract-create-form" novalidate onsubmit="event.preventDefault(); contractCreateUiService.save()">
           <div class="contract-fields">
             <label>Einheit<select id="contract-create-einheit" onchange="contractCreateUiService.updateDynamicParts()">${units.map(unit =>
               `<option value="${this.escape(unit.einheit_id)}" ${String(unit.einheit_id) === unitId ? 'selected' : ''}>${this.escape(this.unitOptionLabel(unit))}</option>`
@@ -312,7 +312,10 @@ const contractCreateUiService = {
     const staleBlock = dataService.staleWriteBlock ? dataService.staleWriteBlock() : '';
     if (staleBlock) { contractUiService.message(staleBlock, 'info'); return; }
     try {
-      const problems = [];
+      const problems = typeof formFeedback !== 'undefined'
+        ? formFeedback.unreadableNumbers(['soll_kaltmiete', 'soll_nebenkosten', 'kaution_soll', 'index_basis_wert', 'zahlungsziel_wert']
+          .map(key => ({ element: this.field(key), label: contractService.fieldLabels[key] || key })))
+        : [];
       const deadline = contractUiService.deadlineProblem((this.field('zahlungsziel_typ') || {}).value || 'WERKTAG', this.field('zahlungsziel_wert'));
       if (deadline) problems.push(deadline);
       if (!((this.field('token') || {}).value || '')) {
