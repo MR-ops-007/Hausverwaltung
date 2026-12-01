@@ -195,6 +195,8 @@ const contractCreateUiService = {
     });
     const index = this.field('index');
     if (index) index.hidden = (this.field('erhoehungs_typ') || {}).value !== 'Index';
+    contractUiService.applyDeadlineType((this.field('zahlungsziel_typ') || {}).value || 'WERKTAG',
+      this.field('zahlungsziel_wert'), this.field('zahlungsziel_wert-label'));
     const total = this.field('total');
     if (total) {
       try {
@@ -247,11 +249,11 @@ const contractCreateUiService = {
             <label>Nettokaltmiete (EUR) *<input id="contract-create-soll_kaltmiete" type="number" step="0.01" min="0" oninput="contractCreateUiService.updateDynamicParts()"></label>
             <label>Nebenkosten gesamt (EUR) *<input id="contract-create-soll_nebenkosten" type="number" step="0.01" min="0" oninput="contractCreateUiService.updateDynamicParts()"></label>
             <label>Kaution Soll (EUR)<input id="contract-create-kaution_soll" type="number" step="0.01" min="0"></label>
-            <label>Mieteingang spätestens am<select id="contract-create-zahlungsziel_typ">
+            <label>Mieteingang spätestens am<select id="contract-create-zahlungsziel_typ" onchange="contractCreateUiService.updateDynamicParts()">
               <option value="WERKTAG">Werktag des Monats</option>
               <option value="KALENDERTAG">Kalendertag des Monats</option>
             </select></label>
-            <label>Werktag oder Kalendertag<input id="contract-create-zahlungsziel_wert" type="number" min="1" max="31" value="3"></label>
+            <label><span id="contract-create-zahlungsziel_wert-label">${contractUiService.deadlineLabel('WERKTAG')}</span><input id="contract-create-zahlungsziel_wert" type="number" min="1" max="23" step="1" value="3"></label>
             <label>Mietvertrag (HTTPS-Link)<input id="contract-create-vertragsdokument_url" type="url"></label>
             <label>Vertragliche Besonderheiten<input id="contract-create-vertrag_hinweis" type="text"></label>
           </div>
@@ -296,9 +298,16 @@ const contractCreateUiService = {
     const staleBlock = dataService.staleWriteBlock ? dataService.staleWriteBlock() : '';
     if (staleBlock) { contractUiService.message(staleBlock, 'info'); return; }
     try {
+      const problems = [];
+      const deadline = contractUiService.deadlineProblem((this.field('zahlungsziel_typ') || {}).value || 'WERKTAG', this.field('zahlungsziel_wert'));
+      if (deadline) problems.push(deadline);
+      if (!((this.field('token') || {}).value || '')) {
+        problems.push({ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um den Vertrag anzulegen.',
+          message: 'Bitte den Zugangsschlüssel für Vertragsänderungen eingeben (unten im Formular).' });
+      }
+      if (problems.length) { contractUiService.reportInvalid(problems); return; }
       const { mode, payload } = this.buildRequest(this.readValues(), this.ensureDraftIds());
-      const token = (this.field('token') || {}).value || '';
-      if (!token) throw new Error('Schreibfreigabe fehlt: Zugangsschlüssel für Vertragsänderungen eingeben.');
+      const token = this.field('token').value;
       this.busy = true;
       contractUiService.message(mode === 'MIETERWECHSEL' ? 'Mieterwechsel wird gespeichert …' : 'Neuvermietung wird gespeichert …', 'info');
       const result = await cloudService.saveNewContract({ ...payload, token });

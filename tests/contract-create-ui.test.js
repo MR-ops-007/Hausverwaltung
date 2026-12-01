@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const contractService = new Function(`${read('apps-script/ContractService.js')}; return contractService;`)();
+const realContractUi = new Function('contractService', `${read('contract-ui.js')}; return contractUiService;`)(contractService);
 const NOW = new Date('2026-11-30T12:00:00Z');
 
 function setup({ vertraege, personen, einheiten } = {}) {
@@ -29,6 +30,14 @@ function setup({ vertraege, personen, einheiten } = {}) {
   const contractUiService = {
     selectedId: '37',
     message: (text, kind) => calls.messages.push([kind, text]),
+    reportInvalid: problems => {
+      calls.invalid = problems;
+      calls.messages.push(['error', problems[0].message || problems[0].text]);
+      return false;
+    },
+    deadlineLabel: type => realContractUi.deadlineLabel(type),
+    applyDeadlineType: (...args) => realContractUi.applyDeadlineType(...args),
+    deadlineProblem: (...args) => realContractUi.deadlineProblem(...args),
     render: () => { calls.renders++; },
     tenantLabel: contract => `Mieter ${contract.hauptperson_id}`,
     startLabel: contract => String(contract.start_datum).split('-').reverse().join('.')
@@ -175,6 +184,7 @@ describe('Vertragsanlage: Speichern', () => {
     await ui.save();
     expect(calls.saved).toHaveLength(0);
     expect(calls.messages.at(-1)).toEqual(['error', expect.stringMatching(/Zugangsschlüssel/)]);
+    expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-token']]);
   });
 
   it('nach einem Netzfehler bleiben die IDs für die Wiederholung gleich; bei ID-Konflikt werden sie neu vergeben', async () => {
@@ -226,5 +236,50 @@ describe('cloudService.saveNewContract', () => {
     service.saveTransaction = vi.fn();
     await expect(service.saveNewContract({ typ: 'NEUVERMIETUNG_ANLEGEN' })).rejects.toMatchObject({ code: 'NEW_LEASE_UNIT_OCCUPIED' });
     expect(service.saveTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('Vertragsanlage: Zahlungsziel (UX-1, U7)', () => {
+  it('zeigt die Werktag-Regel samt Obergrenze an', () => {
+    const { ui } = setup();
+    const html = ui.renderSection('TEST', 'TEST_WE_07');
+    expect(html).toContain('<span id="contract-create-zahlungsziel_wert-label">Werktag (1–23)</span>');
+    expect(html).toMatch(/id="contract-create-zahlungsziel_wert" type="number" min="1" max="23"/);
+    expect(html).toMatch(/id="contract-create-zahlungsziel_typ" onchange="contractCreateUiService\.updateDynamicParts\(\)"/);
+  });
+
+  it('passt Beschriftung und Obergrenze beim Wechsel auf Kalendertag an', () => {
+    const { ui, fields } = setup();
+    fields['contract-create-zahlungsziel_typ'] = { value: 'KALENDERTAG' };
+    fields['contract-create-zahlungsziel_wert-label'] = { textContent: '' };
+    fields['contract-create-zahlungsziel_wert'] = { value: '3', max: '23' };
+    ui.updateDynamicParts();
+    expect(fields['contract-create-zahlungsziel_wert-label'].textContent).toBe('Kalendertag (1–31)');
+    expect(fields['contract-create-zahlungsziel_wert'].max).toBe('31');
+    fields['contract-create-zahlungsziel_typ'].value = 'WERKTAG';
+    ui.updateDynamicParts();
+    expect(fields['contract-create-zahlungsziel_wert-label'].textContent).toBe('Werktag (1–23)');
+    expect(fields['contract-create-zahlungsziel_wert'].max).toBe('23');
+  });
+
+  it('setzt 31 beim Wechsel von Kalendertag auf Werktag auf den Standard 3 zurück', () => {
+    const { ui, fields } = setup();
+    fields['contract-create-zahlungsziel_typ'] = { value: 'KALENDERTAG' };
+    fields['contract-create-zahlungsziel_wert'] = { value: '31', max: '31' };
+    ui.updateDynamicParts();
+    expect(fields['contract-create-zahlungsziel_wert'].value).toBe('31');
+    fields['contract-create-zahlungsziel_typ'].value = 'WERKTAG';
+    ui.updateDynamicParts();
+    expect(fields['contract-create-zahlungsziel_wert'].value).toBe('3');
+  });
+
+  it('ungültiger Werktag wird beim Speichern am Feld markiert, nichts gesendet', async () => {
+    const { ui, calls, fields } = setup();
+    Object.entries({ ...baseValues, einheit_id: 'TEST_WE_07', zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: '31', token: 'x' })
+      .forEach(([name, value]) => { fields['contract-create-' + name] = { value: value ?? '' }; });
+    await ui.save();
+    expect(calls.saved).toHaveLength(0);
+    expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-zahlungsziel_wert']]);
+    expect(calls.invalid[0].text).toBe('Bitte einen Werktag zwischen 1 und 23 eingeben.');
   });
 });

@@ -37,6 +37,131 @@ const contractUiService = {
     }
   },
 
+  /**
+   * Markiert ein Eingabefeld als fehlerhaft: rote Umrandung, Hinweis direkt unter dem Feld,
+   * aria-invalid. Ein eingeklappter Bereich (z. B. „Administratorzugang“) wird geöffnet.
+   * Die Markierung verschwindet bei der nächsten Eingabe in diesem Feld.
+   */
+  markInvalid(element, text) {
+    if (!element) return;
+    const details = typeof element.closest === 'function' ? element.closest('details') : null;
+    if (details) details.open = true;
+    element.classList.add('field-invalid');
+    element.setAttribute('aria-invalid', 'true');
+    const hintId = element.id + '-error';
+    let hint = document.getElementById(hintId);
+    if (!hint) {
+      hint = document.createElement('span');
+      hint.id = hintId;
+      hint.className = 'field-error';
+      element.insertAdjacentElement('afterend', hint);
+    }
+    hint.textContent = text;
+    element.setAttribute('aria-describedby', hintId);
+    const clear = () => this.clearInvalid(element);
+    element.addEventListener('input', clear, { once: true });
+    element.addEventListener('change', clear, { once: true });
+  },
+
+  clearInvalid(element) {
+    if (!element) return;
+    element.classList.remove('field-invalid');
+    element.removeAttribute('aria-invalid');
+    element.removeAttribute('aria-describedby');
+    const hint = document.getElementById(element.id + '-error');
+    if (hint) hint.remove();
+  },
+
+  /** Markiert alle Probleme und meldet sie; gibt false zurück, wenn etwas fehlt. */
+  reportInvalid(problems) {
+    if (!problems.length) return true;
+    problems.forEach(problem => this.markInvalid(problem.element, problem.text));
+    const first = problems[0].element;
+    if (first && typeof first.scrollIntoView === 'function') first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (first && typeof first.focus === 'function') first.focus({ preventScroll: true });
+    this.message(problems.length === 1 ? problems[0].message || problems[0].text : 'Bitte die markierten Felder prüfen.', 'error');
+    return false;
+  },
+
+  /** Prüfungen vor dem Speichern, die ein bestimmtes Feld betreffen. */
+  saveProblems(isIndex) {
+    const problems = [];
+    if (!isIndex) {
+      if (!this.field('mietmodell').value) {
+        problems.push({ element: this.field('mietmodell'), text: 'Bitte ein Mietmodell wählen.' });
+      }
+      if (!this.field('erhoehungs_typ').value) {
+        problems.push({ element: this.field('erhoehungs_typ'),
+          text: 'Bitte einen Erhöhungstyp wählen (Normal, Staffel oder Index). Ohne ihn kann der Vertrag nicht gespeichert werden.' });
+      }
+    }
+    if (!isIndex && this.field('zahlungsziel_typ')) {
+      const deadline = this.deadlineProblem(this.field('zahlungsziel_typ').value, this.field('zahlungsziel_wert'));
+      if (deadline) problems.push(deadline);
+    }
+    if (!this.field('token').value) {
+      problems.push({ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
+        message: 'Bitte den Zugangsschlüssel unter „Administratorzugang“ eingeben.' });
+    }
+    return problems;
+  },
+
+  /** Standard-Zahlungsziel nicht als Änderung werten, solange im Vertrag nichts hinterlegt ist. */
+  withDeadlineDefaults(current, values) {
+    const result = { ...values };
+    if (contractService.blank(current.zahlungsziel_typ) && result.zahlungsziel_typ === 'WERKTAG') result.zahlungsziel_typ = current.zahlungsziel_typ;
+    const type = result.zahlungsziel_typ || 'WERKTAG';
+    if (contractService.blank(current.zahlungsziel_wert) &&
+        contractService.same(result.zahlungsziel_wert, contractService.paymentDeadlineValue('', type))) {
+      result.zahlungsziel_wert = current.zahlungsziel_wert;
+    }
+    return result;
+  },
+
+  deadlineLabel(type) {
+    return type === 'KALENDERTAG' ? 'Kalendertag (1–31)' : 'Werktag (1–23)';
+  },
+
+  deadlineMax(type) { return type === 'KALENDERTAG' ? 31 : 23; },
+
+  /**
+   * Beschriftung und Obergrenze an die Art des Zahlungsziels anpassen. Passt der bisherige Wert
+   * nicht mehr (z. B. 31 nach Wechsel auf Werktag), wird er auf den Standard der Art gesetzt.
+   * Gemeinsam für Vertragsbearbeitung und Vertragsanlage.
+   */
+  applyDeadlineType(type, valueField, label) {
+    const effective = type || 'WERKTAG';
+    const max = this.deadlineMax(effective);
+    if (label) label.textContent = this.deadlineLabel(effective);
+    if (!valueField) return;
+    valueField.max = String(max);
+    valueField.min = '1';
+    valueField.step = '1';
+    const number = Number(String(valueField.value || '').trim().replace(',', '.'));
+    if (String(valueField.value || '').trim() !== '' && (!Number.isInteger(number) || number < 1 || number > max)) {
+      valueField.value = String(contractService.paymentDeadlineValue('', effective));
+    }
+  },
+
+  /** Feldbezogene Prüfung des Zahlungsziels; null, wenn der Wert passt. */
+  deadlineProblem(type, valueField) {
+    if (!valueField) return null;
+    const effective = type || 'WERKTAG';
+    try {
+      contractService.paymentDeadlineValue(valueField.value, effective);
+      return null;
+    } catch (error) {
+      return { element: valueField, text: effective === 'KALENDERTAG'
+        ? 'Bitte einen Kalendertag zwischen 1 und 31 eingeben.'
+        : 'Bitte einen Werktag zwischen 1 und 23 eingeben.' };
+    }
+  },
+
+  updateDeadlineField() {
+    this.applyDeadlineType(this.field('zahlungsziel_typ').value, this.field('zahlungsziel_wert'),
+      document.getElementById('contract-zahlungsziel_wert-label'));
+  },
+
   objectId(contract) {
     const unit = this.unit(contract);
     if (unit) return String(unit.objekt_id);
@@ -424,10 +549,10 @@ const contractUiService = {
           ${select('mietmodell', 'Mietmodell', ['Pauschal', 'Warmmiete', 'Kalt+NK'])}
           ${select('erhoehungs_typ', 'Erhöhungstyp', ['Normal', 'Staffel', 'Index'])}
           <label>Mieteingang spätestens am<select id="contract-zahlungsziel_typ">
-            <option value="WERKTAG" ${deadlineType === 'WERKTAG' ? 'selected' : ''}>${deadlineValue}. Werktag des Monats</option>
+            <option value="WERKTAG" ${deadlineType === 'WERKTAG' ? 'selected' : ''}>Werktag des Monats</option>
             <option value="KALENDERTAG" ${deadlineType === 'KALENDERTAG' ? 'selected' : ''}>Kalendertag des Monats</option>
           </select></label>
-          ${input('zahlungsziel_wert', 'Werktag oder Kalendertag', 'number')}
+          <label><span id="contract-zahlungsziel_wert-label">${this.deadlineLabel(deadlineType)}</span><input id="contract-zahlungsziel_wert" type="number" min="1" max="${deadlineType === 'KALENDERTAG' ? 31 : 23}" step="1" value="${this.escape(deadlineValue)}"></label>
           <p class="contract-field-note">Wochenenden und bundesweite Feiertage werden bei Werktagen übersprungen. Für individuelle Vereinbarungen, zum Beispiel den 15. des Monats, Kalendertag auswählen.</p>
           ${input('soll_kaltmiete', 'Nettokaltmiete (EUR)', 'number')}
           ${input('soll_nebenkosten', 'Nebenkosten gesamt (EUR) *', 'number')}
@@ -475,7 +600,10 @@ const contractUiService = {
         <p class="contract-field-note">Das Anhaken allein ändert keine Miete. Erst der folgende Button übernimmt und dokumentiert die Anpassung.</p>
         <button class="contract-button-primary" type="button" onclick="contractUiService.save(true)" ${!schemaReady ? 'disabled' : ''}>Dokumentierte Anpassung übernehmen</button>
       </section>
-      <p id="contract-message" class="contract-status" role="status" title="Zum Schließen klicken" onclick="this.textContent=''"></p>
+      <div class="contract-status-box">
+        <p id="contract-message" class="contract-status" role="status" onclick="this.textContent=''"></p>
+        <button type="button" class="contract-status-close" aria-label="Meldung schließen" onclick="document.getElementById('contract-message').textContent=''">✕</button>
+      </div>
       <section><h3>Änderungsverlauf</h3>${history.length ? history.map(row => {
         let before = {}, after = {};
         try { before = JSON.parse(row.vorher_json); after = JSON.parse(row.nachher_json); } catch (error) { /* Preserve legacy history display. */ }
@@ -486,6 +614,7 @@ const contractUiService = {
     });
     this.updateTotals();
     this.field('erhoehungs_typ').addEventListener('change', () => this.updateIndexVisibility());
+    this.field('zahlungsziel_typ').addEventListener('change', () => this.updateDeadlineField());
     ['basis', 'neu'].forEach(kind => {
       const monthField = kind === 'basis' ? 'index_basis_monat' : 'index_neu_monat';
       const valueField = kind === 'basis' ? 'index_basis_wert' : 'index_neu_wert';
@@ -590,11 +719,12 @@ const contractUiService = {
     if (staleBlock) { this.message(staleBlock, 'info'); return; }
     try {
       const current = this.current();
-      const data = isIndex ? this.indexInput() : contractService.diff(current, contractService.editable.reduce((values, key) => {
+      const data = isIndex ? this.indexInput() : contractService.diff(current, this.withDeadlineDefaults(current, contractService.editable.reduce((values, key) => {
         values[key] = this.field(key).value;
         return values;
-      }, {}));
+      }, {})));
       if (!isIndex && !Object.keys(data).length) { this.message('Keine Änderungen zu speichern.', 'info'); return; }
+      if (!this.reportInvalid(this.saveProblems(isIndex))) return;
       if (isIndex) contractService.prepareIndex(current, data, this.unit(current));
       else contractService.preparePatch(current, data);
       const token = this.field('token').value;
