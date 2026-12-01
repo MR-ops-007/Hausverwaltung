@@ -78,23 +78,31 @@ const contractCreateUiService = {
    */
   buildRequest(values, ids, now = new Date()) {
     const unitId = String(values.einheit_id || '').trim();
-    if (!unitId) throw new Error('Bitte eine Einheit wählen.');
+    if (!unitId) throw contractService.fail('Bitte eine Einheit wählen.', 'einheit_id');
     const { mode, predecessor } = this.modeFor(unitId, now);
     const newPersons = [];
-    const resolvePerson = (choice, newValues, index, label) => {
+    // Fehler einer neuen Person gehören zum Namensfeld der jeweiligen Rolle (z. B. hauptmieter-name).
+    const resolvePerson = (choice, newValues, index, label, role) => {
       if (choice === this.NEW_PERSON) {
-        const person = contractService.prepareNewPerson({ person_id: ids.person_ids[index], ...newValues });
+        let person;
+        try {
+          person = contractService.prepareNewPerson({ person_id: ids.person_ids[index], ...newValues });
+        } catch (error) {
+          error.message = label + ': ' + error.message;
+          error.field = error.field && error.field !== 'person_id' ? role + '-' + error.field : role;
+          throw error;
+        }
         newPersons.push(person);
         return person.person_id;
       }
-      if (contractService.blank(choice)) throw new Error(label + ' fehlt.');
+      if (contractService.blank(choice)) throw contractService.fail('Bitte einen ' + label + ' auswählen oder neu anlegen.', role);
       return String(choice);
     };
-    const mainPerson = resolvePerson(values.hauptmieter, values.hauptmieter_neu, 0, 'Hauptmieter');
+    const mainPerson = resolvePerson(values.hauptmieter, values.hauptmieter_neu, 0, 'Hauptmieter', 'hauptmieter');
     const parties = [{ person_id: mainPerson, rolle: 'Hauptmieter', ordnet: 1, vollmacht: false }];
     if (!contractService.blank(values.mitmieter)) {
-      const second = resolvePerson(values.mitmieter, values.mitmieter_neu, 1, 'Mitmieter');
-      if (second === mainPerson) throw new Error('Hauptmieter und Mitmieter müssen verschiedene Personen sein.');
+      const second = resolvePerson(values.mitmieter, values.mitmieter_neu, 1, 'Mitmieter', 'mitmieter');
+      if (second === mainPerson) throw contractService.fail('Hauptmieter und Mitmieter müssen verschiedene Personen sein.', 'mitmieter');
       parties.push({ person_id: second, rolle: 'Mitmieter', ordnet: 2, vollmacht: false });
     }
     const isIndex = values.erhoehungs_typ === 'Index';

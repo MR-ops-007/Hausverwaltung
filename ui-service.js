@@ -2925,6 +2925,12 @@ const uiService = {
       }
     } else {
       this.setZaehlerSaveBusy(false);
+      // Ab Backend 4.8.23 kann die Antwort das Feld nennen; bei Zählerständen ist das der Wert
+      // eines bestimmten Zählers (zaehler_id in der Antwort).
+      if (res && res.field && typeof formFeedback !== 'undefined') {
+        formFeedback.fromError({ field: res.field, message: res.message }, () =>
+          res.zaehler_id ? document.getElementById(`input-${res.zaehler_id}`) : null);
+      }
       alert('Fehler: ' + (res ? res.message : 'Unbekannter Fehler'));
     }
     } catch (error) {

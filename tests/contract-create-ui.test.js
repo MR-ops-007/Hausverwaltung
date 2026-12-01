@@ -128,7 +128,7 @@ describe('Vertragsanlage: Anfrage bauen', () => {
   it.each([
     [{ einheit_id: '' }, /Einheit wählen/],
     [{ start_datum: '' }, /Mietbeginn fehlt/],
-    [{ hauptmieter: '' }, /Hauptmieter fehlt/],
+    [{ hauptmieter: '' }, /Bitte einen Hauptmieter auswählen/],
     [{ hauptmieter: '__neu__', hauptmieter_neu: { vorname: 'Gitta', name: '' } }, /Nachname fehlt/],
     [{ mitmieter: 'P7' }, /verschiedene Personen/],
     [{ mietmodell: '' }, /Mietmodell/],
@@ -139,6 +139,25 @@ describe('Vertragsanlage: Anfrage bauen', () => {
     const { ui } = setup();
     expect(() => ui.buildRequest({ ...baseValues, einheit_id: 'TEST_WE_07', ...override }, { vertrag_id: '39', person_ids: ['P8', 'P9'] }, NOW))
       .toThrow(message);
+  });
+
+  it.each([
+    [{ einheit_id: '' }, 'einheit_id', 'contract-create-einheit'],
+    [{ hauptmieter: '' }, 'hauptmieter', 'contract-create-hauptmieter'],
+    [{ hauptmieter: '__neu__', hauptmieter_neu: { vorname: 'Gitta', name: '' } }, 'hauptmieter-name', 'contract-create-hauptmieter-name'],
+    [{ hauptmieter: '__neu__', hauptmieter_neu: { vorname: '', name: 'Gans' } }, 'hauptmieter-vorname', 'contract-create-hauptmieter-vorname'],
+    [{ mitmieter: '__neu__', mitmieter_neu: { vorname: 'Daisy', name: '=SUMME()' } }, 'mitmieter-name', 'contract-create-mitmieter-name'],
+    [{ mitmieter: 'P7' }, 'mitmieter', 'contract-create-mitmieter'],
+    [{ soll_kaltmiete: '' }, 'soll_kaltmiete', 'contract-create-soll_kaltmiete'],
+    [{ end_datum: '2026-11-01' }, 'end_datum', 'contract-create-end_datum']
+  ])('UX-2: Fehler nennt das Feld der Vertragsanlage: %o', (override, field, elementId) => {
+    const { ui, fields } = setup();
+    let caught = null;
+    try { ui.buildRequest({ ...baseValues, einheit_id: 'TEST_WE_07', ...override }, { vertrag_id: '39', person_ids: ['P8', 'P9'] }, NOW); }
+    catch (error) { caught = error; }
+    expect(caught && caught.field).toBe(field);
+    fields[elementId] = { id: elementId };
+    expect(ui.fieldForError(caught.field)).toBe(fields[elementId]);
   });
 
   it('Mieterwechsel mit Beginn vor dem bisherigen Vertrag wird abgewiesen', () => {

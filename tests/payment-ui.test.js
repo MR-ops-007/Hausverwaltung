@@ -1601,4 +1601,35 @@ describe('paymentUiService Feldmarkierung (UX-2)', () => {
     expect(saveTransaction).not.toHaveBeenCalled();
     expect(fields['payment-date'].classes.has('field-invalid')).toBe(true);
   });
+
+  it('markiert das Feld aus einer Fehlerantwort des Servers', async () => {
+    const fields = { 'payment-amount': element('payment-amount', '100'), 'payment-date': element('payment-date', '2026-11-11'),
+      'payment-art': { value: 'Miete' } };
+    const saveTransaction = vi.fn(async () => ({ status: 'error', code: 'PAYMENT_AMOUNT_INVALID', field: 'betrag', message: 'Der Betrag darf nicht 0 sein.' }));
+    const service = load(fields, { saveTransaction });
+    expect(await service.savePayment('V1', '2026-02')).toBeNull();
+    expect(saveTransaction).toHaveBeenCalledTimes(1);
+    expect(fields['payment-amount'].classes.has('field-invalid')).toBe(true);
+  });
+});
+
+describe('cloudService.saveTransaction gibt das Feld der Fehlerantwort weiter (UX-2)', () => {
+  it('übernimmt field neben code und message', async () => {
+    const cloudSource = readFileSync(new URL('../cloud-service.js', import.meta.url), 'utf8');
+    const cloud = new Function('CONFIG', 'fetch', 'localStorage', 'navigator', 'dataService', `${cloudSource}; return cloudService;`)(
+      {}, () => {}, { getItem: () => null, setItem() {}, removeItem() {} }, { onLine: true }, { state: {} });
+    cloud.post = async () => ({ status: 'error', code: 'PAYMENT_MONTH_INVALID', field: 'mietmonat', message: 'Text' });
+    cloud.assertFreshData = () => {};
+    const result = await cloud.saveTransaction({ typ: 'ZAHLUNG', data: [] });
+    expect(result).toMatchObject({ status: 'error', code: 'PAYMENT_MONTH_INVALID', field: 'mietmonat', message: 'Text' });
+  });
+});
+
+describe('Payments.gs nennt das Feld bei Eingabefehlern (UX-2)', () => {
+  it('Betrag, Mietmonat und Art tragen field', () => {
+    const source = readFileSync(new URL('../apps-script/Payments.gs', import.meta.url), 'utf8');
+    expect(source).toMatch(/PAYMENT_AMOUNT_INVALID'[^;]*\{ field: 'betrag' \}/);
+    expect(source).toMatch(/PAYMENT_MONTH_INVALID'[^;]*\{ field: 'mietmonat' \}/);
+    expect(source).toMatch(/PAYMENT_ART_INVALID'[^;]*\{ field: 'art' \}/);
+  });
 });

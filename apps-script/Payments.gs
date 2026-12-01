@@ -105,17 +105,17 @@ function writePayments_(ss, payloadData) {
     result.zahlung_id = String(item.zahlung_id).trim();
     result.art = normalizePaymentArt_(item.art);
     if (!result.art) {
-      return paymentError_('PAYMENT_ART_INVALID', `Unbekannte Zahlungsart in Zeile ${index + 1}.`);
+      return paymentError_('PAYMENT_ART_INVALID', `Unbekannte Zahlungsart in Zeile ${index + 1}. Bitte Miete, Kaution, Nachzahlung oder Erstattung wählen.`, { field: 'art' });
     }
     const amount = paymentRules.normalizeAmount(item.betrag);
     const normalizedArt = result.art.toLowerCase();
     if (amount === null || !Number.isFinite(amount) || amount === 0 || (amount < 0 && ['storno', 'erstattung'].indexOf(normalizedArt) < 0) || (normalizedArt === 'erstattung' && amount > 0)) {
-      return paymentError_('PAYMENT_AMOUNT_INVALID', 'Zahlungsbetrag muss ungleich 0 sein; Erstattungen müssen negativ sein, andere Zahlungsarten dürfen nicht negativ sein.');
+      return paymentError_('PAYMENT_AMOUNT_INVALID', 'Der Betrag darf nicht 0 sein. Erstattungen werden negativ gespeichert, alle anderen Zahlungsarten positiv.', { field: 'betrag' });
     }
     result.betrag = Math.round(amount * 100) / 100;
     if (Object.prototype.hasOwnProperty.call(item, 'mietmonat')) {
       const month = paymentRules.normalizeAssignedMonth(result, berlinDate);
-      if (month === null) return paymentError_('PAYMENT_MONTH_INVALID', 'Der fachliche Mietmonat muss leer oder im Format YYYY-MM angegeben werden.');
+      if (month === null) return paymentError_('PAYMENT_MONTH_INVALID', 'Der Mietmonat ist nicht lesbar. Bitte die Monatsspalte in der Übersicht anklicken (Format JJJJ-MM).', { field: 'mietmonat' });
       result.mietmonat = month;
     }
     ['storno_von', 'gegen_art', 'zahlungsgruppe_id'].forEach(field => {

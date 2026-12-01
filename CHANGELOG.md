@@ -87,6 +87,12 @@ Verständliche Fehlermeldungen mit Feldbezug (Paket UX-2 aus `docs/ux-check-2026
   ist noch nicht vollständig eingerichtet (…). Bitte den Administrator informieren.“
 - Alle Meldungen der Vertragswege mit Umlauten; ein Test verhindert neue Schreibweisen wie
   „ungueltig“ oder „fuer“.
+- Zahlungen: Betrag, Mietmonat und Art tragen bei Eingabefehlern `field` (`betrag`, `mietmonat`,
+  `art`), mit verständlicherem Text. Der gemeinsame Schreibweg der App gibt `field` an Zahlungsdialog
+  und Zählererfassung weiter. Zählerstand-Fehler des Backends nennen bisher kein Feld; die App
+  markiert dort, sobald die Antwort `field` und `zaehler_id` enthält.
+- Neue Personen in der Vertragsanlage: ein fehlender oder unzulässiger Vor- oder Nachname wird am
+  Feld der jeweiligen Rolle markiert.
 - Kein Schemaschritt und keine manuelle Funktion nach dem Deploy. Ein älteres Frontend zeigt die
   neuen Texte, markiert aber noch keine Felder.
 

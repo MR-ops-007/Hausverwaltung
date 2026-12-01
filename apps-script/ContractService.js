@@ -266,17 +266,17 @@ const contractService = {
 
   /** Neue Person für einen Vertrag: nur ID, Vor- und Nachname. */
   prepareNewPerson(input) {
-    const text = (value, label) => {
+    const text = (value, label, field) => {
       const result = this.blank(value) ? '' : String(value).trim();
-      if (!result) throw new Error(label + ' fehlt. Bitte eingeben.');
-      if (result.length > 100) throw new Error(label + ' ist zu lang (höchstens 100 Zeichen).');
-      if (/^[=+\-@]/.test(result)) throw new Error(label + ' darf nicht mit =, +, - oder @ beginnen (wird sonst als Formel gelesen).');
+      if (!result) throw this.fail(label + ' fehlt. Bitte eingeben.', field);
+      if (result.length > 100) throw this.fail(label + ' ist zu lang (höchstens 100 Zeichen).', field);
+      if (/^[=+\-@]/.test(result)) throw this.fail(label + ' darf nicht mit =, +, - oder @ beginnen (wird sonst als Formel gelesen).', field);
       return result;
     };
     return {
-      person_id: text(input && input.person_id, 'Personen-ID'),
-      vorname: text(input && input.vorname, 'Vorname'),
-      name: text(input && input.name, 'Nachname')
+      person_id: text(input && input.person_id, 'Personen-ID', 'person_id'),
+      vorname: text(input && input.vorname, 'Vorname', 'vorname'),
+      name: text(input && input.name, 'Nachname', 'name')
     };
   },
 

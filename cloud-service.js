@@ -479,12 +479,15 @@ const cloudService = {
                 if (this.ENABLE_OFFLINE_SYNC && result.transient === true) {
                     return this.queueForLater(transactionData, 'In Queue verschoben');
                 }
-                return {
+                const failure = {
                     status: 'error',
                     code: result.code,
                     conflicts: result.conflicts,
                     message: result.message || 'Backend-Fehler'
                 };
+                // Ab Backend 4.8.23: betroffenes Feld, damit die Oberfläche es markieren kann.
+                if (result.field) failure.field = result.field;
+                return failure;
             }
             return this.handleUnclearResponse(transactionData);
         } catch (error) {

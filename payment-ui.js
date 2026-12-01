@@ -1318,7 +1318,11 @@ const paymentUiService = {
         }
       }
       const result = await cloudService.saveTransaction({ typ: 'ZAHLUNG', data: payments });
-      if (!result || result.status !== 'success') throw new Error(result && result.message || 'Zahlung wurde nicht bestätigt.');
+      if (!result || result.status !== 'success') {
+        const failure = new Error(result && result.message || 'Zahlung wurde nicht bestätigt.');
+        if (result && result.field) failure.field = result.field;
+        throw failure;
+      }
       // Vorgemerkt ist nicht gespeichert: dann kein Erfolgsstempel.
       saved = result.queued !== true;
       if (result.queued === true) {
@@ -1339,12 +1343,20 @@ const paymentUiService = {
       this.showMessage(message, 'success');
       return result;
     } catch (error) {
+      if (typeof formFeedback !== 'undefined') formFeedback.fromError(error, field => this.fieldElement(field));
       this.showMessage(error.message || String(error), 'error');
       return null;
     } finally {
       this.busy = false;
       if (indicator) indicator.end(hold, { ok: saved });
     }
+  },
+
+  /** Element im Zahlungsdialog zu einem Feldnamen des Backends (Spalten von Zahlungen). */
+  fieldElement(field) {
+    const ids = { betrag: 'payment-amount', datum: 'payment-date', mietmonat: 'payment-month', art: 'payment-art' };
+    const id = ids[field];
+    return id && typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById(id) : null;
   },
 
   /** Markiert ein Feld im Zahlungsdialog und zeigt die Meldung im Dialog (UX-2). Gibt null zurück. */
