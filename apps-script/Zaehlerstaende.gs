@@ -89,7 +89,7 @@ function planZaehlerstandWrite_(headers, dataRows, items, options) {
       if (zaehlerWerteGleich_(hit.wert, normalized.wert)) {
         plan.duplicates.push({ stand_id: id });
       } else if (hit.rowNumber === null) {
-        plan.invalid.push({ stand_id: id });
+        plan.invalid.push({ stand_id: id, zaehler_id: normalized.zaehler_id });
       } else {
         plan.conflicts.push({
           art: 'GLEICHE_MINUTE',
@@ -136,6 +136,40 @@ function planZaehlerstandWrite_(headers, dataRows, items, options) {
   return plan;
 }
 
+/**
+ * Prüft die Werte einer Anfrage, bevor etwas geschrieben wird (ab 4.8.25). Gleiche Regel wie
+ * validateZaehlerstand in validation-service.js: eine Zahl (auch Text mit Komma), nicht negativ.
+ * Rückgabe: null oder die Fehlerantwort für den ersten fehlerhaften Wert, mit `field: 'wert'` und
+ * `zaehler_id`, damit die App das Eingabefeld dieses Zählers markiert.
+ */
+function zaehlerstandWertFehler_(items) {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i] || {};
+    const zaehlerId = String(item.zaehler_id === undefined || item.zaehler_id === null ? '' : item.zaehler_id).trim();
+    const wert = parseWertForCompare_(item.wert);
+    const name = zaehlerId ? 'Zähler ' + zaehlerId : 'Ein Zähler';
+    if (typeof item.wert === 'boolean' || !isFinite(wert)) {
+      return {
+        status: 'error',
+        code: 'WERT_UNGUELTIG',
+        field: 'wert',
+        zaehler_id: zaehlerId,
+        message: name + ': Der Zählerstand ist keine gültige Zahl. Bitte den abgelesenen Stand als Zahl eingeben (z. B. 1234,5) und erneut speichern. Es wurde nichts gespeichert.'
+      };
+    }
+    if (wert < 0) {
+      return {
+        status: 'error',
+        code: 'WERT_NEGATIV',
+        field: 'wert',
+        zaehler_id: zaehlerId,
+        message: name + ': Der Zählerstand darf nicht negativ sein. Bitte den abgelesenen Stand ohne Minuszeichen eingeben und erneut speichern. Es wurde nichts gespeichert.'
+      };
+    }
+  }
+  return null;
+}
+
 function ensureKorrekturSheet_(ss) {
   let sheet = ss.getSheetByName(KORREKTUR_SHEET_NAME);
   if (!sheet) {
@@ -151,16 +185,22 @@ function ensureKorrekturSheet_(ss) {
  * werden mit altem Wert, neuem Wert und Grund im Blatt Zaehlerstand_Korrekturen protokolliert.
  */
 function writeZaehlerstaende_(ss, items, ueberschreiben, options) {
+  const wertFehler = zaehlerstandWertFehler_(items);
+  if (wertFehler) return wertFehler;
+
   const sheet = ss.getSheetByName("Zaehlerstaende");
   const values = sheet.getDataRange().getValues();
   const headers = values[0].map(h => String(h).trim().toLowerCase());
   const plan = planZaehlerstandWrite_(headers, values.slice(1), items, options);
 
   if (plan.invalid.length > 0) {
+    const zaehlerId = String(plan.invalid[0].zaehler_id || '').trim();
     return {
       status: "error",
       code: "DOPPELTE_STAND_ID",
-      message: "Dieselbe stand_id kommt mit verschiedenen Werten mehrfach in der Anfrage vor."
+      field: 'wert',
+      zaehler_id: zaehlerId,
+      message: (zaehlerId ? 'Zähler ' + zaehlerId : 'Ein Zähler') + ': Für dieselbe Minute stehen zwei verschiedene Werte in der Erfassung. Bitte nur einen Wert eintragen und erneut speichern. Es wurde nichts gespeichert.'
     };
   }
 

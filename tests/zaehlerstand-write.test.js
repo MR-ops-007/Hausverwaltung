@@ -168,8 +168,59 @@ describe('Konflikt und Überschreiben', () => {
   it('lehnt dieselbe stand_id mit verschiedenen Werten in einer Anfrage ab', () => {
     const api = backend();
     const result = send(api, [reading('Z9', 1), reading('Z9', 2)]);
-    expect(result).toMatchObject({ status: 'error', code: 'DOPPELTE_STAND_ID' });
+    expect(result).toMatchObject({ status: 'error', code: 'DOPPELTE_STAND_ID', field: 'wert', zaehler_id: 'Z9' });
+    expect(result.message).toMatch(/^Zähler Z9: .*nur einen Wert eintragen.*Es wurde nichts gespeichert\.$/);
     expect(api.data.Zaehlerstaende).toHaveLength(2);
+  });
+});
+
+describe('Eingabefehler einzelner Werte mit Feldbezug (ab 4.8.25)', () => {
+  it.each([
+    ['leer', ''],
+    ['Text', 'abc'],
+    ['null (NaN aus JSON)', null],
+    ['fehlend', undefined],
+    ['Tausenderpunkt und Komma', '1.234,5'],
+    ['Wahrheitswert', true]
+  ])('lehnt einen ungültigen Wert (%s) ab, nennt Feld und Zähler und schreibt nichts', (_, wert) => {
+    const api = backend();
+    const result = send(api, [reading('Z2', 10), reading('Z3', wert)]);
+    expect(result).toEqual({
+      status: 'error',
+      code: 'WERT_UNGUELTIG',
+      field: 'wert',
+      zaehler_id: 'Z3',
+      message: 'Zähler Z3: Der Zählerstand ist keine gültige Zahl. Bitte den abgelesenen Stand als Zahl eingeben (z. B. 1234,5) und erneut speichern. Es wurde nichts gespeichert.'
+    });
+    expect(api.data.Zaehlerstaende).toHaveLength(2);
+    expect(api.calls.viewUpdates).toBe(0);
+  });
+
+  it('lehnt einen negativen Wert ab, auch als Text mit Komma', () => {
+    const api = backend();
+    const result = send(api, [reading('Z4', '-0,5')]);
+    expect(result).toMatchObject({ status: 'error', code: 'WERT_NEGATIV', field: 'wert', zaehler_id: 'Z4' });
+    expect(result.message).toMatch(/^Zähler Z4: Der Zählerstand darf nicht negativ sein\. .*Es wurde nichts gespeichert\.$/);
+    expect(api.data.Zaehlerstaende).toHaveLength(2);
+  });
+
+  it('nennt den ersten fehlerhaften Zähler, auch vor einem Konflikt', () => {
+    const api = backend();
+    const result = send(api, [reading('Z1', 1600), reading('Z5', 'x'), reading('Z6', -1)]);
+    expect(result).toMatchObject({ code: 'WERT_UNGUELTIG', zaehler_id: 'Z5' });
+  });
+
+  it('nimmt weiter Null, Dezimalzahlen und Zahlen als Text mit Komma an', () => {
+    const api = backend();
+    const result = send(api, [reading('Z2', 0), reading('Z3', 12.75), reading('Z4', '7,5')]);
+    expect(result).toMatchObject({ status: 'success', angelegt: 3 });
+  });
+
+  it('Texte der Zählerstand-Fehler enthalten Umlaute statt Ersatzschreibweisen', () => {
+    const source = readFileSync(new URL('../apps-script/Zaehlerstaende.gs', import.meta.url), 'utf8');
+    const messages = [...source.matchAll(/message: (['"])(.*?)\1/g)].map(m => m[2]).join(' ');
+    expect(messages).toContain('Zählerstand');
+    expect(messages).not.toMatch(/ungueltig|gueltig|fuer\b|ueber|Zaehler|zaehler(?!_id)|Ueberschreib/);
   });
 });
 

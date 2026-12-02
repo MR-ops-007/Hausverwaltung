@@ -1,3 +1,4 @@
+import { backendCode } from './helpers/backend-code.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { validateZaehlerstand, VALIDATION_STATUS } from '../validation-service.js';
@@ -2254,5 +2255,37 @@ describe('uiService.saveZaehler: Feld aus der Serverantwort (UX-2)', () => {
     expect(marked[0]).toMatchObject({ field: 'wert', message: 'Der Wert ist zu groß.' });
     expect(marked[0].element).toMatchObject({ value: '1250' });
     expect(alerts.at(-1)).toMatch(/Der Wert ist zu groß/);
+  });
+
+  it('markiert das Feld mit der echten Backend-Antwort für einen ungültigen Wert (ab 4.8.25)', async () => {
+    // Backend: echter Schreibweg writeZaehlerstaende_; ungültige Werte werden vor jedem Blattzugriff abgelehnt.
+    const paymentRules = readFileSync(new URL('../apps-script/PaymentRules.js', import.meta.url), 'utf8');
+    const write = new Function(`${paymentRules};${backendCode()};return writeZaehlerstaende_;`)();
+    const ss = { getSheetByName: () => { throw new Error('darf nicht gelesen werden'); } };
+    const backendResponse = JSON.parse(JSON.stringify(write(ss, [
+      { zaehler_id: 'Z001', wert: 1250, zeitstempel: '30.10.2026 09:00' },
+      { zaehler_id: 'Z002', wert: -3, zeitstempel: '30.10.2026 09:00' }
+    ])));
+    expect(backendResponse).toMatchObject({ status: 'error', code: 'WERT_NEGATIV', field: 'wert', zaehler_id: 'Z002' });
+
+    const cloudSource = readFileSync(new URL('../cloud-service.js', import.meta.url), 'utf8');
+    const cloud = new Function('CONFIG', 'fetch', 'localStorage', 'navigator', 'dataService', `${cloudSource}; return cloudService;`)(
+      {}, () => {}, { getItem: () => null, setItem() {}, removeItem() {} }, { onLine: true }, { state: {} });
+    cloud.post = async () => backendResponse;
+    cloud.assertFreshData = () => {};
+    const response = await cloud.saveTransaction({ typ: 'ZAEHLERSTAND_NEU', data: [] });
+
+    const marked = [];
+    const formFeedback = { fromError: (error, resolve) => { marked.push({ field: error.field, message: error.message, element: resolve(error.field) }); return true; } };
+    const meters = [
+      { zaehler_id: 'Z001', objekt_id: 'OBJ001', einheit_id: 'WE001', bezeichnung: 'Strom HT' },
+      { zaehler_id: 'Z002', objekt_id: 'OBJ001', einheit_id: 'WE001', bezeichnung: 'Wasser' }
+    ];
+    const { uiService, alerts } = loadUiService({ currentMeters: meters, inputValuesByZaehlerId: { Z001: '1250', Z002: '3' }, saveResponse: response, formFeedback });
+    await uiService.saveZaehler();
+    expect(marked).toHaveLength(1);
+    expect(marked[0].field).toBe('wert');
+    expect(marked[0].element).toMatchObject({ value: '3' });
+    expect(alerts.at(-1)).toContain('Zähler Z002: Der Zählerstand darf nicht negativ sein.');
   });
 });
