@@ -379,9 +379,70 @@ const paymentUiService = {
         .filter(contract => !this.isVacancyPlaceholder(contract));
       const validation = contractService.validateContractPeriods(validationContracts);
       (validation.errors || []).filter(error => this.periodWarningAffectsYear(error, year)).forEach(error => push({ severity: 'error', ...error }));
-      (validation.warnings || []).filter(warning => this.periodWarningAffectsYear(warning, year)).forEach(warning => push({ severity: 'warning', ...warning }));
+      // Eine Lücke zwischen zwei Verträgen ist zulässiger Leerstand, kein Datenfehler: Sie bleibt im
+      // Ergebnis der Prüfung, erscheint aber nicht unter „Datenprüfung erforderlich“. Aktueller
+      // Leerstand wird stattdessen als Hinweis gezeigt (buildVacancyNotices).
+      (validation.warnings || []).filter(warning => warning.code !== 'PERIOD_GAP')
+        .filter(warning => this.periodWarningAffectsYear(warning, year)).forEach(warning => push({ severity: 'warning', ...warning }));
     }
     return warnings.map(({ _key, ...warning }) => warning);
+  },
+
+  VACANCY_DISMISS_KEY: 'hv_leerstand_ausgeblendet',
+  VACANCY_DISMISS_MONTHS: 12,
+
+  /**
+   * Aktueller Leerstand je Einheit als neutraler Hinweis: Einheit ohne laufenden und ohne künftigen
+   * Vertrag. Ist sie wieder vermietet (auch mit späterem Beginn), verschwindet der Hinweis.
+   * `since` = Tag nach dem letzten Vertragsende (leer, wenn nie vermietet).
+   */
+  buildVacancyNotices(units = [], contracts = [], now = new Date()) {
+    const today = this.todayInput(now);
+    const real = (Array.isArray(contracts) ? contracts : []).filter(contract => !this.isVacancyPlaceholder(contract));
+    const iso = value => { try { return contractService.iso(contractService.date(value)); } catch (error) { return ''; } };
+    const nextDay = value => {
+      const date = new Date(value + 'T00:00:00Z');
+      date.setUTCDate(date.getUTCDate() + 1);
+      return date.toISOString().slice(0, 10);
+    };
+    return (Array.isArray(units) ? units : []).map(unit => {
+      const unitId = String(unit.einheit_id || '');
+      const unitContracts = real.filter(contract => String(contract.einheit_id || '') === unitId);
+      const occupied = unitContracts.some(contract => {
+        const start = iso(contract.start_datum);
+        const end = contract.end_datum ? iso(contract.end_datum) : '';
+        return start && (!end || end >= today);
+      });
+      if (occupied) return null;
+      const lastEnd = unitContracts.map(contract => iso(contract.end_datum)).filter(Boolean).sort().pop() || '';
+      const since = lastEnd ? nextDay(lastEnd) : '';
+      return { unit, unitId, since, key: unitId + '|' + (since || 'nie') };
+    }).filter(Boolean).filter(notice => !this.isVacancyDismissed(notice.key, now));
+  },
+
+  vacancyDismissals() {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(this.VACANCY_DISMISS_KEY) : null;
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (error) { return {}; }
+  },
+
+  /** Ausgeblendet gilt bis zum selben Tag 12 Kalendermonate später; danach erscheint der Hinweis wieder. */
+  isVacancyDismissed(key, now = new Date()) {
+    const at = new Date(this.vacancyDismissals()[key] || '');
+    if (Number.isNaN(at.getTime()) || at.getTime() > now.getTime()) return false;
+    const until = new Date(at.getTime());
+    until.setUTCMonth(until.getUTCMonth() + this.VACANCY_DISMISS_MONTHS);
+    return now.getTime() < until.getTime();
+  },
+
+  /** „Bewusster Leerstand“: Hinweis für diese Leerstandsphase auf diesem Gerät ausblenden. */
+  dismissVacancy(key, now = new Date()) {
+    const all = this.vacancyDismissals();
+    all[key] = now.toISOString();
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(this.VACANCY_DISMISS_KEY, JSON.stringify(all)); } catch (error) { /* Gerät ohne Speicher: Hinweis bleibt. */ }
+    this.render();
   },
 
   periodWarningAffectsYear(warning, year) {
@@ -1011,6 +1072,16 @@ const paymentUiService = {
       const context = [unitLabel, warning.vertragId ? `Vertrag ${warning.vertragId}` : ''].filter(Boolean).join(' · ');
       return `<span class="payment-data-warning-${warning.severity}"><b>${this.escape(warning.code)}</b> ${context ? `<strong>${this.escape(context)}:</strong> ` : ''}${this.escape(warning.message)}</span>`;
     }).join('');
+    // Leerstand nur im laufenden Jahr als Hinweis zeigen: Er beschreibt den heutigen Zustand.
+    const vacancies = String(this.selectedYear) === this.todayInput().slice(0, 4) ? this.buildVacancyNotices(units, allContracts) : [];
+    const vacancyHtml = vacancies.length
+      ? `<div class="payment-vacancy-notes" role="status"><strong>Leerstand</strong>${vacancies.map(notice => {
+        const name = `${this.unitNameFromRecord(notice.unit)} (${notice.unitId})`;
+        const since = notice.since ? `leer seit ${this.formatDate(notice.since)}` : 'bisher kein Vertrag hinterlegt';
+        return `<span>${this.escape(name)}: ${this.escape(since)}. <button type="button" class="payment-vacancy-dismiss"
+          onclick="paymentUiService.dismissVacancy('${this.escape(notice.key)}')">Ausblenden (bewusster Leerstand)</button></span>`;
+      }).join('')}<small>Ausgeblendete Hinweise erscheinen spätestens nach 12 Monaten wieder. Sobald die Einheit neu vermietet ist, verschwindet der Hinweis.</small></div>`
+      : '';
     const warningHtml = dataWarnings.length
       ? `<div class="payment-data-warnings" role="${dataWarnings.some(warning => warning.severity === 'error') ? 'alert' : 'status'}"><strong>Datenprüfung erforderlich</strong>${warningLines}</div>`
       : '';
@@ -1025,6 +1096,7 @@ const paymentUiService = {
       <p class="payment-help"><strong>So wird zugeordnet:</strong> Das Eingangsdatum dokumentiert den tatsächlichen Geldfluss. Der ausgewählte Mietmonat bestimmt die fachliche Zuordnung. <strong>Miete</strong> ist der reguläre Monatsbetrag; eine <strong>Nachzahlung</strong> gleicht einen zusätzlich offenen Betrag für den zugeordneten Monat aus. Eine <strong>Erstattung</strong> wird als negative Rückzahlung geführt und verändert den Zahlungsstatus der Miete nicht. Die Frist wird je Vertrag als 3. Werktag oder individueller Kalendertag berechnet. Dokumentierte Mietanpassungen werden ab ihrem Wirksamkeitsmonat berücksichtigt; solche Monate sind als historisches Soll gekennzeichnet. Nach dem letzten vergangenen Historieneintrag gilt der aktuelle Vertragssatz. Abweichungen oder geschätzte Wirksamkeitsdaten werden als Prüfhinweis angezeigt.</p>
       ${this.legendHtml()}
       ${warningHtml}
+      ${vacancyHtml}
       ${matrix.length ? `<div class="payment-table-wrap"><table class="payment-table"><colgroup><col class="payment-unit-col"><col class="payment-tenant-col">${this.MONTH_NAMES.map(() => '<col class="payment-month-col">').join('')}</colgroup><thead><tr><th scope="col" class="payment-unit-header">Einheit</th><th scope="col" class="payment-tenant-header">Mieter / Vertrag</th>${monthHeaders}</tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="payment-empty">Keine Verträge für diese Auswahl vorhanden.</p>'}
       <section class="payment-import-section"><div class="payment-section-heading"><div><h3>Kontoauszug als CSV</h3><p>Die Datei wird lokal gelesen. Buchungen werden erst nach deiner Zuordnung gespeichert.</p></div><label class="payment-file-button">CSV auswählen<input type="file" accept=".csv,text/csv,text/plain" onchange="paymentUiService.handleImportFile(this.files && this.files[0])"></label></div><div id="payment-import-output"></div></section>`;
     if (this.importRows.length > 0) this.renderImportRows();
