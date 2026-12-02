@@ -609,6 +609,14 @@ describe('Frontend „Miete ändern“', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('Schließen-✕ der Meldung: großer Klickbereich, springt beim Drücken nicht', () => {
+    const css = read('style.css');
+    const rule = css.match(/\.contract-status-close \{([^}]*)\}/)[1];
+    expect(rule).not.toMatch(/transform/);
+    expect(rule).toMatch(/top: 0; right: 0; bottom: 0; width: 56px/);
+    expect(css).toMatch(/\.contract-status-close:active \{ transform: none; \}/);
+  });
+
   it('Scrollen ändert fokussierte Zahlenfelder nicht', () => {
     const formFeedback = new Function(`${read('form-feedback.js')}; return formFeedback;`)();
     const field = { type: 'number', blur: vi.fn() };

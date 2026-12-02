@@ -86,16 +86,20 @@ body {
 }
 .contract-status-box:has(> .contract-status:empty) { display: none; }
 .contract-status {
-    margin: 0; padding: 12px 44px 12px 18px;
+    margin: 0; padding: 12px 60px 12px 18px;
     border: 1px solid; border-radius: 8px; font-weight: 600; line-height: 1.4;
     box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18); cursor: pointer;
 }
 .contract-status:empty { display: none; }
+/* Schließen: ganze rechte Seite der Meldung (volle Höhe, 56 px breit) ist klickbar.
+   Ohne transform positioniert, damit das globale button:active (scale) das ✕ nicht verschiebt. */
 .contract-status-close {
-    position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
-    min-width: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 6px;
+    position: absolute; top: 0; right: 0; bottom: 0; width: 56px;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 0; padding: 0; margin: 0 !important; border: 0; border-radius: 0 8px 8px 0 !important;
     background: transparent; color: inherit; font-size: 1rem; cursor: pointer;
 }
+.contract-status-close:active { transform: none; }
 .contract-status-info + .contract-status-close { color: #075985; }
 .contract-status-success + .contract-status-close { color: #166534; }
 .contract-status-error + .contract-status-close { color: #991b1b; }
