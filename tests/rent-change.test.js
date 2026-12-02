@@ -587,6 +587,38 @@ describe('Frontend „Miete ändern“', () => {
     expect(ui.tokenValue('contract')).toBe('geheim');
   });
 
+  it('Fehlermeldung mit Feldbezug verschwindet nach 10 s, Escape schließt jede Meldung', () => {
+    vi.useFakeTimers();
+    try {
+      const msg = { textContent: '', className: '', setAttribute() {} };
+      const listeners = {};
+      const document = { getElementById: id => (id === 'contract-message' ? msg : null),
+        addEventListener: (type, fn) => { listeners[type] = fn; } };
+      const ui = new Function('dataService', 'contractService', 'uiService', 'document', `${read('form-feedback.js')};${read('contract-ui.js')};return contractUiService;`)(
+        { state: {} }, service, {}, document);
+      ui.message('Datum bereits belegt.', 'error', { fieldShown: true });
+      vi.advanceTimersByTime(9000);
+      expect(msg.textContent).toBe('Datum bereits belegt.');
+      vi.advanceTimersByTime(1500);
+      expect(msg.textContent).toBe('');
+      ui.message('Verbindung fehlgeschlagen.', 'error');
+      vi.advanceTimersByTime(60000);
+      expect(msg.textContent).toBe('Verbindung fehlgeschlagen.');
+      listeners.keydown({ key: 'Escape' });
+      expect(msg.textContent).toBe('');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('Scrollen ändert fokussierte Zahlenfelder nicht', () => {
+    const formFeedback = new Function(`${read('form-feedback.js')}; return formFeedback;`)();
+    const field = { type: 'number', blur: vi.fn() };
+    expect(formFeedback.blurNumberOnWheel({ target: field }, { activeElement: field })).toBe(true);
+    expect(field.blur).toHaveBeenCalled();
+    const text = { type: 'text', blur: vi.fn() };
+    expect(formFeedback.blurNumberOnWheel({ target: text }, { activeElement: text })).toBe(false);
+    expect(formFeedback.blurNumberOnWheel({ target: field }, { activeElement: null })).toBe(false);
+  });
+
   it('cloudService.saveRentChange verlangt die Capability und reicht das Feld weiter', async () => {
     const cloudSource = read('cloud-service.js');
     const store = { hv_access_key: 'k' };

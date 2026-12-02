@@ -23,20 +23,35 @@ const contractUiService = {
   field(name) { return document.getElementById('contract-' + name); },
   messageSeq: 0,
   /** Shows a status toast (fixed at the bottom of the screen). kind: info | success | error. */
-  message(text, kind = 'info') {
+  message(text, kind = 'info', options = {}) {
     const element = document.getElementById('contract-message');
     if (!element) return;
     const seq = ++this.messageSeq;
     element.textContent = text;
     element.className = 'contract-status contract-status-' + kind;
     if (element.setAttribute) element.setAttribute('role', kind === 'error' ? 'alert' : 'status');
-    // Success and info fade out on their own; errors stay until clicked or replaced.
-    if (kind !== 'error' && text) {
+    this.bindMessageEscape();
+    // Erfolg und Info verschwinden nach 6 s. Fehler, die zusätzlich am Feld stehen, nach 10 s,
+    // damit die Meldung nichts darunter verdeckt (z. B. „Stornieren“ im Verlauf).
+    // Übrige Fehler bleiben, bis sie geschlossen (✕, Antippen, Escape) oder ersetzt werden.
+    const delay = kind !== 'error' ? 6000 : options.fieldShown ? 10000 : 0;
+    if (delay && text) {
       setTimeout(() => {
         const current = document.getElementById('contract-message');
         if (current && this.messageSeq === seq) current.textContent = '';
-      }, 6000);
+      }, delay);
     }
+  },
+
+  clearMessage() {
+    const element = document.getElementById('contract-message');
+    if (element) element.textContent = '';
+  },
+
+  bindMessageEscape() {
+    if (this.messageEscapeBound || typeof document.addEventListener !== 'function') return;
+    this.messageEscapeBound = true;
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') this.clearMessage(); });
   },
 
   /** Feldmarkierung: gemeinsame Logik in form-feedback.js (UX-2). */
@@ -48,7 +63,7 @@ const contractUiService = {
   reportInvalid(problems) {
     if (!problems.length) return true;
     formFeedback.markAll(problems);
-    this.message(problems.length === 1 ? problems[0].message || problems[0].text : 'Bitte die markierten Felder prüfen.', 'error');
+    this.message(problems.length === 1 ? problems[0].message || problems[0].text : 'Bitte die markierten Felder prüfen.', 'error', { fieldShown: true });
     return false;
   },
 
@@ -820,8 +835,8 @@ const contractUiService = {
       this.render();
       this.message(result.view_warning ? '✓ Gespeichert. Mieteransicht konnte noch nicht aktualisiert werden.' : '✓ Gespeichert und im Verlauf dokumentiert.', 'success');
     } catch (error) {
-      formFeedback.fromError(error, field => field === 'token' ? this.tokenField(isIndex ? 'index' : 'contract') : this.fieldForError(field));
-      this.message(error.message, 'error');
+      const fieldShown = formFeedback.fromError(error, field => field === 'token' ? this.tokenField(isIndex ? 'index' : 'contract') : this.fieldForError(field));
+      this.message(error.message, 'error', { fieldShown });
     }
     finally { this.busy = false; }
   },
@@ -1012,8 +1027,8 @@ const contractUiService = {
       this.render();
       this.message((result.message ? '✓ ' + result.message : '✓ Gespeichert.') + (result.view_warning ? ' Mieteransicht konnte noch nicht aktualisiert werden.' : ''), 'success');
     } catch (error) {
-      formFeedback.fromError(error, resolve);
-      this.message(error.message, 'error');
+      const fieldShown = formFeedback.fromError(error, resolve);
+      this.message(error.message, 'error', { fieldShown });
     } finally { this.busy = false; }
   },
 
