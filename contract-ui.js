@@ -1032,6 +1032,21 @@ const contractUiService = {
     } finally { this.busy = false; }
   },
 
+  /**
+   * Stornieren in zwei Schritten direkt in der Verlaufszeile (kein Browser-Dialog: confirm() wird
+   * in eingebetteten Browsern teils unterdrückt und bricht dann still ab).
+   */
+  toggleRentCancel(button, open) {
+    const box = button && typeof button.closest === 'function' ? button.closest('.rent-cancel') : null;
+    if (!box) return;
+    const ask = box.querySelector('.rent-cancel-ask');
+    const confirmBox = box.querySelector('.rent-cancel-confirm');
+    if (ask) ask.hidden = open;
+    if (confirmBox) confirmBox.hidden = !open;
+    const focusTarget = open ? box.querySelector('.rent-cancel-yes') : ask;
+    if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+  },
+
   async cancelRentChange(id) {
     if (this.busy) return;
     const staleBlock = dataService.staleWriteBlock ? dataService.staleWriteBlock() : '';
@@ -1045,7 +1060,6 @@ const contractUiService = {
         message: 'Bitte den Zugangsschlüssel im Bereich „Miete oder Nebenkosten ändern“ eingeben.' }]);
       return;
     }
-    if (typeof confirm === 'function' && !confirm(`Geplante Mietänderung ab ${sheetDates.display(row.wirksam_ab, 'date')} stornieren? Die Zeile bleibt im Verlauf als „storniert“ erhalten.`)) return;
     try {
       this.busy = true;
       this.message('Wird storniert ...', 'info');
@@ -1087,7 +1101,14 @@ const contractUiService = {
       const corrected = art === 'KORREKTUR' ? `<p>Grund: ${this.escape(row.grund || '–')} · gilt wie die korrigierte Stufe ${row.wirksam_ab ? 'ab ' + this.escape(sheetDates.display(row.wirksam_ab, 'date')) : 'seit Mietbeginn'}</p>` : '';
       const dueNote = due ? '<p class="contract-notice">Der Stichtag ist erreicht, die Änderung wurde aber noch nicht übernommen. Die tägliche Übernahme holt das nach; bitte sonst den Administrator informieren.</p>' : '';
       const cancel = status === 'GEPLANT'
-        ? `<button type="button" class="contract-button-tertiary" data-anpassung-id="${this.escape(row.anpassung_id)}" onclick="contractUiService.cancelRentChange(this.dataset.anpassungId)">Stornieren</button>` : '';
+        ? `<div class="rent-cancel">
+            <button type="button" class="contract-button-tertiary rent-cancel-ask" onclick="contractUiService.toggleRentCancel(this, true)">Stornieren</button>
+            <div class="rent-cancel-confirm" role="group" aria-label="Stornieren bestätigen" hidden>
+              <p>Geplante Änderung ab ${this.escape(date)} stornieren? Die Zeile bleibt im Verlauf als „storniert“ erhalten.</p>
+              <button type="button" class="contract-button-primary rent-cancel-yes" data-anpassung-id="${this.escape(row.anpassung_id)}" onclick="contractUiService.cancelRentChange(this.dataset.anpassungId)">Ja, stornieren</button>
+              <button type="button" class="contract-button-secondary" onclick="contractUiService.toggleRentCancel(this, false)">Abbrechen</button>
+            </div>
+          </div>` : '';
       return `<details${status === 'GEPLANT' ? ' open' : ''}><summary>${this.escape(contractService.rentArtLabel(art))} · ${art === 'KORREKTUR' ? 'erfasst ' + this.escape(sheetDates.display(row.erfasst_am, 'timestamp')) : 'gilt ab ' + this.escape(date)} ${badges}</summary><p>Nettokaltmiete: ${this.escape(before.soll_kaltmiete)} → ${this.escape(after.soll_kaltmiete)} EUR</p><p>Nebenkosten: ${this.escape(before.soll_nebenkosten)} → ${this.escape(after.soll_nebenkosten)} EUR · Gesamt: ${this.escape(after.soll_gesamt)} EUR</p>${corrected}${reasonNote}${link}${dueNote}${cancel}</details>`;
     });
     return `<section><h3>Änderungsverlauf</h3>${items.join('')}</section>`;

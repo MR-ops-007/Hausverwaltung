@@ -617,6 +617,34 @@ describe('Frontend „Miete ändern“', () => {
     expect(css).toMatch(/\.contract-status-close:active \{ transform: none; \}/);
   });
 
+  it('Stornieren fragt in der Zeile nach (kein Browser-Dialog) und sendet erst nach „Ja, stornieren“', async () => {
+    const source = read('contract-ui.js');
+    expect(source).not.toMatch(/confirm\(`Geplante Mietänderung/);
+    expect(source).toContain('class="rent-cancel-confirm" role="group" aria-label="Stornieren bestätigen" hidden');
+    const ask = { hidden: false, focus: vi.fn() };
+    const yes = { focus: vi.fn() };
+    const confirmBox = { hidden: true };
+    const box = { querySelector: sel => ({ '.rent-cancel-ask': ask, '.rent-cancel-confirm': confirmBox, '.rent-cancel-yes': yes })[sel] };
+    const button = { closest: () => box };
+    const row = { anpassung_id: 'A1', vertrag_id: 'V1', status: 'GEPLANT', wirksam_ab: '2099-01-01' };
+    const saveRentChange = vi.fn().mockResolvedValue({ message: 'Storniert.', mietanpassungen: [] });
+    const els = { 'rent-token': { value: 'geheim' }, 'contract-message': { textContent: '', setAttribute() {} } };
+    const document = { getElementById: id => els[id] || null };
+    const ui = new Function('dataService', 'contractService', 'uiService', 'document', 'cloudService', 'confirm',
+      `${read('form-feedback.js')};${read('contract-ui.js')};return contractUiService;`)(
+      { state: { vertraege: [{ ...base }], mietanpassungen: [row] } }, service, {}, document, { saveRentChange }, () => false);
+    ui.selectedId = 'V1';
+    ui.render = vi.fn();
+    ui.applyRentChangeResult = vi.fn();
+    ui.toggleRentCancel(button, true);
+    expect([ask.hidden, confirmBox.hidden]).toEqual([true, false]);
+    expect(yes.focus).toHaveBeenCalled();
+    ui.toggleRentCancel(button, false);
+    expect([ask.hidden, confirmBox.hidden]).toEqual([false, true]);
+    await ui.cancelRentChange('A1');
+    expect(saveRentChange).toHaveBeenCalledWith(expect.objectContaining({ data: { aktion: 'STORNO', anpassung_id: 'A1' }, token: 'geheim' }));
+  });
+
   it('Scrollen ändert fokussierte Zahlenfelder nicht', () => {
     const formFeedback = new Function(`${read('form-feedback.js')}; return formFeedback;`)();
     const field = { type: 'number', blur: vi.fn() };
