@@ -337,7 +337,7 @@ describe('paymentUiService Monatsstatus', () => {
     ]);
   });
 
-  it('zeigt eine objektübergreifende Lücke im betroffenen Zwischenjahr', () => {
+  it('Leerstand zwischen zwei Verträgen ist kein Datenfehler: Prüfung kennt die Lücke, die Warnliste nicht', () => {
     const unit = { einheit_id: 'O1_WE_01', objekt_id: 'O1', nummer: 'Wohnung 1', typ: 'Wohnung' };
     const contracts = [
       { vertrag_id: 'GAP_OLD', einheit_id: unit.einheit_id, start_datum: '2023-01-01', end_datum: '2024-12-31', aktiv: false, soll_gesamt: 500 },
@@ -345,9 +345,10 @@ describe('paymentUiService Monatsstatus', () => {
     ];
     const service = loadPaymentService(baseState({ einheiten: [unit], vertraege: contracts }));
 
-    expect(service.buildContractWarnings([unit], contracts, '2025')).toEqual([
-      expect.objectContaining({ code: 'PERIOD_GAP', severity: 'warning', from: '2025-01-01', to: '2025-12-31' })
+    expect(contractService.validateContractPeriods(contracts).warnings).toEqual([
+      expect.objectContaining({ code: 'PERIOD_GAP', from: '2025-01-01', to: '2025-12-31' })
     ]);
+    expect(service.buildContractWarnings([unit], contracts, '2025')).toEqual([]);
     expect(service.buildContractWarnings([unit], contracts, '2026')).toEqual([]);
     expect(service.periodWarningAffectsYear({ code: 'UNKNOWN_REVIEW_CODE' }, '2026')).toBe(true);
   });
@@ -1645,5 +1646,52 @@ describe('Payments.gs nennt das Feld bei Eingabefehlern (UX-2)', () => {
     expect(source).toMatch(/PAYMENT_AMOUNT_INVALID'[^;]*\{ field: 'betrag' \}/);
     expect(source).toMatch(/PAYMENT_MONTH_INVALID'[^;]*\{ field: 'mietmonat' \}/);
     expect(source).toMatch(/PAYMENT_ART_INVALID'[^;]*\{ field: 'art' \}/);
+  });
+});
+
+describe('paymentUiService Leerstand als Hinweis', () => {
+  const unit = { einheit_id: 'O1_WE_04', objekt_id: 'O1', nummer: 'WE 04', typ: 'Wohnung' };
+  const NOW = new Date('2026-12-02T10:00:00Z');
+  const storage = () => {
+    const data = {};
+    return { getItem: key => (key in data ? data[key] : null), setItem: (key, value) => { data[key] = String(value); }, data };
+  };
+  const load = (contracts, localStorage) => {
+    const factory = new Function('dataService', 'uiService', 'document', 'cloudService', 'confirm', 'contractService', 'localStorage',
+      `${paymentRulesCode}; ${paymentCode}; return paymentUiService;`);
+    const service = factory({ state: baseState({ einheiten: [unit], vertraege: contracts }) }, { escapeHtml: v => String(v ?? '') },
+      {}, {}, () => true, contractService, localStorage);
+    service.render = vi.fn();
+    return service;
+  };
+
+  it('aktueller Leerstand nach einem beendeten Vertrag: Hinweis mit „leer seit“', () => {
+    const contracts = [{ vertrag_id: 'A', einheit_id: unit.einheit_id, start_datum: '2020-01-01', end_datum: '2026-09-30', aktiv: false }];
+    expect(load(contracts, storage()).buildVacancyNotices([unit], contracts, NOW))
+      .toEqual([expect.objectContaining({ unitId: 'O1_WE_04', since: '2026-10-01', key: 'O1_WE_04|2026-10-01' })]);
+  });
+
+  it('wieder vermietet (auch mit Beginn in der Zukunft): kein Hinweis', () => {
+    const old = { vertrag_id: 'A', einheit_id: unit.einheit_id, start_datum: '2020-01-01', end_datum: '2026-09-30', aktiv: false };
+    expect(load([], storage()).buildVacancyNotices([unit], [old, { vertrag_id: 'B', einheit_id: unit.einheit_id, start_datum: '2026-12-01', aktiv: true }], NOW)).toEqual([]);
+    expect(load([], storage()).buildVacancyNotices([unit], [old, { vertrag_id: 'C', einheit_id: unit.einheit_id, start_datum: '2027-02-01', aktiv: true }], NOW)).toEqual([]);
+  });
+
+  it('nie vermietet: Hinweis ohne Datum', () => {
+    expect(load([], storage()).buildVacancyNotices([unit], [], NOW)).toEqual([expect.objectContaining({ since: '', key: 'O1_WE_04|nie' })]);
+  });
+
+  it('bewusster Leerstand: ausblenden, nach 12 Monaten wieder sichtbar, neue Leerstandsphase sofort sichtbar', () => {
+    const contracts = [{ vertrag_id: 'A', einheit_id: unit.einheit_id, start_datum: '2020-01-01', end_datum: '2026-09-30', aktiv: false }];
+    const local = storage();
+    const service = load(contracts, local);
+    service.dismissVacancy('O1_WE_04|2026-10-01', NOW);
+    expect(service.render).toHaveBeenCalled();
+    expect(service.buildVacancyNotices([unit], contracts, NOW)).toEqual([]);
+    expect(service.buildVacancyNotices([unit], contracts, new Date('2027-11-30T10:00:00Z'))).toEqual([]);
+    expect(service.buildVacancyNotices([unit], contracts, new Date('2027-12-03T10:00:00Z'))).toHaveLength(1);
+    const later = [...contracts, { vertrag_id: 'B', einheit_id: unit.einheit_id, start_datum: '2026-12-01', end_datum: '2027-03-31', aktiv: false }];
+    expect(service.buildVacancyNotices([unit], later, new Date('2027-05-01T10:00:00Z')))
+      .toEqual([expect.objectContaining({ since: '2027-04-01' })]);
   });
 });

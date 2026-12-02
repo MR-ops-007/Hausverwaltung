@@ -10,6 +10,12 @@ für historische Verträge derselben Einheit.
 - Eine Lücke zwischen zwei beendeten bzw. begonnenen Zeiträumen ist ein Hinweis
   (`PERIOD_GAP`), aber kein Schreibfehler. Die Einheit kann in dieser Zeit leer
   gestanden haben.
+  Die Mieteingangs-Übersicht zeigt `PERIOD_GAP` seit 2026-12-02 nicht mehr unter
+  „Datenprüfung erforderlich“ (Entscheidung Product Owner). Stattdessen erscheint
+  aktueller Leerstand als neutraler Hinweis „Leerstand … leer seit …“, nur im laufenden
+  Jahr und nur solange die Einheit weder einen laufenden noch einen künftigen Vertrag hat.
+  Bei bewusstem Leerstand lässt sich der Hinweis ausblenden; er erscheint spätestens nach
+  12 Monaten wieder (gespeichert je Gerät, je Einheit und Leerstandsbeginn).
 - Ein Wechsel innerhalb desselben Monats ist ein Hinweis
   (`MID_MONTH_CHANGE`). Die Zeiträume bleiben gültig, aber eine fachliche Regel
   für anteiliges Soll und gegebenenfalls eine Zwischenablesung ist erforderlich.
