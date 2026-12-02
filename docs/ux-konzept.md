@@ -1,7 +1,7 @@
 # UX-Konzept Hausverwaltung (Entwurf 2026-12-02)
 
-Status: **Entwurf zur Abstimmung mit dem Product Owner.** Nichts davon ist umgesetzt. Die
-Umsetzung beginnt erst nach Freigabe, in kleinen PRs, mit TEST-Abnahme je Paket.
+Status: **Entwurf, Antworten des Product Owners vom 2026-12-02 eingearbeitet (Abschnitt 8).**
+UX-4 ist umgesetzt (PR #85). Die übrigen Pakete folgen in kleinen PRs mit TEST-Abnahme je Paket.
 
 Grundlage: Code-Stand `main` `b799d37` (Backend 4.8.25), Durchsicht im Browser in iPhone-Breite
 (375 px) mit Testdaten, Rückmeldungen des Product Owners aus der Abnahme von P6.8a (PR #81) und
@@ -9,8 +9,14 @@ der UX-Check vom 2026-12-01 (`docs/ux-check-20261201.md`, Pakete UX-1 bis UX-3 e
 
 ## 1. Für wen wir bauen
 
-- **Zwei Menschen, zwei Geräte.** Der Product Owner verwaltet (Rolle `admin`, Desktop und
-  iPhone). Ein weiterer Nutzer ist **über 80** und nutzt die App auf dem iPhone.
+- **Zwei Menschen, drei Geräte.**
+  - Der Product Owner verwaltet (Rolle `admin`) am Desktop und auf dem **iPhone mini**
+    (375 px breit, die engste Ansicht). Er erfasst vorerst auch die Zählerstände.
+  - Ein weiterer Nutzer ist **über 80** und nutzt ein **iPad**. Er soll später die
+    **Mieteingänge** erfassen und verwalten, gegebenenfalls auch Zählerstände. Er merkt sich
+    keine Zugangsdaten oder Passwörter.
+- Geprüft wird deshalb in drei Breiten: iPhone mini (375 px), iPad hoch (768 px) und iPad quer
+  (1024 px).
 - Daraus folgt: Die App muss **ohne Erklärung** bedienbar sein. Jede Unsicherheit („Hat das
   geklappt?“, „Ist das kaputt?“, „Wo muss ich jetzt hin?“) ist ein Fehler der App, nicht des
   Nutzers.
@@ -69,8 +75,10 @@ Vorschlag (vier große Knöpfe, unten fixiert auf dem iPhone, oben am Desktop):
 | **Mieter** | Mieter und Verträge eines Hauses (siehe 4.3) |
 | **Geld** | Mieteingänge, Saldo, Kaution, Kontoauszug |
 
-Je nach Rolle können Knöpfe fehlen (z. B. nur Start und Zähler für eine reine
-Erfassungsrolle). Das hängt am Paket „Rollenmodell überarbeiten“ (ROADMAP).
+Je nach Rolle können Knöpfe fehlen. Für den zweiten Nutzer (Rolle `erfassen`, iPad) sind das
+**Start, Geld und Zähler**; „Mieter“ mit Vertragsänderungen bleibt der Rolle `admin`
+vorbehalten. Das passt zur heutigen Rechteprüfung im Backend: `erfassen` darf Zahlungen und
+Zählerstände speichern, Vertragsänderungen nur `admin`.
 
 ### 4.2 Startseite „Was ist zu tun?“
 
@@ -128,12 +136,33 @@ Aufgabenansicht höchstens einer bis zwei.
   3 Einträge warten“).
 - Ladezeiten, Backend-Version und lokale Daten nur hinter „ⓘ“.
 
-### 4.7 Zugangsschlüssel
+### 4.7 Zugangsschlüssel: einmal einrichten, dann nie mehr tippen
 
-Vorschlag: **einmal „Bearbeiten freischalten“** im Kopf (Schloss-Symbol), gilt bis zum Schließen
-der App, danach zeigen alle Speichern-Knöpfe normal. Ohne Freischaltung zeigen sie „Zum Speichern
-zuerst freischalten“ und öffnen bei Tipp die Freischaltung. Das ersetzt die Schlüsselfelder an
-jedem Formular (B6). Fachlich bleibt der Schlüssel ein eigener Schutz für Vertragsänderungen.
+**Heute** gibt es zwei Schlüssel:
+
+1. **Geräteschlüssel** (Rolle `admin` oder `erfassen`): wird einmal abgefragt und bleibt auf dem
+   Gerät gespeichert. Jedes Gerät kann einen eigenen Schlüssel bekommen und einzeln gesperrt
+   werden (Script Properties).
+2. **Vertragsschlüssel** (`CONTRACT_WRITE_TOKEN`): zusätzlich für Vertragsänderungen; Feld an
+   jedem Vertragsformular, gilt nur bis zum Neuladen. Das ist der lästige Teil.
+
+**Vorschlag (Antwort 3):**
+
+- **Zweiter Nutzer (iPad):** Der Product Owner richtet das iPad **einmal** ein (Geräteschlüssel
+  mit Rolle `erfassen` eingeben, fertig). Danach öffnet der zweite Nutzer die App über das Symbol
+  auf dem Home-Bildschirm und muss nie etwas eintippen. Den Vertragsschlüssel braucht er nicht.
+- **Product Owner:** „Vertragsänderungen auf diesem Gerät freischalten“ einmal je Gerät. Der
+  Vertragsschlüssel wird dann wie der Geräteschlüssel lokal gespeichert; alle Schlüsselfelder an
+  den Formularen entfallen. Im ⓘ-Bereich gibt es „Auf diesem Gerät abmelden“.
+- **Face ID / Touch ID (Stufe 2, optional):** Vor einer Vertragsänderung fragt die App per
+  Passkey (WebAuthn) nach Face ID oder Touch ID, dann wird der gespeicherte Schlüssel verwendet.
+  Kein Passwort, nichts zu merken. Einschränkung, ehrlich gesagt: Das ist eine **Sperre auf dem
+  Gerät**, die verhindert, dass jemand am entsperrten iPhone/iPad versehentlich oder unbefugt
+  Verträge ändert. Das Backend prüft weiterhin den Schlüssel, nicht das Gesicht; eine echte
+  Passkey-Prüfung im Apps-Script-Backend wäre deutlich mehr Aufwand und ist nicht geplant.
+  Der Passkey hängt an der Adresse der App; ändert sie sich, wird er neu eingerichtet.
+- Ohne Freischaltung zeigen Vertrags-Speicherknöpfe „Zum Speichern zuerst freischalten“ und
+  öffnen bei Tipp die Freischaltung (nie ein Klick ins Leere).
 
 ## 5. Gemeinsame Bausteine
 
@@ -164,30 +193,39 @@ auftaucht.
 | **P7.1 CSV-Monatsparser** | Geld → Kontoauszug | Vorschlag je Buchung mit Begründung („erkannt aus ‚Miete Februar 2026‘“), Annehmen/Ändern je Zeile. |
 | **P6.4 Zahlungsfristen** | Vertragsdaten | Feiertage automatisch, Anzeige „Fällig am 05.01.2027 (3. Werktag)“. |
 | **Leerstand im Backend** | Startseite, Mieter | „Bewusst leer bis …“ geräteübergreifend; Karte verschwindet für alle. |
-| **Rollenmodell** | Navigation | Erfassungsrolle sieht nur Start und Zähler; große Schrift als Standard. |
-| **P1.2b Geräte-Abnahme** | – | Schlüssel bleibt auf dem iPhone erhalten; Abnahme mit beiden Nutzern. |
+| **Rollenmodell** | Navigation | Rolle `erfassen` (iPad) sieht Start, Geld und Zähler; Vertragsänderungen nur `admin`. |
+| **P1.2b Geräte-Abnahme** | – | Schlüssel bleibt auf iPhone und iPad erhalten; Abnahme mit beiden Nutzern auf ihren Geräten. |
 | **P3 Heizöl / P4 Soll-Ist** | Zähler → „Verlauf ansehen“ | Schätzungen sichtbar als Schätzung (gestrichelt, Wort „geschätzt“). |
 
 ## 7. Umsetzung in Paketen (Vorschlag)
 
 | Paket | Inhalt | Größe |
 | --- | --- | --- |
-| **UX-4 Keine Browser-Dialoge** | Bausteine `notify`, `confirmInline`, `askInline`; alle 22 Stellen umstellen; Test gegen `alert/confirm/prompt` | klein–mittel, nur Frontend |
-| **UX-5 Kopf und Lesbarkeit** | Kopfbereich entschlacken (4.6), Schriftgrößen und Klickflächen (Grundsatz 4) | klein, nur Frontend |
-| **UX-6 Vertragsseite neu** | Vertragskarte + Aufgabenansichten (4.3), Verlauf als eigene Ansicht, Freischalten (4.7) | mittel–groß, nur Frontend |
+| **UX-4 Keine Browser-Dialoge** ✅ | Baustein `pageDialog` (`notify`, `confirm`, `ask`, `choose`); alle 21 Aufrufe umgestellt; Test gegen `alert/confirm/prompt` | erledigt, PR #85 |
+| **UX-5 Kopf und Lesbarkeit** | Kopfbereich entschlacken (4.6), Klickflächen (Grundsatz 4), Schalter „Große Schrift“ im ⓘ-Bereich, Ansicht für iPad (768/1024 px) | klein, nur Frontend |
+| **UX-6 Vertragsseite neu** | Vertragskarte + Aufgabenansichten (4.3), Verlauf als eigene Ansicht, Vertragsschlüssel einmal je Gerät (4.7); Face ID als eigener kleiner Schritt danach | mittel–groß, nur Frontend |
 | **UX-7 Startseite** | „Was ist zu tun?“ (4.2) und neue Navigation (4.1) | mittel, Frontend; evtl. ein Lese-View im Backend |
 | danach | Roadmap-Pakete aus Abschnitt 6 im neuen Rahmen | – |
 
-Jedes Paket: lokaler Testlink vor TEST, Durchklicken in iPhone-Breite mit Checkliste
+Reihenfolge bestätigt: UX-5 → UX-6 → UX-7, danach P6.8b/c.
+
+Jedes Paket: lokaler Testlink vor TEST, Durchklicken in iPhone-mini- und iPad-Breite mit Checkliste
 (Grundsätze 1–8), TEST-Abnahme durch den Product Owner, wenn möglich auch durch den zweiten
 Nutzer.
 
-## 8. Offene Fragen an den Product Owner
+## 8. Antworten des Product Owners (2026-12-02)
 
-1. **Wer nutzt welche Bereiche?** Erfasst der Nutzer über 80 nur Zählerstände, oder auch
-   Mieteingänge? Davon hängen Navigation (4.1) und Rollenmodell ab.
-2. **Startseite (4.2):** Soll sie die erste Ansicht nach dem Öffnen sein?
-3. **Zugangsschlüssel (4.7):** Einmal freischalten statt Feld an jedem Formular – einverstanden?
-4. **Reihenfolge:** UX-4 → UX-5 → UX-6 → UX-7 vor P6.8b/c, oder P6.8c dazwischen?
-5. **Schriftgröße:** Grundschrift 18 px als Standard für alle, oder umschaltbar („Große
-   Schrift“)?
+1. **Wer nutzt was?** Zählerstände erfasst vorerst der Product Owner (iPhone mini), später
+   gegebenenfalls der zweite Nutzer. Der zweite Nutzer (über 80, **iPad**) soll die
+   **Mieteingänge** erfassen und verwalten. → Abschnitte 1, 4.1, Rollenmodell.
+2. **Startseite als erste Ansicht?** Noch offen, siehe Rückfrage unten.
+3. **Zugangsschlüssel:** Ja – einmal freischalten bzw. lokal gespeicherter Schlüssel, gern mit
+   Face ID / Touch ID; der zweite Nutzer merkt sich keine Zugangsdaten. → Abschnitt 4.7.
+4. **Reihenfolge:** UX-4 → UX-5 → UX-6 → UX-7 vor P6.8b/c.
+5. **Schrift:** Kein dringendes Thema; ein Schalter „Große Schrift“ ist eine gute Idee. → UX-5.
+
+**Rückfrage zu 2:** Gemeint ist, was nach dem Öffnen der App als Erstes erscheint. Heute ist
+das die Hausauswahl für Zählerstände. Vorschlag: die Seite „Was ist zu tun?“ (4.2), auf der
+fällige Zähler genauso mit einem Tipp erreichbar sind („Jetzt ablesen“), dazu fehlende
+Mieteingänge und anstehende Mietänderungen. Alternative: je Rolle verschieden (`admin` startet
+bei „Was ist zu tun?“, `erfassen` direkt bei „Geld“).
