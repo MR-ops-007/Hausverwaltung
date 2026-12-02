@@ -389,7 +389,7 @@ const paymentUiService = {
   },
 
   VACANCY_DISMISS_KEY: 'hv_leerstand_ausgeblendet',
-  VACANCY_DISMISS_DAYS: 365,
+  VACANCY_DISMISS_MONTHS: 12,
 
   /**
    * Aktueller Leerstand je Einheit als neutraler Hinweis: Einheit ohne laufenden und ohne künftigen
@@ -428,12 +428,13 @@ const paymentUiService = {
     } catch (error) { return {}; }
   },
 
-  /** Ausgeblendet gilt höchstens 12 Monate; danach erscheint der Hinweis wieder. */
+  /** Ausgeblendet gilt bis zum selben Tag 12 Kalendermonate später; danach erscheint der Hinweis wieder. */
   isVacancyDismissed(key, now = new Date()) {
-    const at = this.vacancyDismissals()[key];
-    if (!at) return false;
-    const age = (now.getTime() - new Date(at).getTime()) / (24 * 60 * 60 * 1000);
-    return Number.isFinite(age) && age >= 0 && age < this.VACANCY_DISMISS_DAYS;
+    const at = new Date(this.vacancyDismissals()[key] || '');
+    if (Number.isNaN(at.getTime()) || at.getTime() > now.getTime()) return false;
+    const until = new Date(at.getTime());
+    until.setUTCMonth(until.getUTCMonth() + this.VACANCY_DISMISS_MONTHS);
+    return now.getTime() < until.getTime();
   },
 
   /** „Bewusster Leerstand“: Hinweis für diese Leerstandsphase auf diesem Gerät ausblenden. */

@@ -1688,8 +1688,8 @@ describe('paymentUiService Leerstand als Hinweis', () => {
     service.dismissVacancy('O1_WE_04|2026-10-01', NOW);
     expect(service.render).toHaveBeenCalled();
     expect(service.buildVacancyNotices([unit], contracts, NOW)).toEqual([]);
-    expect(service.buildVacancyNotices([unit], contracts, new Date('2027-11-30T10:00:00Z'))).toEqual([]);
-    expect(service.buildVacancyNotices([unit], contracts, new Date('2027-12-03T10:00:00Z'))).toHaveLength(1);
+    expect(service.buildVacancyNotices([unit], contracts, new Date('2027-12-02T09:59:00Z'))).toEqual([]);
+    expect(service.buildVacancyNotices([unit], contracts, new Date('2027-12-02T10:00:00Z'))).toHaveLength(1);
     const later = [...contracts, { vertrag_id: 'B', einheit_id: unit.einheit_id, start_datum: '2026-12-01', end_datum: '2027-03-31', aktiv: false }];
     expect(service.buildVacancyNotices([unit], later, new Date('2027-05-01T10:00:00Z')))
       .toEqual([expect.objectContaining({ since: '2027-04-01' })]);

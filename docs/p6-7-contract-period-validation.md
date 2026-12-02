@@ -15,7 +15,7 @@ für historische Verträge derselben Einheit.
   aktueller Leerstand als neutraler Hinweis „Leerstand … leer seit …“, nur im laufenden
   Jahr und nur solange die Einheit weder einen laufenden noch einen künftigen Vertrag hat.
   Bei bewusstem Leerstand lässt sich der Hinweis ausblenden; er erscheint spätestens nach
-  12 Monaten wieder (gespeichert je Gerät, je Einheit und Leerstandsbeginn).
+  12 Kalendermonaten wieder (gespeichert je Gerät, je Einheit und Leerstandsbeginn).
 - Ein Wechsel innerhalb desselben Monats ist ein Hinweis
   (`MID_MONTH_CHANGE`). Die Zeiträume bleiben gültig, aber eine fachliche Regel
   für anteiliges Soll und gegebenenfalls eine Zwischenablesung ist erforderlich.

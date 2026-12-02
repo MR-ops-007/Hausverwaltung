@@ -108,6 +108,9 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
   `field` und `zaehler_id` zurückgeben; die App markiert dann das Eingabefeld des Zählers
   (Oberfläche seit 4.8.23 vorbereitet und getestet). Abnahme mit einem echten Fehlerfall in TEST
   (Review PR #79).
+- **Leerstand geräteübergreifend bestätigen:** „Bewusster Leerstand“ statt im Gerät (`localStorage`)
+  im Backend speichern, je Einheit und Leerstandsbeginn mit `bestaetigt_am` und `wiedervorlage_ab`
+  (Kalenderdatum, Standard 12 Monate). Seit PR #82 gilt das Ausblenden je Gerät (Review PR #82).
 - **Technische Pflege (P5):** Sheets-Spalte `monat` dauerhaft als Text `YYYY-MM`;
   Matrix-Skript `--explain`; Cache-Busting über zentrale Asset-Version; verbleibende
   `innerHTML`-Ausgaben auf Escaping prüfen; ungenutzte Dateien `js/app.js` und
