@@ -96,8 +96,8 @@ vorbehalten.
 | --- | :-: | :-: | --- |
 | Zähler lesen und erfassen | ja | ja | |
 | Mieteingänge lesen und erfassen | ja | ja | Kernaufgabe des zweiten Nutzers |
-| Zahlung stornieren | ja | ja | heute erlaubt; **Entscheidung nötig**, ob es so bleibt |
-| Mieterhöhungsprüfung abschließen | ja | ja | heute erlaubt; **Entscheidung nötig** |
+| Zahlung stornieren | ja | ja | bleibt so (Entscheidung 2026-12-02) |
+| Mieterhöhungsprüfung abschließen | ja | ja | bleibt so (Entscheidung 2026-12-02) |
 | Verträge ändern, Miete ändern, Index | ja | nein | Backend prüft |
 | Mieterwechsel, Neuvermietung | ja | nein | Backend prüft |
 | Rücksicherung, Diagnose | ja | nein | nur im ⓘ-Bereich |
@@ -291,8 +291,8 @@ umgestellte Bereich im Browser durchgeklickt.
 | danach | Roadmap-Pakete aus Abschnitt 6 im neuen Rahmen | – |
 
 Reihenfolge bestätigt: UX-5 → UX-6 → UX-7, danach P6.8b/c.
-Vor Beginn von UX-6 müssen die Zustandsregeln der Freischaltung (4.7) und die offenen Punkte der
-Rollenmatrix (4.1) entschieden sein; vor UX-7 das Aufgabenmodell (4.2).
+Rollenmatrix (4.1) bestätigt. Vor Beginn von UX-6 sind die Zustandsregeln der Freischaltung (4.7)
+zu bestätigen; vor UX-7 das Aufgabenmodell (4.2).
 
 Jedes Paket: lokaler Testlink vor TEST, Durchklicken in iPhone-mini- und iPad-Breite mit Checkliste
 (Grundsätze 1–8), TEST-Abnahme durch den Product Owner, wenn möglich auch durch den zweiten
@@ -316,9 +316,9 @@ Nutzer.
 | Widerspruch bei der Dauer von Fehlermeldungen | Vereinheitlicht: Fehler und Warnungen bleiben (Grundsatz 6, Abschnitt 5); in UX-4 bereits so gebaut. |
 | Aufgabenmodell der Startseite | Drei Bereiche, Erledigt-Regel, Begrenzung, Mieterhöhung nur als Information (4.2). |
 | Kontextregeln für Aufgabenansichten | Titel mit Kontext, Browser-Zurück, Position, ungespeicherte Eingaben (4.3). |
-| Rollenmatrix | Vorläufige Matrix nach heutigem Backend (4.1); zwei Punkte zur Entscheidung offen. |
+| Rollenmatrix | Matrix nach heutigem Backend (4.1); vom Product Owner bestätigt. |
 | Zustandsregeln der Freischaltung | Vorschlag in 4.7; vor UX-6 zu bestätigen. |
 | Rückfrage nach Risiko statt bei jeder Eingabe | Vier Stufen (Grundsatz 7). |
 | Technische Leitplanken für Handy | Neuer Abschnitt 4.8, zusätzliche Prüfbreiten. |
 | UX-4 eher mittel; Test robuster | Größe angepasst; der Test ignoriert Kommentare und Testdateien, Bereiche wurden im Browser durchgeklickt. Eine echte AST-Prüfung bringt bei vanilla JS ohne Build wenig zusätzlich und ist nicht geplant. |
-| Reihenfolge: P6.8c vor UX-6 | Abweichend von der bestätigten Reihenfolge; **Entscheidung des Product Owners nötig.** Für P6.8c zuerst: die Fachlogik ist fertig, und UX-6 kennt alle Aufgabenansichten. Für die bisherige Reihenfolge: Index und Staffel werden gleich als eigene Aufgabenansicht gebaut statt erst in die lange Vertragsseite und danach umgezogen. |
+| Reihenfolge: P6.8c vor UX-6 | Abgelehnt: Die bestätigte Reihenfolge bleibt (UX-5 → UX-6 → UX-7, danach P6.8b/c). Index und Staffel werden so gleich als Aufgabenansicht gebaut. |
