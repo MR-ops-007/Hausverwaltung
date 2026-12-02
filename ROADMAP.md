@@ -107,26 +107,15 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
   Überlaufklassifikation prüfen.
 - **Datenqualität:** Leerstand und Defekt als getrennte Zustände; Korrekturprotokoll um
   Benutzer/Rolle erweitern, sobald mehrere Personen erfassen.
-- **Editor-Auswahlliste für die übrigen Backend-Dateien:** wie in 4.8.22 für das frühere
-  `Code.gs` auch in `Contracts.gs`, `RentIncreaseReviews.gs`, `Restore.gs` und
-  `StandIdMigration.gs` interne Funktionen mit `_` kennzeichnen und die erlaubten
-  Editor-Funktionen in `tests/backend-files.test.js` aufnehmen (Review PR #77).
-- **Zählerstand-Fehler mit Feldbezug im Backend:** `writeZaehlerstaende_` soll bei Eingabefehlern
-  `field` und `zaehler_id` zurückgeben; die App markiert dann das Eingabefeld des Zählers
-  (Oberfläche seit 4.8.23 vorbereitet und getestet). Abnahme mit einem echten Fehlerfall in TEST
-  (Review PR #79).
+- **Editor-Auswahlliste für `Contracts.gs` und `SheetDates.js`:** nach P6.8a (PR #81) als eigener
+  kleiner Schritt; die übrigen Dateien sind seit 4.8.25 umgestellt. Abnahme des Zählerstand-Feldbezugs
+  (4.8.25) mit einem echten Fehlerfall in TEST.
 - **Leerstand geräteübergreifend bestätigen:** „Bewusster Leerstand“ statt im Gerät (`localStorage`)
   im Backend speichern, je Einheit und Leerstandsbeginn mit `bestaetigt_am` und `wiedervorlage_ab`
   (Kalenderdatum, Standard 12 Monate). Seit PR #82 gilt das Ausblenden je Gerät (Review PR #82).
 - **Technische Pflege (P5):** Sheets-Spalte `monat` dauerhaft als Text `YYYY-MM`;
-  Matrix-Skript `--explain`; Cache-Busting über zentrale Asset-Version; verbleibende
-  `innerHTML`-Ausgaben auf Escaping prüfen; ungenutzte Dateien `js/app.js` und
-  `js/ui/navigation.js` entfernen; Dependabot; Node-/Toolchain-Upgrade getrennt prüfen.
-- **Datumsregel in der Oberfläche vervollständigen:** die älteren Datumshelfer in `ui-service.js`
-  (`parseGermanDate`, `formatGermanDateOnly`, Verbrauchszeiträume, Jahresableitung aus
-  Zählerständen) auf `sheetDates` umstellen und `SheetDates.js` von der Laufzeit-Zeitzone lösen.
-  Unter der Betriebsannahme Europe/Berlin kein Fehler, nur ein Randfall für Geräte in anderen
-  Zeitzonen (Review PR #75, vom Product Owner als nicht blockierend eingestuft).
+  Matrix-Skript `--explain`; Cache-Busting über zentrale Asset-Version; `innerHTML` in
+  `contract-ui.js`, `payment-ui.js` nach P6.8a prüfen; Dependabot; Node-/Toolchain-Upgrade getrennt prüfen.
 - **Manueller QA-Rest:** expliziter Abbruchpfad der Dublettenwarnung (native `confirm()`-Dialoge
   sind in der Browser-Automation nicht prüfbar).
 

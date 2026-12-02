@@ -11,41 +11,25 @@ const uiService = {
     Object.assign(el.style, styles);
   },
 
+  /**
+   * Zeitpunkt in Millisekunden oder 0. Datumsregel aus apps-script/SheetDates.js: Text ohne Zone
+   * gilt als Uhrzeit in Europe/Berlin, ISO-Zeitpunkte (UTC, aus Sheets-Datumszellen im JSON)
+   * bleiben derselbe Zeitpunkt. Andere Formen liest wie bisher Date.parse.
+   */
   parseGermanDate(value) {
     if (!value) return 0;
 
-    if (value instanceof Date) {
-      return value.getTime();
-    }
+    const date = sheetDates.parse(value);
+    if (date) return date.getTime();
+    if (value instanceof Date) return 0;
 
-    const text = String(value).trim();
-
-    const match = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/);
-
-    if (match) {
-      const [, day, month, year, hour = '0', minute = '0'] = match;
-
-      return new Date(
-        Number(year),
-        Number(month) - 1,
-        Number(day),
-        Number(hour),
-        Number(minute)
-      ).getTime();
-    }
-
-    const fallback = Date.parse(text);
+    const fallback = Date.parse(String(value).trim());
     return Number.isFinite(fallback) ? fallback : 0;
   },
 
+  /** `dd.MM.yyyy HH:mm` in Europe/Berlin (Zeitstempel neuer Zählerstände). */
   formatGermanTimestamp(date = new Date()) {
-    const day = String(date.getDate()).padStart(2, '0');
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const year = date.getFullYear();
-    const hour = String(date.getHours()).padStart(2, '0');
-    const minute = String(date.getMinutes()).padStart(2, '0');
-
-    return `${day}.${month}.${year} ${hour}:${minute}`;
+    return sheetDates.display(date, 'timestamp');
   },
 
   formatReadingTimestamp(value) {
@@ -57,15 +41,12 @@ const uiService = {
       return String(value);
     }
 
-    if (/^\d{4}-\d{2}-\d{2}T/.test(String(value))) {
-      const parts = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin',
-        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-        .formatToParts(new Date(timestamp));
-      const part = type => parts.find(item => item.type === type).value;
-      return `${part('day')}.${part('month')}.${part('year')} ${part('hour')}:${part('minute')}`;
-    }
-
     return this.formatGermanTimestamp(new Date(timestamp));
+  },
+
+  /** Kalenderjahr eines Zeitpunkts (Millisekunden oder Date) in Europe/Berlin. */
+  berlinYear(value) {
+    return Number(sheetDates.dateKey(value instanceof Date ? value : new Date(value)).slice(0, 4));
   },
 
   getZaehlerLabel(zaehler) {
@@ -559,14 +540,14 @@ const uiService = {
       (Array.isArray(dataService.state.zaehlerstaende) ? dataService.state.zaehlerstaende : [])
         .map(reading => {
           const timestamp = this.parseGermanDate(reading.zeitstempel);
-          return timestamp ? String(new Date(timestamp).getFullYear()) : '';
+          return timestamp ? String(this.berlinYear(timestamp)) : '';
         })
         .filter(Boolean)
         .forEach(year => years.add(year));
     }
 
     if (years.size === 0) {
-      years.add(String(new Date().getFullYear()));
+      years.add(String(this.berlinYear(new Date())));
     }
 
     return Array.from(years).sort((a, b) => Number(b) - Number(a));
@@ -886,8 +867,11 @@ const uiService = {
     };
   },
 
+  /** Letzte Millisekunde des Monats in Europe/Berlin (monthIndex 0–11). */
   getMonthEndDate(year, monthIndex) {
-    return new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
+    const nextYear = monthIndex >= 11 ? year + 1 : year;
+    const nextMonth = monthIndex >= 11 ? 1 : monthIndex + 2;
+    return new Date(sheetDates.instant(nextYear, nextMonth, 1).getTime() - 1);
   },
 
   getConsumptionMonthRowDateRange(row) {
@@ -905,16 +889,16 @@ const uiService = {
 
     if (month) {
       return {
-        start: new Date(month.year, month.month - 1, 1),
+        start: sheetDates.instant(month.year, month.month, 1),
         end: this.getMonthEndDate(month.year, month.month - 1)
       };
     }
 
     const year = Number(row && row.jahr);
 
-    if (Number.isFinite(year)) {
+    if (Number.isInteger(year) && year > 0) {
       return {
-        start: new Date(year, 0, 1),
+        start: sheetDates.instant(year, 1, 1),
         end: this.getMonthEndDate(year, 11)
       };
     }
@@ -925,19 +909,13 @@ const uiService = {
     };
   },
 
+  /** `dd.MM.yyyy` in Europe/Berlin oder '' (Datumsregel aus apps-script/SheetDates.js). */
   formatGermanDateOnly(value) {
-    const timestamp = value instanceof Date
-      ? value.getTime()
-      : this.parseGermanDate(value);
+    const timestamp = this.parseGermanDate(value);
 
     if (!timestamp) return '';
 
-    const date = new Date(timestamp);
-    const day = String(date.getDate()).padStart(2, '0');
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const year = date.getFullYear();
-
-    return `${day}.${month}.${year}`;
+    return sheetDates.display(new Date(timestamp), 'date');
   },
 
   getConsumptionPeriodDisplay(row, monthRows) {
@@ -986,11 +964,11 @@ const uiService = {
     }
 
     const today = new Date();
-    const isCurrentYear = year === today.getFullYear();
-    const yearStart = new Date(year, 0, 1);
+    const isCurrentYear = year === this.berlinYear(today);
+    const yearStart = sheetDates.instant(year, 1, 1);
     const yearEnd = isCurrentYear ? today : this.getMonthEndDate(year, 11);
     const tenantStart = this.getActiveTenantStartDate(row);
-    const start = tenantStart && tenantStart.getFullYear() === year && tenantStart > yearStart
+    const start = tenantStart && this.berlinYear(tenantStart) === year && tenantStart > yearStart
       ? tenantStart
       : yearStart;
 
@@ -1384,7 +1362,7 @@ const uiService = {
 
     const hasRawReadings = Array.isArray(readings) && readings.some(reading => this.toDashboardNumber(reading.wert) !== null);
     const selectedYearNumber = Number(selectedYear);
-    const currentYear = now instanceof Date ? now.getFullYear() : new Date(now).getFullYear();
+    const currentYear = this.berlinYear(now instanceof Date ? now : new Date(now));
     const staleCutoff = (now instanceof Date ? now : new Date(now)).getTime()
       - this.CONSUMPTION_STALE_READING_DAYS * 86400000;
 
@@ -2146,7 +2124,7 @@ const uiService = {
       });
 
       btn.onclick = () => uiService.selectObject(objId);
-      btn.innerHTML = `<strong>${name}</strong><br><small style="opacity:0.8">ID: ${objId}</small>`;
+      btn.innerHTML = `<strong>${this.escapeHtml(name)}</strong><br><small style="opacity:0.8">ID: ${this.escapeHtml(objId)}</small>`;
 
       container.appendChild(btn);
     });
@@ -2166,7 +2144,7 @@ const uiService = {
         ← Zurück zur Auswahl
       </button>
 
-      <h3 style="margin-bottom:15px;">Objekt: ${objId}</h3>
+      <h3 style="margin-bottom:15px;">Objekt: ${this.escapeHtml(objId)}</h3>
     `;
 
     dataService.getUnitsByObject(objId).forEach(unit => {
@@ -2270,10 +2248,10 @@ const uiService = {
 
             return `
               <div style="padding:10px; border:1px solid ${theme.border}; border-left:6px solid ${theme.accent}; border-radius:8px; background:${theme.background};">
-                <label for="input-${z.zaehler_id}" style="font-size:0.8rem;">${this.escapeHtml(label)}</label>
+                <label for="input-${this.escapeHtml(z.zaehler_id)}" style="font-size:0.8rem;">${this.escapeHtml(label)}</label>
                 ${locationHtml}
                 ${latestReadingHtml}
-                <input type="number" id="input-${z.zaehler_id}" step="0.01" style="width:100%;">
+                <input type="number" id="input-${this.escapeHtml(z.zaehler_id)}" step="0.01" style="width:100%;">
               </div>`;
           }).join('')}
         </div>`

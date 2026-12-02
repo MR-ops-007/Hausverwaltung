@@ -1,6 +1,6 @@
 /**
  * HAUSVERWALTUNG - BACKEND
- * Version: 4.8.24
+ * Version: 4.8.25
  * Stand: 2026-12-02
  * Deploy-Status und Historie: CHANGELOG.md im Repository
  *
@@ -176,6 +176,11 @@
  *   Änderungen; Mietbeträge nicht mehr über VERTRAG_AKTUALISIEREN; täglicher Trigger
  *   applyDueRentChanges() (Mietaenderungen.gs) übernimmt fällige geplante Änderungen
  *
+ * Änderungen seit v4.8.25:
+ * - Technische Pflege: interne Funktionen weiterer Dateien enden auf `_`; ungültige oder negative
+ *   Zählerstände werden mit Feldbezug abgelehnt; SheetDates rechnet Berlin-Zeit über Intl
+ * - Von Hand im Editor ausgeführte Funktionen schreiben ihr Ergebnis ins Ausführungsprotokoll
+ *
  * Dateien des Backends (gemeinsamer globaler Scope):
  * - Code.gs: Web-App (doGet/doPost), Zugang, Wartungssperre, Lese-Views, gemeinsame Helfer
  * - Datenstand.gs: Datenstand-Stempel, Zwischenspeicher, onEdit
@@ -186,7 +191,7 @@
  * - Wartung.gs: einmalige Wartungsfunktionen; Restore.gs: Rücksicherung
  * - SheetDates.js, ContractService.js, PaymentRules.js: auch im Browser genutzt
  */
-const BACKEND_VERSION = "4.8.24";
+const BACKEND_VERSION = "4.8.25";
 
 function sendJSON_(obj) {
   return ContentService
@@ -493,7 +498,7 @@ function doPost(e) {
     }
 
     if (payload.typ === 'MIETERHOEHUNG_PRUEFUNG_SPEICHERN') {
-      return sendJSON_(handleRentIncreaseReviewWrite(ss, payload, principal));
+      return sendJSON_(handleRentIncreaseReviewWrite_(ss, payload, principal));
     }
 
     if (BACKEND_ACTION_TYPES.indexOf(payload.typ) !== -1) {

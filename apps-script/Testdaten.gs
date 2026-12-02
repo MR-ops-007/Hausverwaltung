@@ -671,7 +671,7 @@ function deactivateObsoleteLokShortCodeMeters_(sheet) {
   return changedRows;
 }
 
-function ensureProdTestData() {
+function ensureProdTestData_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const seed = getProdTestSeedData_();
 
@@ -704,6 +704,13 @@ function ensureProdTestData() {
     created: created,
     message: "Prod-Testdaten geprueft/angelegt"
   };
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function ensureProdTestData() {
+  const result = ensureProdTestData_.apply(null, arguments);
+  console.log('ensureProdTestData – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }
 
 function ensureLokStructureData() {

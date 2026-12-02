@@ -1,22 +1,22 @@
 const RENT_INCREASE_REVIEW_SHEET_NAME = 'MieterhöhungsPrüfungen';
 
-function rentIncreaseReviewError(code, message) {
+function rentIncreaseReviewError_(code, message) {
   const error = new Error(message);
   error.code = code;
   return error;
 }
 
-function rentIncreaseReviewDate(value) {
+function rentIncreaseReviewDate_(value) {
   return Utilities.formatDate(value, 'Europe/Berlin', 'yyyy-MM-dd');
 }
 
-function rentIncreaseReviewTimestamp(value) {
+function rentIncreaseReviewTimestamp_(value) {
   return Utilities.formatDate(value, 'Europe/Berlin', 'yyyy-MM-dd HH:mm:ss');
 }
 
-function addRentIncreaseReviewMonths(dateText, months) {
+function addRentIncreaseReviewMonths_(dateText, months) {
   const match = String(dateText || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) throw rentIncreaseReviewError('RENT_REVIEW_DATE_INVALID', 'Wiedervorlage konnte nicht berechnet werden.');
+  if (!match) throw rentIncreaseReviewError_('RENT_REVIEW_DATE_INVALID', 'Wiedervorlage konnte nicht berechnet werden.');
   const year = Number(match[1]);
   const month = Number(match[2]) - 1;
   const day = Number(match[3]);
@@ -26,65 +26,65 @@ function addRentIncreaseReviewMonths(dateText, months) {
   return [target.getUTCFullYear(), String(target.getUTCMonth() + 1).padStart(2, '0'), String(safeDay).padStart(2, '0')].join('-');
 }
 
-function normalizeRentIncreaseReviewResurface(value, completedDate, now) {
+function normalizeRentIncreaseReviewResurface_(value, completedDate, now) {
   const text = String(value || '').trim();
-  if (!text) return addRentIncreaseReviewMonths(completedDate, 12);
+  if (!text) return addRentIncreaseReviewMonths_(completedDate, 12);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) {
-    throw rentIncreaseReviewError('RENT_REVIEW_DATE_INVALID', 'Wiedervorlage muss ein gültiges Datum sein.');
+    throw rentIncreaseReviewError_('RENT_REVIEW_DATE_INVALID', 'Wiedervorlage muss ein gültiges Datum sein.');
   }
   const candidate = new Date(text + 'T00:00:00Z');
-  if (!Number.isFinite(candidate.getTime()) || rentIncreaseReviewDate(candidate) !== text) {
-    throw rentIncreaseReviewError('RENT_REVIEW_DATE_INVALID', 'Wiedervorlage muss ein gültiges Kalenderdatum sein.');
+  if (!Number.isFinite(candidate.getTime()) || rentIncreaseReviewDate_(candidate) !== text) {
+    throw rentIncreaseReviewError_('RENT_REVIEW_DATE_INVALID', 'Wiedervorlage muss ein gültiges Kalenderdatum sein.');
   }
-  const today = rentIncreaseReviewDate(now);
+  const today = rentIncreaseReviewDate_(now);
   if (text < today) {
-    throw rentIncreaseReviewError('RENT_REVIEW_DATE_INVALID', 'Wiedervorlage darf nicht in der Vergangenheit liegen.');
+    throw rentIncreaseReviewError_('RENT_REVIEW_DATE_INVALID', 'Wiedervorlage darf nicht in der Vergangenheit liegen.');
   }
   return text;
 }
 
-function rentIncreaseReviewSheet(ss) {
+function rentIncreaseReviewSheet_(ss) {
   const sheet = ss.getSheetByName(RENT_INCREASE_REVIEW_SHEET_NAME);
-  if (!sheet) throw rentIncreaseReviewError('RENT_REVIEW_SCHEMA_MISSING', 'Mieterhöhungsprüfungen sind im Backend noch nicht eingerichtet.');
+  if (!sheet) throw rentIncreaseReviewError_('RENT_REVIEW_SCHEMA_MISSING', 'Mieterhöhungsprüfungen sind im Backend noch nicht eingerichtet.');
   const rows = sheet.getDataRange().getValues();
-  if (!rows.length) throw rentIncreaseReviewError('RENT_REVIEW_SCHEMA_MISSING', 'MieterhöhungsPrüfungen enthält keine Kopfzeile.');
+  if (!rows.length) throw rentIncreaseReviewError_('RENT_REVIEW_SCHEMA_MISSING', 'MieterhöhungsPrüfungen enthält keine Kopfzeile.');
   const headers = rows[0].map(String);
   contractService.rentIncreaseReviewHeaders.forEach(header => {
-    if (headers.indexOf(header) < 0) throw rentIncreaseReviewError('RENT_REVIEW_SCHEMA_MISSING', 'Spalte fehlt: ' + header);
+    if (headers.indexOf(header) < 0) throw rentIncreaseReviewError_('RENT_REVIEW_SCHEMA_MISSING', 'Spalte fehlt: ' + header);
   });
   return { sheet, headers, rows };
 }
 
-function handleRentIncreaseReviewWrite(ss, payload, principal) {
+function handleRentIncreaseReviewWrite_(ss, payload, principal) {
   if (!principal || ['admin', 'erfassen'].indexOf(principal.role) < 0) {
-    throw rentIncreaseReviewError('FORBIDDEN', 'Dieser Prüfstatus ist für das angemeldete Gerät nicht freigegeben.');
+    throw rentIncreaseReviewError_('FORBIDDEN', 'Dieser Prüfstatus ist für das angemeldete Gerät nicht freigegeben.');
   }
   const contractId = String(payload.vertrag_id || '').trim();
   const signature = String(payload.signatur || '').trim();
   const action = String(payload.aktion || 'ABSCHLIESSEN').trim().toUpperCase();
-  if (!contractId) throw rentIncreaseReviewError('RENT_REVIEW_CONTRACT_MISSING', 'Vertrag für Prüfabschluss fehlt.');
+  if (!contractId) throw rentIncreaseReviewError_('RENT_REVIEW_CONTRACT_MISSING', 'Vertrag für Prüfabschluss fehlt.');
   if (!['ABSCHLIESSEN', 'WIEDER_OEFFNEN'].includes(action)) {
-    throw rentIncreaseReviewError('RENT_REVIEW_ACTION_INVALID', 'Unbekannte Aktion für den Prüfstatus.');
+    throw rentIncreaseReviewError_('RENT_REVIEW_ACTION_INVALID', 'Unbekannte Aktion für den Prüfstatus.');
   }
   if (action === 'ABSCHLIESSEN' && !signature) {
-    throw rentIncreaseReviewError('RENT_REVIEW_SIGNATURE_MISSING', 'Die Prüfsignatur fehlt.');
+    throw rentIncreaseReviewError_('RENT_REVIEW_SIGNATURE_MISSING', 'Die Prüfsignatur fehlt.');
   }
 
-  const prepared = rentIncreaseReviewSheet(ss);
+  const prepared = rentIncreaseReviewSheet_(ss);
   const id = 'VERTRAG:' + contractId;
   const now = new Date();
   const completed = action === 'ABSCHLIESSEN';
-  const completedDate = completed ? rentIncreaseReviewDate(now) : '';
+  const completedDate = completed ? rentIncreaseReviewDate_(now) : '';
   const record = {
     pruefung_id: id,
     vertrag_id: contractId,
     signatur: completed ? signature : '',
     status: completed ? 'ERLEDIGT' : 'OFFEN',
-    erledigt_am: completed ? rentIncreaseReviewTimestamp(now) : '',
-    wiedervorlage_ab: completed ? normalizeRentIncreaseReviewResurface(payload.wiedervorlage_ab, completedDate, now) : '',
+    erledigt_am: completed ? rentIncreaseReviewTimestamp_(now) : '',
+    wiedervorlage_ab: completed ? normalizeRentIncreaseReviewResurface_(payload.wiedervorlage_ab, completedDate, now) : '',
     erfasst_von: principal ? String(principal.label || principal.id || '') : '',
     notiz: String(payload.notiz || '').trim().slice(0, 500),
-    aktualisiert_am: rentIncreaseReviewTimestamp(now)
+    aktualisiert_am: rentIncreaseReviewTimestamp_(now)
   };
   const rowIndex = prepared.rows.findIndex((row, index) => index > 0
     && String(row[prepared.headers.indexOf('pruefung_id')]).trim() === id);

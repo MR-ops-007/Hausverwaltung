@@ -32,7 +32,7 @@ function applyDueRentChanges() {
 }
 
 /** Richtet genau einen täglichen Trigger für applyDueRentChanges ein (vor der Mieteransicht um 00:15). */
-function installDailyRentChangeTrigger() {
+function installDailyRentChangeTrigger_() {
   const handler = 'applyDueRentChanges';
   let exists = false;
   let removedDuplicate = 0;
@@ -54,4 +54,11 @@ function installDailyRentChangeTrigger() {
       .create();
   }
   return { status: 'success', already_present: exists, handler, removed_duplicates: removedDuplicate };
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function installDailyRentChangeTrigger() {
+  const result = installDailyRentChangeTrigger_.apply(null, arguments);
+  console.log('installDailyRentChangeTrigger – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }

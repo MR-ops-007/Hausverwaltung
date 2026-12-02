@@ -24,11 +24,11 @@ const RESTORE_PROPERTY = {
 
 // ---------------------------------------------------------------- reine Funktionen
 
-function isRestoreDataSheet(name) {
+function isRestoreDataSheet_(name) {
   return String(name).charAt(0) !== '_';
 }
 
-function restoreTrimmedHeader(header) {
+function restoreTrimmedHeader_(header) {
   const cells = (header || []).map(cell => String(cell).trim());
   while (cells.length && cells[cells.length - 1] === '') cells.pop();
   return cells;
@@ -38,13 +38,13 @@ function restoreTrimmedHeader(header) {
  * Passt die Kopie zum heutigen Schema? `current`/`backup`: [{ name, header }]. Nur
  * Datenblätter; gleiche Prüfung wie restoreSchemaIssues im Backup-Projekt. Leer heißt passend.
  */
-function restoreSchemaIssues(current, backup) {
+function restoreSchemaIssues_(current, backup) {
   const issues = [];
-  const backupByName = new Map(backup.filter(sheet => isRestoreDataSheet(sheet.name)).map(sheet => [sheet.name, sheet]));
-  current.filter(sheet => isRestoreDataSheet(sheet.name)).forEach(sheet => {
+  const backupByName = new Map(backup.filter(sheet => isRestoreDataSheet_(sheet.name)).map(sheet => [sheet.name, sheet]));
+  current.filter(sheet => isRestoreDataSheet_(sheet.name)).forEach(sheet => {
     const other = backupByName.get(sheet.name);
     if (!other) { issues.push('fehlt in der Kopie: ' + sheet.name); return; }
-    if (JSON.stringify(restoreTrimmedHeader(other.header)) !== JSON.stringify(restoreTrimmedHeader(sheet.header))) {
+    if (JSON.stringify(restoreTrimmedHeader_(other.header)) !== JSON.stringify(restoreTrimmedHeader_(sheet.header))) {
       issues.push('Kopfzeile weicht ab: ' + sheet.name);
     }
     backupByName.delete(sheet.name);
@@ -57,15 +57,15 @@ function restoreSchemaIssues(current, backup) {
  * Gleiche Quelle wie backupFingerprintSource im Backup-Projekt (ohne abgeleitete Blätter):
  * `sheets`: [{ name, values }]. Bindet die vorbereitete Rücksicherung an den Inhalt der Kopie.
  */
-function restoreFingerprintSource(sheets) {
+function restoreFingerprintSource_(sheets) {
   return JSON.stringify(sheets
-    .filter(sheet => isRestoreDataSheet(sheet.name))
+    .filter(sheet => isRestoreDataSheet_(sheet.name))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map(sheet => [sheet.name, sheet.values]));
 }
 
 /** Je Zelle die Formel, wenn eine da ist, sonst der Wert. */
-function mergeFormulasAndValues(values, formulas) {
+function mergeFormulasAndValues_(values, formulas) {
   return values.map((row, r) => row.map((value, c) => {
     const formula = formulas && formulas[r] ? formulas[r][c] : '';
     return formula ? formula : value;
@@ -78,7 +78,7 @@ function mergeFormulasAndValues(values, formulas) {
  * Zellen ohne Textformat (`@`) bekommt deshalb ein führendes Apostroph, das Sheets nicht
  * speichert. Leere Zellen bleiben leer.
  */
-function restoreWriteValues(values, formulas, formats) {
+function restoreWriteValues_(values, formulas, formats) {
   return values.map((row, r) => row.map((value, c) => {
     const formula = formulas && formulas[r] ? formulas[r][c] : '';
     if (formula) return formula;
@@ -91,12 +91,12 @@ function restoreWriteValues(values, formulas, formats) {
 // ---------------------------------------------------------------- Apps Script
 
 function restoreDataSheets_(spreadsheet) {
-  return spreadsheet.getSheets().filter(sheet => isRestoreDataSheet(sheet.getName()));
+  return spreadsheet.getSheets().filter(sheet => isRestoreDataSheet_(sheet.getName()));
 }
 
 function restoreSheetContent_(sheet) {
   const range = sheet.getDataRange();
-  return mergeFormulasAndValues(range.getValues(), range.getFormulas());
+  return mergeFormulasAndValues_(range.getValues(), range.getFormulas());
 }
 
 function restoreSummaries_(sheets) {
@@ -119,7 +119,7 @@ function restoreHashes_(spreadsheet) {
 }
 
 function restoreFingerprint_(spreadsheet) {
-  return restoreSha256_(restoreFingerprintSource(spreadsheet.getSheets().map(sheet => ({
+  return restoreSha256_(restoreFingerprintSource_(spreadsheet.getSheets().map(sheet => ({
     name: sheet.getName(),
     values: sheet.getDataRange().getValues()
   }))));
@@ -153,7 +153,7 @@ function writeRestoredSheet_(target, source) {
   const range = source.getDataRange();
   const values = range.getValues();
   const formats = range.getNumberFormats();
-  const content = restoreWriteValues(values, range.getFormulas(), formats);
+  const content = restoreWriteValues_(values, range.getFormulas(), formats);
   const rows = content.length;
   const columns = rows ? content[0].length : 0;
   const lastRow = target.getLastRow();
@@ -173,7 +173,7 @@ function writeRestoredSheet_(target, source) {
  * RESTORE_BACKUP_ID zurück. Voraussetzung: RESTORE_PRE_COPY_ID aus prepareRestore() und eine
  * unveränderte Tabelle seit dieser Vor-Restore-Kopie.
  */
-function restoreFromBackup() {
+function restoreFromBackup_() {
   if (arguments.length) throw new Error('restoreFromBackup() wird ohne Argumente im Apps-Script-Editor ausgeführt.');
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return restoreLog_({ status: 'skipped', reason: 'LOCK_BUSY' });
@@ -182,6 +182,13 @@ function restoreFromBackup() {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function restoreFromBackup() {
+  const result = restoreFromBackup_.apply(null, arguments);
+  console.log('restoreFromBackup – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }
 
 function restoreFromBackupLocked_() {
@@ -221,7 +228,7 @@ function restoreFromBackupLocked_() {
         'IDs und Fingerabdruck gemeinsam aus derselben Vorbereitung übernehmen.');
     }
     const backupSheets = restoreDataSheets_(backup);
-    const schema = restoreSchemaIssues(restoreSummaries_(restoreDataSheets_(ss)), restoreSummaries_(backupSheets));
+    const schema = restoreSchemaIssues_(restoreSummaries_(restoreDataSheets_(ss)), restoreSummaries_(backupSheets));
     if (schema.length) throw new Error('Schema passt nicht zur Kopie: ' + schema.join('; '));
     if (!retry) {
       const preCopy = SpreadsheetApp.openById(preCopyId);
@@ -275,7 +282,7 @@ function restoreFromBackupLocked_() {
 }
 
 /** Zustand der letzten Rücksicherung (Ausführungslog). */
-function restoreStatus() {
+function restoreStatus_() {
   const props = PropertiesService.getScriptProperties();
   return restoreLog_({
     restore: readRestoreState_(),
@@ -286,13 +293,20 @@ function restoreStatus() {
   });
 }
 
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function restoreStatus() {
+  const result = restoreStatus_.apply(null, arguments);
+  console.log('restoreStatus – Ergebnis: ' + JSON.stringify(result));
+  return result;
+}
+
 /**
  * Bewusster Abbruch: erneuert die Datenstempel, löscht die Restore-IDs und hebt die
  * Wartungssperre auf. Scheitert der Stempel, bleibt alles unverändert. Nach einem Fehler
  * mitten im Schreiben kann die Tabelle gemischt sein; sicherer ist, die Vor-Restore-Kopie
  * über prepareRestore() zurückzusichern.
  */
-function cancelRestore() {
+function cancelRestore_() {
   if (arguments.length) throw new Error('cancelRestore() wird ohne Argumente im Apps-Script-Editor ausgeführt.');
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return restoreLog_({ status: 'skipped', reason: 'LOCK_BUSY' });
@@ -323,4 +337,11 @@ function cancelRestore() {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function cancelRestore() {
+  const result = cancelRestore_.apply(null, arguments);
+  console.log('cancelRestore – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }

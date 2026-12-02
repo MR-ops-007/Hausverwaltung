@@ -11,7 +11,7 @@ const STAND_ID_MIGRATION_EINHEIT_OVERRIDES = {
   Z_WARMWASSER_WW_WOHNUNG_11: "Ra-HS-29_WE_11"
 };
 
-function getHistoricalCalculatedMeterSeedData() {
+function getHistoricalCalculatedMeterSeedData_() {
   return [
     {
       zaehler_id: "Z_WARMWASSER_WW_GESAMT_BERECHNET",
@@ -33,12 +33,12 @@ function getHistoricalCalculatedMeterSeedData() {
   ];
 }
 
-function getHistoricalCalculatedConsumptionZaehlerId(zaehlerId) {
+function getHistoricalCalculatedConsumptionZaehlerId_(zaehlerId) {
   return String(zaehlerId || "").trim() + "_VERBRAUCH_BERECHNET";
 }
 
-function getHistoricalCalculatedConsumptionMedium(zaehlerId) {
-  const key = normalizeMigrationKey(zaehlerId);
+function getHistoricalCalculatedConsumptionMedium_(zaehlerId) {
+  const key = normalizeMigrationKey_(zaehlerId);
 
   if (key.indexOf("KALTWASSER") !== -1 || key.indexOf("_KW_") !== -1) {
     return "kaltwasser_m3";
@@ -59,7 +59,7 @@ function getHistoricalCalculatedConsumptionMedium(zaehlerId) {
   return "";
 }
 
-function getHistoricalCalculatedConsumptionUnit(medium) {
+function getHistoricalCalculatedConsumptionUnit_(medium) {
   if (String(medium || "").indexOf("kwh") !== -1) {
     return "kWh";
   }
@@ -75,7 +75,7 @@ function getHistoricalCalculatedConsumptionUnit(medium) {
   return "";
 }
 
-function getHistoricalCalculatedConsumptionLabel(zaehlerId) {
+function getHistoricalCalculatedConsumptionLabel_(zaehlerId) {
   return String(zaehlerId || "").trim() + " Verbrauch berechnet";
 }
 
@@ -89,13 +89,13 @@ function ensureHistoricalCalculatedMeters() {
 
   let created = 0;
 
-  getHistoricalCalculatedMeterSeedData().forEach(row => {
+  getHistoricalCalculatedMeterSeedData_().forEach(row => {
     if (appendIfMissingByKeys_(sheet, ["objekt_id", "einheit_id", "zaehler_id"], row)) {
       created++;
     }
   });
 
-  getHistoricalCalculatedConsumptionMeterSeedDataFromSpreadsheet(ss).forEach(row => {
+  getHistoricalCalculatedConsumptionMeterSeedDataFromSpreadsheet_(ss).forEach(row => {
     if (appendIfMissingByKeys_(sheet, ["objekt_id", "einheit_id", "zaehler_id"], row)) {
       created++;
     }
@@ -108,15 +108,15 @@ function ensureHistoricalCalculatedMeters() {
   };
 }
 
-function normalizeMigrationKey(value) {
+function normalizeMigrationKey_(value) {
   return String(value || "").trim().toUpperCase();
 }
 
-function deriveEinheitIdFromLegacyZaehlerId(zaehlerId, objektId) {
+function deriveEinheitIdFromLegacyZaehlerId_(zaehlerId, objektId) {
   const objectId = isBlankValue_(objektId)
     ? STAND_ID_MIGRATION_DEFAULT_OBJEKT_ID
     : String(objektId).trim();
-  const key = normalizeMigrationKey(zaehlerId);
+  const key = normalizeMigrationKey_(zaehlerId);
 
   if (isBlankValue_(key)) {
     return "";
@@ -157,13 +157,13 @@ function deriveEinheitIdFromLegacyZaehlerId(zaehlerId, objektId) {
   return "";
 }
 
-function getMigrationMappingKey(objektId, zaehlerId) {
-  return normalizeMigrationKey(objektId) + "|" + normalizeMigrationKey(zaehlerId);
+function getMigrationMappingKey_(objektId, zaehlerId) {
+  return normalizeMigrationKey_(objektId) + "|" + normalizeMigrationKey_(zaehlerId);
 }
 
-function buildExistingEinheitMappingFromRows(headers, rows, options) {
+function buildExistingEinheitMappingFromRows_(headers, rows, options) {
   const opts = options || {};
-  const indexes = getMigrationHeaderIndexes(headers);
+  const indexes = getMigrationHeaderIndexes_(headers);
   const mappingCandidates = {};
   const mapping = {};
   const conflicts = [];
@@ -186,7 +186,7 @@ function buildExistingEinheitMappingFromRows(headers, rows, options) {
       return;
     }
 
-    const key = getMigrationMappingKey(objektId, zaehlerId);
+    const key = getMigrationMappingKey_(objektId, zaehlerId);
 
     if (!mappingCandidates[key]) {
       mappingCandidates[key] = {
@@ -205,8 +205,8 @@ function buildExistingEinheitMappingFromRows(headers, rows, options) {
     const candidate = mappingCandidates[key];
     const einheitIds = Object.keys(candidate.einheit_ids);
 
-    if (STAND_ID_MIGRATION_EINHEIT_OVERRIDES[normalizeMigrationKey(candidate.zaehler_id)]) {
-      mapping[key] = STAND_ID_MIGRATION_EINHEIT_OVERRIDES[normalizeMigrationKey(candidate.zaehler_id)];
+    if (STAND_ID_MIGRATION_EINHEIT_OVERRIDES[normalizeMigrationKey_(candidate.zaehler_id)]) {
+      mapping[key] = STAND_ID_MIGRATION_EINHEIT_OVERRIDES[normalizeMigrationKey_(candidate.zaehler_id)];
     } else if (einheitIds.length === 1) {
       mapping[key] = einheitIds[0];
     } else if (einheitIds.length > 1) {
@@ -226,7 +226,7 @@ function buildExistingEinheitMappingFromRows(headers, rows, options) {
   };
 }
 
-function getMigrationHeaderIndexes(headers) {
+function getMigrationHeaderIndexes_(headers) {
   const indexes = {};
 
   headers.forEach((header, index) => {
@@ -236,7 +236,7 @@ function getMigrationHeaderIndexes(headers) {
   return indexes;
 }
 
-function getMigrationItemFromRow(row, headers) {
+function getMigrationItemFromRow_(row, headers) {
   const item = {};
 
   headers.forEach((header, index) => {
@@ -246,15 +246,15 @@ function getMigrationItemFromRow(row, headers) {
   return item;
 }
 
-function buildMigratedZaehlerstandItem(item, options) {
+function buildMigratedZaehlerstandItem_(item, options) {
   const opts = options || {};
   const objektId = isBlankValue_(item.objekt_id)
     ? (opts.defaultObjektId || STAND_ID_MIGRATION_DEFAULT_OBJEKT_ID)
     : String(item.objekt_id).trim();
   const existingMapping = opts.existingEinheitMapping || {};
-  const mappedEinheitId = existingMapping[getMigrationMappingKey(objektId, item.zaehler_id)];
+  const mappedEinheitId = existingMapping[getMigrationMappingKey_(objektId, item.zaehler_id)];
   const einheitId = isBlankValue_(item.einheit_id)
-    ? (mappedEinheitId || deriveEinheitIdFromLegacyZaehlerId(item.zaehler_id, objektId))
+    ? (mappedEinheitId || deriveEinheitIdFromLegacyZaehlerId_(item.zaehler_id, objektId))
     : String(item.einheit_id).trim();
 
   if (isBlankValue_(item.zaehler_id)) {
@@ -310,7 +310,7 @@ function buildMigratedZaehlerstandItem(item, options) {
   };
 }
 
-function parseMigrationNumber(value) {
+function parseMigrationNumber_(value) {
   if (typeof value === "number") {
     return value;
   }
@@ -319,8 +319,8 @@ function parseMigrationNumber(value) {
   return isNaN(parsed) ? null : parsed;
 }
 
-function buildCalculatedConsumptionDuplicateResolutions(headers, rows, options) {
-  const indexes = getMigrationHeaderIndexes(headers);
+function buildCalculatedConsumptionDuplicateResolutions_(headers, rows, options) {
+  const indexes = getMigrationHeaderIndexes_(headers);
   const resolutions = {};
   const groups = {};
 
@@ -330,8 +330,8 @@ function buildCalculatedConsumptionDuplicateResolutions(headers, rows, options) 
 
   rows.forEach((row, index) => {
     const sheetRow = index + 2;
-    const item = getMigrationItemFromRow(row, headers);
-    const migration = buildMigratedZaehlerstandItem(item, options);
+    const item = getMigrationItemFromRow_(row, headers);
+    const migration = buildMigratedZaehlerstandItem_(item, options);
 
     if (migration.status !== "ok") {
       return;
@@ -344,7 +344,7 @@ function buildCalculatedConsumptionDuplicateResolutions(headers, rows, options) 
     groups[migration.newStandId].push({
       row: sheetRow,
       item: migration.item,
-      numericValue: parseMigrationNumber(migration.item.wert)
+      numericValue: parseMigrationNumber_(migration.item.wert)
     });
   });
 
@@ -373,7 +373,7 @@ function buildCalculatedConsumptionDuplicateResolutions(headers, rows, options) 
     resolutions[lowerEntry.row] = {
       reason: "LOWER_VALUE_IS_CALCULATED_CONSUMPTION",
       original_zaehler_id: lowerEntry.item.zaehler_id,
-      zaehler_id: getHistoricalCalculatedConsumptionZaehlerId(lowerEntry.item.zaehler_id),
+      zaehler_id: getHistoricalCalculatedConsumptionZaehlerId_(lowerEntry.item.zaehler_id),
       referenceRow: higherEntry.row,
       referenceValue: higherEntry.numericValue
     };
@@ -382,12 +382,12 @@ function buildCalculatedConsumptionDuplicateResolutions(headers, rows, options) 
   return resolutions;
 }
 
-function getHistoricalCalculatedConsumptionMeterSeedDataFromRows(headers, rows, options) {
-  const mappingResult = buildExistingEinheitMappingFromRows(headers, rows, options);
+function getHistoricalCalculatedConsumptionMeterSeedDataFromRows_(headers, rows, options) {
+  const mappingResult = buildExistingEinheitMappingFromRows_(headers, rows, options);
   const baseOptions = Object.assign({}, options || {}, {
     existingEinheitMapping: mappingResult.mapping
   });
-  const resolutions = buildCalculatedConsumptionDuplicateResolutions(headers, rows, baseOptions);
+  const resolutions = buildCalculatedConsumptionDuplicateResolutions_(headers, rows, baseOptions);
   const seedsByKey = {};
 
   rows.forEach((row, index) => {
@@ -398,8 +398,8 @@ function getHistoricalCalculatedConsumptionMeterSeedDataFromRows(headers, rows, 
       return;
     }
 
-    const item = getMigrationItemFromRow(row, headers);
-    const migration = buildMigratedZaehlerstandItem(item, Object.assign({}, baseOptions, {
+    const item = getMigrationItemFromRow_(row, headers);
+    const migration = buildMigratedZaehlerstandItem_(item, Object.assign({}, baseOptions, {
       sheetRow: sheetRow,
       calculatedConsumptionDuplicateResolutions: resolutions
     }));
@@ -408,7 +408,7 @@ function getHistoricalCalculatedConsumptionMeterSeedDataFromRows(headers, rows, 
       return;
     }
 
-    const medium = getHistoricalCalculatedConsumptionMedium(resolution.original_zaehler_id);
+    const medium = getHistoricalCalculatedConsumptionMedium_(resolution.original_zaehler_id);
     const key = [
       migration.item.objekt_id,
       migration.item.einheit_id,
@@ -420,8 +420,8 @@ function getHistoricalCalculatedConsumptionMeterSeedDataFromRows(headers, rows, 
       objekt_id: migration.item.objekt_id,
       einheit_id: migration.item.einheit_id,
       medium: medium,
-      bezeichnung: getHistoricalCalculatedConsumptionLabel(resolution.original_zaehler_id),
-      einheit: getHistoricalCalculatedConsumptionUnit(medium),
+      bezeichnung: getHistoricalCalculatedConsumptionLabel_(resolution.original_zaehler_id),
+      einheit: getHistoricalCalculatedConsumptionUnit_(medium),
       einbauort: "berechneter Wert, kein Zaehler",
       stellen: "",
       ueberlauf_erlaubt: false,
@@ -437,7 +437,7 @@ function getHistoricalCalculatedConsumptionMeterSeedDataFromRows(headers, rows, 
   return Object.keys(seedsByKey).map(key => seedsByKey[key]);
 }
 
-function getHistoricalCalculatedConsumptionMeterSeedDataFromSpreadsheet(ss) {
+function getHistoricalCalculatedConsumptionMeterSeedDataFromSpreadsheet_(ss) {
   const staendeSheet = ss.getSheetByName("Zaehlerstaende");
 
   if (!staendeSheet) {
@@ -451,11 +451,11 @@ function getHistoricalCalculatedConsumptionMeterSeedDataFromSpreadsheet(ss) {
   }
 
   const headers = values[0].map(header => String(header).trim().toLowerCase());
-  return getHistoricalCalculatedConsumptionMeterSeedDataFromRows(headers, values.slice(1));
+  return getHistoricalCalculatedConsumptionMeterSeedDataFromRows_(headers, values.slice(1));
 }
 
-function analyzeStandIdMigrationRows(headers, rows, options) {
-  const indexes = getMigrationHeaderIndexes(headers);
+function analyzeStandIdMigrationRows_(headers, rows, options) {
+  const indexes = getMigrationHeaderIndexes_(headers);
   const requiredHeaders = ["stand_id", "objekt_id", "einheit_id", "zaehler_id", "zeitstempel"];
   const missingHeaders = requiredHeaders.filter(header => indexes[header] === undefined);
   const result = {
@@ -478,20 +478,20 @@ function analyzeStandIdMigrationRows(headers, rows, options) {
   }
 
   const seenStandIds = {};
-  const mappingResult = buildExistingEinheitMappingFromRows(headers, rows, options);
+  const mappingResult = buildExistingEinheitMappingFromRows_(headers, rows, options);
   const migrationOptions = Object.assign({}, options || {}, {
     existingEinheitMapping: mappingResult.mapping
   });
   migrationOptions.calculatedConsumptionDuplicateResolutions =
-    buildCalculatedConsumptionDuplicateResolutions(headers, rows, migrationOptions);
+    buildCalculatedConsumptionDuplicateResolutions_(headers, rows, migrationOptions);
 
   result.mappingConflicts = mappingResult.conflicts;
   result.mappingConflictRows = mappingResult.conflicts.length;
 
   rows.forEach((row, index) => {
     const sheetRow = index + 2;
-    const item = getMigrationItemFromRow(row, headers);
-    const migration = buildMigratedZaehlerstandItem(item, Object.assign({}, migrationOptions, {
+    const item = getMigrationItemFromRow_(row, headers);
+    const migration = buildMigratedZaehlerstandItem_(item, Object.assign({}, migrationOptions, {
       sheetRow: sheetRow
     }));
 
@@ -541,7 +541,7 @@ function analyzeStandIdMigrationRows(headers, rows, options) {
   return result;
 }
 
-function normalizeDuplicateCompareValue(value) {
+function normalizeDuplicateCompareValue_(value) {
   if (value instanceof Date) {
     return formatStandIdTimestamp_(value);
   }
@@ -549,18 +549,18 @@ function normalizeDuplicateCompareValue(value) {
   return String(value === null || value === undefined ? "" : value).trim();
 }
 
-function getDuplicateCompareValue(item, header) {
-  return normalizeDuplicateCompareValue(item[String(header).trim().toLowerCase()]);
+function getDuplicateCompareValue_(item, header) {
+  return normalizeDuplicateCompareValue_(item[String(header).trim().toLowerCase()]);
 }
 
-function getDuplicateValueStatus(firstItem, duplicateItem) {
-  return getDuplicateCompareValue(firstItem, "wert") === getDuplicateCompareValue(duplicateItem, "wert")
+function getDuplicateValueStatus_(firstItem, duplicateItem) {
+  return getDuplicateCompareValue_(firstItem, "wert") === getDuplicateCompareValue_(duplicateItem, "wert")
     ? "SAME_VALUE"
     : "VALUE_DIFFERS";
 }
 
-function analyzeStandIdDuplicateRows(headers, rows, options) {
-  const indexes = getMigrationHeaderIndexes(headers);
+function analyzeStandIdDuplicateRows_(headers, rows, options) {
+  const indexes = getMigrationHeaderIndexes_(headers);
   const requiredHeaders = ["stand_id", "objekt_id", "einheit_id", "zaehler_id", "zeitstempel", "wert"];
   const missingHeaders = requiredHeaders.filter(header => indexes[header] === undefined);
   const result = {
@@ -578,18 +578,18 @@ function analyzeStandIdDuplicateRows(headers, rows, options) {
     return result;
   }
 
-  const mappingResult = buildExistingEinheitMappingFromRows(headers, rows, options);
+  const mappingResult = buildExistingEinheitMappingFromRows_(headers, rows, options);
   const migrationOptions = Object.assign({}, options || {}, {
     existingEinheitMapping: mappingResult.mapping
   });
   const calculatedConsumptionDuplicateResolutions =
-    buildCalculatedConsumptionDuplicateResolutions(headers, rows, migrationOptions);
+    buildCalculatedConsumptionDuplicateResolutions_(headers, rows, migrationOptions);
   const groups = {};
 
   rows.forEach((row, index) => {
     const sheetRow = index + 2;
-    const item = getMigrationItemFromRow(row, headers);
-    const migration = buildMigratedZaehlerstandItem(item, migrationOptions);
+    const item = getMigrationItemFromRow_(row, headers);
+    const migration = buildMigratedZaehlerstandItem_(item, migrationOptions);
 
     if (migration.status !== "ok") {
       return;
@@ -626,7 +626,7 @@ function analyzeStandIdDuplicateRows(headers, rows, options) {
       const isFirst = index === 0;
       const valueStatus = isFirst
         ? "REFERENCE"
-        : getDuplicateValueStatus(first.item, entry.item);
+        : getDuplicateValueStatus_(first.item, entry.item);
       const recommendation = entry.calculatedConsumptionResolution
         ? "CONVERT_LOWER_VALUE_TO_CALCULATED_CONSUMPTION"
         : (hasCalculatedConsumptionResolution
@@ -678,12 +678,12 @@ function previewStandIdMigration(options) {
   const values = sheet.getDataRange().getValues();
 
   if (values.length <= 1) {
-    return analyzeStandIdMigrationRows([], [], options);
+    return analyzeStandIdMigrationRows_([], [], options);
   }
 
   const headers = values[0].map(header => String(header).trim().toLowerCase());
   const rows = values.slice(1);
-  const result = analyzeStandIdMigrationRows(headers, rows, options);
+  const result = analyzeStandIdMigrationRows_(headers, rows, options);
 
   Logger.log(JSON.stringify({
     totalRows: result.totalRows,
@@ -710,12 +710,12 @@ function previewStandIdDuplicateRows(options) {
   const values = sheet.getDataRange().getValues();
 
   if (values.length <= 1) {
-    return analyzeStandIdDuplicateRows([], [], options);
+    return analyzeStandIdDuplicateRows_([], [], options);
   }
 
   const headers = values[0].map(header => String(header).trim().toLowerCase());
   const rows = values.slice(1);
-  const result = analyzeStandIdDuplicateRows(headers, rows, options);
+  const result = analyzeStandIdDuplicateRows_(headers, rows, options);
 
   Logger.log(JSON.stringify({
     totalRows: result.totalRows,
@@ -730,7 +730,7 @@ function previewStandIdDuplicateRows(options) {
   return result;
 }
 
-function applyStandIdMigration(options) {
+function applyStandIdMigration_(options) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName("Zaehlerstaende");
 
@@ -746,7 +746,7 @@ function applyStandIdMigration(options) {
 
   const headers = values[0].map(header => String(header).trim().toLowerCase());
   const rows = values.slice(1);
-  const preview = analyzeStandIdMigrationRows(headers, rows, options);
+  const preview = analyzeStandIdMigrationRows_(headers, rows, options);
 
   if (preview.missingHeaders.length > 0) {
     throw new Error("Fehlende Spalten: " + preview.missingHeaders.join(", "));
@@ -756,17 +756,17 @@ function applyStandIdMigration(options) {
     throw new Error("Migration abgebrochen: " + preview.unresolvedRows + " unklare Zeilen, " + preview.duplicateRows + " doppelte neue stand_id, " + preview.mappingConflictRows + " Mapping-Konflikte.");
   }
 
-  const indexes = getMigrationHeaderIndexes(headers);
-  const mappingResult = buildExistingEinheitMappingFromRows(headers, rows, options);
+  const indexes = getMigrationHeaderIndexes_(headers);
+  const mappingResult = buildExistingEinheitMappingFromRows_(headers, rows, options);
   const migrationOptions = Object.assign({}, options || {}, {
     existingEinheitMapping: mappingResult.mapping
   });
   migrationOptions.calculatedConsumptionDuplicateResolutions =
-    buildCalculatedConsumptionDuplicateResolutions(headers, rows, migrationOptions);
+    buildCalculatedConsumptionDuplicateResolutions_(headers, rows, migrationOptions);
   const migratedRows = rows.map((row, index) => {
     const sheetRow = index + 2;
-    const item = getMigrationItemFromRow(row, headers);
-    const migration = buildMigratedZaehlerstandItem(item, Object.assign({}, migrationOptions, {
+    const item = getMigrationItemFromRow_(row, headers);
+    const migration = buildMigratedZaehlerstandItem_(item, Object.assign({}, migrationOptions, {
       sheetRow: sheetRow
     }));
     const nextRow = row.slice();
@@ -784,7 +784,14 @@ function applyStandIdMigration(options) {
   return preview;
 }
 
-function getOrCreateStandIdMigrationReportSheet(ss) {
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function applyStandIdMigration() {
+  const result = applyStandIdMigration_.apply(null, arguments);
+  console.log('applyStandIdMigration – Ergebnis: ' + JSON.stringify(result));
+  return result;
+}
+
+function getOrCreateStandIdMigrationReportSheet_(ss) {
   const sheetName = "_migration_stand_id_report";
   let sheet = ss.getSheetByName(sheetName);
 
@@ -796,7 +803,7 @@ function getOrCreateStandIdMigrationReportSheet(ss) {
   return sheet;
 }
 
-function writeStandIdMigrationSection(sheet, startRow, title, headers, rows) {
+function writeStandIdMigrationSection_(sheet, startRow, title, headers, rows) {
   sheet.getRange(startRow, 1).setValue(title);
   sheet.getRange(startRow, 1).setFontWeight("bold");
 
@@ -815,7 +822,7 @@ function writeStandIdMigrationSection(sheet, startRow, title, headers, rows) {
 function writeStandIdMigrationReport(options) {
   const preview = previewStandIdMigration(options);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const reportSheet = getOrCreateStandIdMigrationReportSheet(ss);
+  const reportSheet = getOrCreateStandIdMigrationReportSheet_(ss);
   let nextRow = 1;
 
   const summaryRows = [
@@ -829,7 +836,7 @@ function writeStandIdMigrationReport(options) {
     ["missingHeaders", preview.missingHeaders.join(", ")]
   ];
 
-  nextRow = writeStandIdMigrationSection(
+  nextRow = writeStandIdMigrationSection_(
     reportSheet,
     nextRow,
     "Summary",
@@ -837,7 +844,7 @@ function writeStandIdMigrationReport(options) {
     summaryRows
   );
 
-  nextRow = writeStandIdMigrationSection(
+  nextRow = writeStandIdMigrationSection_(
     reportSheet,
     nextRow,
     "Unresolved Rows",
@@ -851,7 +858,7 @@ function writeStandIdMigrationReport(options) {
     ])
   );
 
-  nextRow = writeStandIdMigrationSection(
+  nextRow = writeStandIdMigrationSection_(
     reportSheet,
     nextRow,
     "Mapping Conflicts",
@@ -865,7 +872,7 @@ function writeStandIdMigrationReport(options) {
     ])
   );
 
-  nextRow = writeStandIdMigrationSection(
+  nextRow = writeStandIdMigrationSection_(
     reportSheet,
     nextRow,
     "Duplicate New stand_id Rows",
@@ -877,7 +884,7 @@ function writeStandIdMigrationReport(options) {
     ])
   );
 
-  writeStandIdMigrationSection(
+  writeStandIdMigrationSection_(
     reportSheet,
     nextRow,
     "Changed Rows",
@@ -907,7 +914,7 @@ function writeStandIdMigrationReport(options) {
   };
 }
 
-function getOrCreateStandIdDuplicateReportSheet(ss) {
+function getOrCreateStandIdDuplicateReportSheet_(ss) {
   const sheetName = "_migration_duplicate_report";
   let sheet = ss.getSheetByName(sheetName);
 
@@ -922,7 +929,7 @@ function getOrCreateStandIdDuplicateReportSheet(ss) {
 function writeStandIdDuplicateReport(options) {
   const preview = previewStandIdDuplicateRows(options);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const reportSheet = getOrCreateStandIdDuplicateReportSheet(ss);
+  const reportSheet = getOrCreateStandIdDuplicateReportSheet_(ss);
   let nextRow = 1;
 
   const summaryRows = [
@@ -935,7 +942,7 @@ function writeStandIdDuplicateReport(options) {
     ["missingHeaders", preview.missingHeaders.join(", ")]
   ];
 
-  nextRow = writeStandIdMigrationSection(
+  nextRow = writeStandIdMigrationSection_(
     reportSheet,
     nextRow,
     "Summary",
@@ -943,7 +950,7 @@ function writeStandIdDuplicateReport(options) {
     summaryRows
   );
 
-  writeStandIdMigrationSection(
+  writeStandIdMigrationSection_(
     reportSheet,
     nextRow,
     "Duplicate Groups",

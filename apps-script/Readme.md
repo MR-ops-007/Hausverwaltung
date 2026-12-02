@@ -97,15 +97,18 @@ Dieses Verzeichnis dient dazu, den Apps-Script-Code im GitHub-Repository nachvol
 | `PaymentRules.js` | Gemeinsame Pure Functions für Zahlungsart, Mietmonat, Storno und Status |
 | `SheetDates.js` | Datumsregel für alle Blätter (`sheetDates`, `applySheetDateFormats`); auch im Browser geladen |
 | `Payments.gs` | Schreibweg `ZAHLUNG`; im Editor: `preparePaymentSchema()` (optionale Zahlungsspalten, einschließlich Zahlungsgruppen) |
-| `RentIncreaseReviews.gs` | Backend-Schreibweg für geräteübergreifende Mieterhöhungsprüfungen und Wiedervorlagen |
+| `RentIncreaseReviews.gs` | Backend-Schreibweg für geräteübergreifende Mieterhöhungsprüfungen und Wiedervorlagen; keine Funktion für den Editor |
+| `Restore.gs` | Rücksicherung aus einer Backup-Kopie (`docs/backup-restore.md`); im Editor: `restoreFromBackup()`, `restoreStatus()`, `cancelRestore()` |
 | `Migration.gs.gs` | Bestehende historische GAS-Migrationsfunktion aus dem produktiven Projekt |
-| `StandIdMigration.gs` | Preview-/Apply-Migration für `objekt_id`, `einheit_id` und neue `stand_id` in Bestandsdaten |
+| `StandIdMigration.gs` | Preview-/Apply-Migration für `objekt_id`, `einheit_id` und neue `stand_id` in Bestandsdaten; im Editor: `writeStandIdMigrationReport()`, `writeStandIdDuplicateReport()`, `previewStandIdMigration()`, `previewStandIdDuplicateRows()`, `ensureHistoricalCalculatedMeters()`, `applyStandIdMigration()` |
 | `appsscript.json` | Versioniertes Apps-Script-Manifest |
+| `Readme.md` | Beschreibung des Versionierungs- und Sync-Prozesses |
 
 Alle Dateien teilen sich einen globalen Scope. Funktionen, deren Name auf `_` endet, sind intern
 und erscheinen nicht in der Auswahlliste „Ausführen“ des Editors. Die Auswahlliste zeigt die
 Funktionen der gerade geöffneten Datei; `tests/backend-files.test.js` legt fest, welche das sind.
-| `Readme.md` | Beschreibung des Versionierungs- und Sync-Prozesses |
+Noch nicht umgestellt sind `Contracts.gs` und `SheetDates.js` (nach P6.8a) sowie die historische
+`Migration.gs.gs`.
 
 ## `clasp` Setup
 
@@ -170,7 +173,8 @@ Ablauf im Apps Script Editor:
 2. Sheet `_migration_stand_id_report` prüfen.
 3. Offene `Unresolved Rows`, `Mapping Conflicts` und `Duplicate New stand_id Rows` klären.
 4. Bei vorhandenen Duplikaten `writeStandIdDuplicateReport` ausführen.
-5. Sheet `_migration_duplicate_report` prüfen und Duplikate bewusst bereinigen oder behalten.
+5. Sheet `_migration_duplicate_report` prüfen und Duplikate bewusst bereinigen oder behalten
+   (`previewStandIdDuplicateRows` zeigt dieselbe Auswertung nur im Ausführungsprotokoll).
 6. Optional `previewStandIdMigration` erneut ausführen.
 7. Bei Bedarf `ensureHistoricalCalculatedMeters` ausführen, um den virtuellen Warmwasser-Gesamtzähler in `Zaehler` anzulegen.
 8. Erst danach `applyStandIdMigration` ausführen.

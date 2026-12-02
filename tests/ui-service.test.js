@@ -1,3 +1,4 @@
+import { backendCode } from './helpers/backend-code.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { validateZaehlerstand, VALIDATION_STATUS } from '../validation-service.js';
@@ -2254,5 +2255,78 @@ describe('uiService.saveZaehler: Feld aus der Serverantwort (UX-2)', () => {
     expect(marked[0]).toMatchObject({ field: 'wert', message: 'Der Wert ist zu groß.' });
     expect(marked[0].element).toMatchObject({ value: '1250' });
     expect(alerts.at(-1)).toMatch(/Der Wert ist zu groß/);
+  });
+
+  it('markiert das Feld mit der echten Backend-Antwort für einen ungültigen Wert (ab 4.8.25)', async () => {
+    // Backend: echter Schreibweg writeZaehlerstaende_; ungültige Werte werden vor jedem Blattzugriff abgelehnt.
+    const paymentRules = readFileSync(new URL('../apps-script/PaymentRules.js', import.meta.url), 'utf8');
+    const write = new Function(`${paymentRules};${backendCode()};return writeZaehlerstaende_;`)();
+    const ss = { getSheetByName: () => { throw new Error('darf nicht gelesen werden'); } };
+    const backendResponse = JSON.parse(JSON.stringify(write(ss, [
+      { zaehler_id: 'Z001', wert: 1250, zeitstempel: '30.10.2026 09:00' },
+      { zaehler_id: 'Z002', wert: -3, zeitstempel: '30.10.2026 09:00' }
+    ])));
+    expect(backendResponse).toMatchObject({ status: 'error', code: 'WERT_NEGATIV', field: 'wert', zaehler_id: 'Z002' });
+
+    const cloudSource = readFileSync(new URL('../cloud-service.js', import.meta.url), 'utf8');
+    const cloud = new Function('CONFIG', 'fetch', 'localStorage', 'navigator', 'dataService', `${cloudSource}; return cloudService;`)(
+      {}, () => {}, { getItem: () => null, setItem() {}, removeItem() {} }, { onLine: true }, { state: {} });
+    cloud.post = async () => backendResponse;
+    cloud.assertFreshData = () => {};
+    const response = await cloud.saveTransaction({ typ: 'ZAEHLERSTAND_NEU', data: [] });
+
+    const marked = [];
+    const formFeedback = { fromError: (error, resolve) => { marked.push({ field: error.field, message: error.message, element: resolve(error.field) }); return true; } };
+    const meters = [
+      { zaehler_id: 'Z001', objekt_id: 'OBJ001', einheit_id: 'WE001', bezeichnung: 'Strom HT' },
+      { zaehler_id: 'Z002', objekt_id: 'OBJ001', einheit_id: 'WE001', bezeichnung: 'Wasser' }
+    ];
+    const { uiService, alerts } = loadUiService({ currentMeters: meters, inputValuesByZaehlerId: { Z001: '1250', Z002: '3' }, saveResponse: response, formFeedback });
+    await uiService.saveZaehler();
+    expect(marked).toHaveLength(1);
+    expect(marked[0].field).toBe('wert');
+    expect(marked[0].element).toMatchObject({ value: '3' });
+    expect(alerts.at(-1)).toContain('Zähler Z002: Der Zählerstand darf nicht negativ sein.');
+  });
+});
+
+describe('uiService: Nutzerdaten in innerHTML werden escaped (4.8.25)', () => {
+  const evil = 'X"><img src=x onerror=alert(1)>';
+
+  it('Zähler-ID im Eingabefeld der Zählererfassung', () => {
+    const { uiService, modalBodyElement } = loadUiService({
+      currentMeters: [{ zaehler_id: evil, einheit_id: 'WE001', bezeichnung: 'Strom', aktiv: 'TRUE', erfassbar: 'TRUE', berechnet: 'FALSE' }]
+    });
+    uiService.showZaehlerMaske('WE001');
+    expect(modalBodyElement.innerHTML).not.toContain('<img src=x');
+    expect(modalBodyElement.innerHTML).toContain('id="input-X&quot;&gt;&lt;img');
+    expect(modalBodyElement.innerHTML).toContain('for="input-X&quot;&gt;&lt;img');
+  });
+
+  it('Objektname und Objekt-ID in Objektauswahl und Einheitenliste', () => {
+    const source = readFileSync(new URL('../ui-service.js', import.meta.url), 'utf8');
+    const elements = {
+      'object-selector': { innerHTML: '', appendChild(child) { this.children.push(child); }, children: [] },
+      'tenant-list': { innerHTML: '', appendChild() {} },
+      'object-selector-section': { style: {} },
+      'unit-list-section': { style: {} }
+    };
+    const document = {
+      getElementById: id => elements[id] || null,
+      createElement: () => ({ style: {}, innerHTML: '' })
+    };
+    const dataService = {
+      state: { objekte: [{ objekt_id: evil, bezeichnung: '<b>Haus</b>' }] },
+      getUniqueObjects: () => [evil],
+      getUnitsByObject: () => []
+    };
+    const service = new Function('document', 'dataService', `${source}; return uiService;`)(document, dataService);
+    service.renderAll();
+    const card = elements['object-selector'].children[0].innerHTML;
+    expect(card).toContain('&lt;b&gt;Haus&lt;/b&gt;');
+    expect(card).not.toContain('<img src=x');
+    service.selectObject(evil);
+    expect(elements['tenant-list'].innerHTML).toContain('Objekt: X&quot;&gt;&lt;img');
+    expect(elements['tenant-list'].innerHTML).not.toContain('<img src=x');
   });
 });

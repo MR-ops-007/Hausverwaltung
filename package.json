@@ -20,7 +20,7 @@
     "clasp:prod:backup:status": "zsh -lc 'source ~/.nvm/nvm.sh && nvm use >/dev/null && NODE_OPTIONS=--dns-result-order=ipv4first node tools/clasp-target.mjs production status --backup \"$@\"' clasp-target",
     "clasp:prod:backup:push": "zsh -lc 'source ~/.nvm/nvm.sh && nvm use >/dev/null && NODE_OPTIONS=--dns-result-order=ipv4first node tools/clasp-target.mjs production push --backup --confirm-prod \"$@\"' clasp-target",
     "status": "zsh -lc 'source ~/.nvm/nvm.sh && nvm use >/dev/null && node tools/release-status.mjs \"$@\"' release-status",
-    "test": "TZ=Europe/Berlin vitest run",
+    "test": "TZ=Europe/Berlin vitest run && TZ=America/New_York vitest run tests/sheet-dates-zone.test.js",
     "check:frontend-assets": "node tools/check-frontend-assets.mjs",
     "dev:mock-backend": "node tools/mock-backend-server.mjs",
     "qa:consumption-matrix": "node tools/qa-consumption-matrix.mjs",
