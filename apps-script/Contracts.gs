@@ -1,5 +1,5 @@
 /** Explicit schema preparation only; never invoked by reads or writes. */
-function prepareContractSchema() {
+function prepareContractSchema_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName('Vertraege');
   if (!sheet) throw new Error('Vertraege fehlt.');
@@ -59,6 +59,13 @@ function prepareContractSchema() {
   // Datumsregel (SheetDates.js): Datums- und Zeitspalten als Datum formatieren, nicht als Text.
   applySheetDateFormats(reviewSheet, 'MieterhöhungsPrüfungen', reviewHeaders, 2, Math.max(0, reviewSheet.getMaxRows() - 1));
   return { addedHeaders: missing, addedObjectHeaders: missingObjectFields, addedHistoryHeaders: missingHistoryHeaders };
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function prepareContractSchema() {
+  const result = prepareContractSchema_.apply(null, arguments);
+  console.log('prepareContractSchema – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }
 
 function contractWriteFailure(code, message, details, field) {

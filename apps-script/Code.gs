@@ -176,6 +176,11 @@
  *   Änderungen; Mietbeträge nicht mehr über VERTRAG_AKTUALISIEREN; täglicher Trigger
  *   applyDueRentChanges() (Mietaenderungen.gs) übernimmt fällige geplante Änderungen
  *
+ * Änderungen seit v4.8.25:
+ * - Technische Pflege: interne Funktionen weiterer Dateien enden auf `_`; ungültige oder negative
+ *   Zählerstände werden mit Feldbezug abgelehnt; SheetDates rechnet Berlin-Zeit über Intl
+ * - Von Hand im Editor ausgeführte Funktionen schreiben ihr Ergebnis ins Ausführungsprotokoll
+ *
  * Dateien des Backends (gemeinsamer globaler Scope):
  * - Code.gs: Web-App (doGet/doPost), Zugang, Wartungssperre, Lese-Views, gemeinsame Helfer
  * - Datenstand.gs: Datenstand-Stempel, Zwischenspeicher, onEdit

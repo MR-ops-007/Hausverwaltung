@@ -173,7 +173,7 @@ function writeRestoredSheet_(target, source) {
  * RESTORE_BACKUP_ID zurück. Voraussetzung: RESTORE_PRE_COPY_ID aus prepareRestore() und eine
  * unveränderte Tabelle seit dieser Vor-Restore-Kopie.
  */
-function restoreFromBackup() {
+function restoreFromBackup_() {
   if (arguments.length) throw new Error('restoreFromBackup() wird ohne Argumente im Apps-Script-Editor ausgeführt.');
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return restoreLog_({ status: 'skipped', reason: 'LOCK_BUSY' });
@@ -182,6 +182,13 @@ function restoreFromBackup() {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function restoreFromBackup() {
+  const result = restoreFromBackup_.apply(null, arguments);
+  console.log('restoreFromBackup – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }
 
 function restoreFromBackupLocked_() {
@@ -275,7 +282,7 @@ function restoreFromBackupLocked_() {
 }
 
 /** Zustand der letzten Rücksicherung (Ausführungslog). */
-function restoreStatus() {
+function restoreStatus_() {
   const props = PropertiesService.getScriptProperties();
   return restoreLog_({
     restore: readRestoreState_(),
@@ -286,13 +293,20 @@ function restoreStatus() {
   });
 }
 
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function restoreStatus() {
+  const result = restoreStatus_.apply(null, arguments);
+  console.log('restoreStatus – Ergebnis: ' + JSON.stringify(result));
+  return result;
+}
+
 /**
  * Bewusster Abbruch: erneuert die Datenstempel, löscht die Restore-IDs und hebt die
  * Wartungssperre auf. Scheitert der Stempel, bleibt alles unverändert. Nach einem Fehler
  * mitten im Schreiben kann die Tabelle gemischt sein; sicherer ist, die Vor-Restore-Kopie
  * über prepareRestore() zurückzusichern.
  */
-function cancelRestore() {
+function cancelRestore_() {
   if (arguments.length) throw new Error('cancelRestore() wird ohne Argumente im Apps-Script-Editor ausgeführt.');
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return restoreLog_({ status: 'skipped', reason: 'LOCK_BUSY' });
@@ -323,4 +337,11 @@ function cancelRestore() {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function cancelRestore() {
+  const result = cancelRestore_.apply(null, arguments);
+  console.log('cancelRestore – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }

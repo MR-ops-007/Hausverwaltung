@@ -89,6 +89,12 @@ Technische Pflege. Das Verhalten der App bleibt gleich, außer bei ungültigen Z
   das Eingabefeld. `DOPPELTE_STAND_ID` ebenso. Nichts wird gespeichert.
 - `SheetDates.js` rechnet Berlin-Zeit über `Intl`, unabhängig von der Laufzeit-Zeitzone (neu:
   `sheetDates.instant`). Unter Europe/Berlin unverändert.
+- Ausführungsprotokoll: Funktionen, die man im Editor von Hand ausführt (u. a.
+  `prepareContractSchema`, `preparePaymentSchema`, `installDailyRentChangeTrigger`,
+  `installDailyViewTrigger`, `restoreFromBackup`, `restoreStatus`, `cancelRestore`,
+  `applyStandIdMigration`), schreiben ihr Ergebnis ins Protokoll („… – Ergebnis: {…}“). Bisher
+  zeigte der Editor nur „Ausführung abgeschlossen“. Umsetzung: dünne Hülle `x()` um das bisherige
+  `x_()`; Verhalten sonst unverändert. Ein Test prüft die Protokollzeile für alle diese Funktionen.
 - Kein Schemaschritt und keine manuelle Funktion nach dem Deploy.
 
 ## 4.8.24 · 2026-12-02 · produktiv

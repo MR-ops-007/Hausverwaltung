@@ -730,7 +730,7 @@ function previewStandIdDuplicateRows(options) {
   return result;
 }
 
-function applyStandIdMigration(options) {
+function applyStandIdMigration_(options) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName("Zaehlerstaende");
 
@@ -782,6 +782,13 @@ function applyStandIdMigration(options) {
   sheet.getRange(2, 1, migratedRows.length, headers.length).setValues(migratedRows);
 
   return preview;
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function applyStandIdMigration() {
+  const result = applyStandIdMigration_.apply(null, arguments);
+  console.log('applyStandIdMigration – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }
 
 function getOrCreateStandIdMigrationReportSheet_(ss) {

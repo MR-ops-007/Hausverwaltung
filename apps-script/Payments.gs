@@ -6,7 +6,7 @@
  */
 
 /** Explicit payment schema preparation; never invoked by reads or writes. */
-function preparePaymentSchema() {
+function preparePaymentSchema_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName('Zahlungen');
   if (!sheet) throw new Error('Zahlungen fehlt.');
@@ -31,6 +31,13 @@ function preparePaymentSchema() {
     if (monthRange && typeof monthRange.setNumberFormat === 'function') monthRange.setNumberFormat('@');
   }
   return { addedHeaders: missing };
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function preparePaymentSchema() {
+  const result = preparePaymentSchema_.apply(null, arguments);
+  console.log('preparePaymentSchema – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }
 
 function getPaymentSchemaStatus_(ss) {

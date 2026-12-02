@@ -105,10 +105,10 @@ describe('Datumsregel gilt für alle Blätter', () => {
         writeCanonicalZaehlerstandMigrationReport: 'Migrationsbericht',
         applyCanonicalZaehlerstandMigration: 'schreibt gelesene Zellwerte unverändert zurück'
       },
-      'Contracts.gs': { prepareContractSchema: 'nur Kopfzeilen und Formate' },
-      'Payments.gs': { preparePaymentSchema: 'nur Kopfzeilen' },
+      'Contracts.gs': { prepareContractSchema_: 'nur Kopfzeilen und Formate' },
+      'Payments.gs': { preparePaymentSchema_: 'nur Kopfzeilen' },
       'Migration.gs.gs': { migrateOldData: 'historische Einmal-Migration, nicht erneut ausführen' },
-      'StandIdMigration.gs': { applyStandIdMigration: 'schreibt gelesene Zellwerte zurück', writeStandIdMigrationSection_: 'Bericht' },
+      'StandIdMigration.gs': { applyStandIdMigration_: 'schreibt gelesene Zellwerte zurück', writeStandIdMigrationSection_: 'Bericht' },
       'Restore.gs': { writeRestoredSheet_: 'Rücksicherung mit den Formaten der Kopie' }
     };
     const offenders = [];

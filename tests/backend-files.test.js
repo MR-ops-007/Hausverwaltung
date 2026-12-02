@@ -82,9 +82,31 @@ describe('Backend-Dateien (Aufteilung von Code.gs)', () => {
       fns.forEach(fn => expect(row, `${name}: ${fn}`).toContain('`' + fn + '()`'));
     });
     // Keine Doku verweist auf eine Funktion, die nun intern ist (alter Name ohne `_`).
+    // Ausgenommen: Editor-Funktionen mit Protokoll-Hülle (`x()` ruft `x_()` und schreibt das Ergebnis ins Protokoll).
     Object.keys(OTHER_EDITOR_FUNCTIONS).forEach(name => topLevelFunctions(read(name))
-      .filter(fn => fn.endsWith('_'))
+      .filter(fn => fn.endsWith('_') && !topLevelFunctions(read(name)).includes(fn.slice(0, -1)))
       .forEach(fn => expect(docs, fn).not.toMatch(new RegExp('`' + fn.slice(0, -1) + '(\\(\\))?`'))));
+  });
+
+  it('von Hand ausgeführte Editor-Funktionen schreiben ihr Ergebnis ins Ausführungsprotokoll', () => {
+    // Der Editor zeigt Rückgabewerte nicht an; ohne Protokollzeile sieht man nur „Ausführung abgeschlossen“.
+    const manual = {
+      'Contracts.gs': ['prepareContractSchema'], 'Payments.gs': ['preparePaymentSchema'],
+      'Testdaten.gs': ['ensureProdTestData', 'ensureLokStructureData'], 'Verbrauch.gs': ['updateVerbrauchViews'],
+      'Mieteransicht.gs': ['installDailyViewTrigger'], 'Wartung.gs': ['formatDateColumns'],
+      'ZaehlerstandMigration.gs': ['previewCanonicalZaehlerstandMigration', 'writeCanonicalZaehlerstandMigrationReport', 'applyCanonicalZaehlerstandMigration'],
+      'Mietaenderungen.gs': ['applyDueRentChanges', 'installDailyRentChangeTrigger'],
+      'Restore.gs': ['restoreFromBackup', 'restoreStatus', 'cancelRestore'],
+      'StandIdMigration.gs': ['writeStandIdMigrationReport', 'writeStandIdDuplicateReport', 'previewStandIdMigration',
+        'previewStandIdDuplicateRows', 'ensureHistoricalCalculatedMeters', 'applyStandIdMigration']
+    };
+    Object.entries(manual).forEach(([file, fns]) => {
+      const source = read(file);
+      fns.forEach(fn => {
+        const body = source.split(/\n(?=function [A-Za-z0-9_]+\s*\()/).find(part => part.startsWith('function ' + fn + '('));
+        expect(body, `${file}: ${fn}`).toMatch(/console\.(log|info)\(|Logger\.log\(/);
+      });
+    });
   });
 
   it('kein Funktionsname ist in zwei Dateien deklariert (gemeinsamer globaler Scope)', () => {

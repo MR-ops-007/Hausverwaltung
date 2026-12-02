@@ -135,7 +135,7 @@ function refreshAktiveMieterViewDaily() {
 }
 
 /** Installs the single daily refresh trigger for the date-derived active view. */
-function installDailyViewTrigger() {
+function installDailyViewTrigger_() {
   const triggers = ScriptApp.getProjectTriggers();
   const handler = 'refreshAktiveMieterViewDaily';
   const legacyHandler = 'updateAktiveMieterView';
@@ -166,4 +166,11 @@ function installDailyViewTrigger() {
       .create();
   }
   return { status: 'success', already_present: exists, handler, removed_legacy: removedLegacy, removed_duplicates: removedDuplicate };
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function installDailyViewTrigger() {
+  const result = installDailyViewTrigger_.apply(null, arguments);
+  console.log('installDailyViewTrigger – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }

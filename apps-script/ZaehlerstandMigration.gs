@@ -217,7 +217,7 @@ function analyzeCanonicalZaehlerstandMigrationRows_(headers, rows, zaehlerRows) 
   };
 }
 
-function previewCanonicalZaehlerstandMigration() {
+function previewCanonicalZaehlerstandMigration_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sZaehlerstaende = ss.getSheetByName("Zaehlerstaende");
   const sZaehler = ss.getSheetByName("Zaehler");
@@ -233,6 +233,13 @@ function previewCanonicalZaehlerstandMigration() {
   }
 
   return analyzeCanonicalZaehlerstandMigrationRows_(values[0].map(header => String(header).trim()), values.slice(1), getSheetData_(sZaehler));
+}
+
+/** Im Editor ausführen: schreibt das Ergebnis ins Ausführungsprotokoll (sonst bliebe es unsichtbar). */
+function previewCanonicalZaehlerstandMigration() {
+  const result = previewCanonicalZaehlerstandMigration_.apply(null, arguments);
+  console.log('previewCanonicalZaehlerstandMigration – Ergebnis: ' + JSON.stringify(result));
+  return result;
 }
 
 function writeCanonicalZaehlerstandMigrationReport() {
