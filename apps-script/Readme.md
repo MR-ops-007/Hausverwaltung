@@ -88,11 +88,12 @@ Dieses Verzeichnis dient dazu, den Apps-Script-Code im GitHub-Repository nachvol
 | `Zaehlerstaende.gs` | Schreibweg `ZAEHLERSTAND_NEU`, Korrekturprotokoll, `stand_id` |
 | `Verbrauch.gs` | Verbrauchsberechnung und `_view_verbrauch_*`; im Editor: `updateVerbrauchViews()` |
 | `Mieteransicht.gs` | `_view_aktive_mieter` und täglicher Trigger; im Editor: `updateAktiveMieterView()`, `installDailyViewTrigger()` |
+| `Mietaenderungen.gs` | Tägliche Übernahme geplanter Mietänderungen (ab 4.8.24); im Editor: `applyDueRentChanges()`, `installDailyRentChangeTrigger()` |
 | `Testdaten.gs` | Seeds; im Editor: `ensureProdTestData()`, `ensureLokStructureData()` |
 | `ZaehlerstandMigration.gs` | Migration kanonischer Zählerstand-Identitäten (preview, Bericht, apply) |
 | `Wartung.gs` | Einmalige Wartungsfunktionen; im Editor: `formatDateColumns()` |
 | `ContractService.js` | Gemeinsame Vertrags-, Zeitraum- und Mieterhöhungsregeln für Browser, Backend und Mock |
-| `Contracts.gs` | Vertrags-Schreibweg, Mieterwechsel, Neuvermietung, Änderungshistorie und `prepareContractSchema()` |
+| `Contracts.gs` | Vertrags-Schreibweg, „Miete ändern“ (`MIETE_AENDERN`), Mieterwechsel, Neuvermietung, Änderungshistorie und `prepareContractSchema()` |
 | `PaymentRules.js` | Gemeinsame Pure Functions für Zahlungsart, Mietmonat, Storno und Status |
 | `SheetDates.js` | Datumsregel für alle Blätter (`sheetDates`, `applySheetDateFormats`); auch im Browser geladen |
 | `Payments.gs` | Schreibweg `ZAHLUNG`; im Editor: `preparePaymentSchema()` (optionale Zahlungsspalten, einschließlich Zahlungsgruppen) |

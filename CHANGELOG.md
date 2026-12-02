@@ -40,6 +40,9 @@ Alle Deployments aktualisieren die bestehenden Bereitstellungen; die URLs bleibe
 
 | Datum | Version | Umgebung | Deployment-Version | Hinweis |
 | --- | --- | --- | --- | --- |
+| 2026-12-02 | 4.8.24 | PROD | `@52` | **per `clasp` verifiziert:** PROD vorher bytegleich mit `main` vor dem Merge (`bc850f7`, 4.8.23 `@51`, alle 18 Dateien und Manifest einzeln verglichen); Push aus `main` nach Merge von PR #81 (`c3ca2fc`), neue Datei `Mietaenderungen.gs`; `npm run status`: Bereitstellung `@52`, Backend 4.8.24, Code = `main`, anonym `UNAUTHORIZED`; Pages `c3ca2fc` ausgeliefert; am 2026-12-02 durch den Product Owner (Sicherungskopie davor nicht gesondert bestätigt): `prepareContractSchema()` (`Mietanpassungen` hat `status`, `grund`, `korrigiert_id`, `status_am`), `installDailyRentChangeTrigger()` (genau ein zeitbasierter Trigger `applyDueRentChanges`); Rollback-Stand 4.8.23 `@51` |
+| 2026-12-02 | 4.8.24 | TEST | `@21` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`bc850f7`, 4.8.23 `@20`, alle Dateien einzeln verglichen); Push aus dem PR-Stand von #81 (`bac717a`), neue Datei `Mietaenderungen.gs`; `npm run status`: Bereitstellung `@21`, Backend 4.8.24, anonym `UNAUTHORIZED`; offen: Sicherungskopie, `prepareContractSchema()` (`Contracts.gs`), `installDailyRentChangeTrigger()` (`Mietaenderungen.gs`) und Abnahme laut PR durch den Product Owner; Rollback-Stand 4.8.23 `@20` |
+| 2026-12-02 | 4.8.23 | PROD | `@51` | **per `clasp` verifiziert:** PROD vorher bytegleich mit `main` vor dem Merge (`a07e758`, 4.8.22 `@50`, alle 18 Dateien und Manifest einzeln verglichen); Push aus `main` nach Merge von PR #79 (`85a77cc`); `npm run status`: Bereitstellung `@51`, Backend 4.8.23, Code = `main`, Tag `v4.8.23`, anonym `UNAUTHORIZED`; Pages `85a77cc` ausgeliefert; Rollback-Stand 4.8.22 `@50` |
 | 2026-12-01 | 4.8.23 | TEST | `@20` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`a07e758`, 4.8.22 `@19`, alle Dateien und Manifest einzeln verglichen); Push aus dem PR-Stand von #79 (`283dfa6`); `npm run status`: Bereitstellung `@20`, Backend 4.8.23, anonym `UNAUTHORIZED`; offen: Abnahme der Fehlerfälle (falscher Vertragsschlüssel, Text im Betragsfeld, Indexanpassung ohne Häkchen, Zahlung mit Betrag 0, neue Person ohne Nachnamen) lokal gegen TEST; Rollback-Stand 4.8.22 `@19` |
 | 2026-12-01 | 4.8.22 | PROD | `@50` | **per `clasp` verifiziert:** PROD vorher bytegleich mit `main` vor dem Merge (`7ecbadf`, 4.8.21 `@49`, alle Dateien und Manifest einzeln verglichen); Push aus `main` nach Merge von PR #77 (`dd295c7`), 18 Dateien; `npm run status`: Bereitstellung `@50`, Backend 4.8.22, Code = `main`, anonym `UNAUTHORIZED`; Pages `dd295c7` ausgeliefert; keine Sicherungskopie und keine manuelle Funktion nötig (Verhalten unverändert); Trigger unverändert; Rollback-Stand 4.8.21 `@49` |
 | 2026-12-01 | 4.8.22 | TEST | `@19` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`7ecbadf`, 4.8.21 `@18`); Push aus dem PR-Stand von #77 (`6bc8842`), 18 Dateien inklusive der sieben neuen; `npm run status`: Bereitstellung `@19`, Backend 4.8.22 (Antwort aus der echten Apps-Script-Laufzeit mit allen Dateien), anonym `UNAUTHORIZED`; Smoke-Test am 2026-12-01 durch den Product Owner: Lesen, Zählerstand im Objekt `TEST` und Auswahlliste im Editor in Ordnung; Trigger unverändert; Rollback-Stand 4.8.21 `@18` |
@@ -88,7 +91,51 @@ Technische Pflege. Das Verhalten der App bleibt gleich, außer bei ungültigen Z
   `sheetDates.instant`). Unter Europe/Berlin unverändert.
 - Kein Schemaschritt und keine manuelle Funktion nach dem Deploy.
 
-## 4.8.23 · 2026-12-01 · test
+## 4.8.24 · 2026-12-02 · produktiv
+
+Miete ändern mit Wirksamkeitsdatum (P6.8a aus `docs/p6-8-mietaenderung-wirksamkeit.md`).
+
+- Neuer Schreibweg `MIETE_AENDERN` (nur Rolle `admin`, mit `CONTRACT_WRITE_TOKEN`, im Script-Lock,
+  Stale-Prüfung über `erwarteter_stand`, Rücknahme bei Schreibfehlern wie bei
+  `VERTRAG_AKTUALISIEREN`). `data.aktion`:
+  - `NEU` („Neue Miete ab“): Nettokaltmiete, Nebenkosten und `wirksam_ab` (Pflicht), optional Link
+    zum Schreiben und Zugangsdatum. Künftiges Datum → Verlaufszeile `GEPLANT`, `Vertraege` bleibt;
+    heute oder früher → `WIRKSAM`, `Vertraege` sofort, `letzte_anpassung = wirksam_ab` (bei
+    geänderter Kaltmiete). Rückwirkend nur mit `rueckwirkend_bestaetigt`. Stichtag nach Mietbeginn,
+    bis Mietende und nach der letzten wirksamen Stufe; höchstens eine geplante Änderung je Stichtag.
+    Bei Indexmiete nur Nebenkosten (Kaltmiete weiter über die Indexanpassung). Ändern sich nur die
+    Nebenkosten (z. B. Grundsteuer), heißt die Zeile `NEBENKOSTEN` („Nebenkostenanpassung“),
+    sonst `MIETAENDERUNG`; ein optionaler `grund` wird gespeichert und im Verlauf gezeigt.
+    `NEBENKOSTEN` erfasst nur das neue Gesamt-Nebenkostensoll ab einem Stichtag (MVP), kein
+    Nebenkostenabrechnungsmodell: keine Kostenarten, Belege, Umlageschlüssel oder rechtliche Prüfung
+    der Weitergabe (Folgepaket „Nebenkosten je Kostenart“ in `ROADMAP.md`).
+    Ein Stichtag vor der zuletzt wirksamen Stufe wird am Feld „gilt ab“ mit deren Datum und dem
+    Hinweis auf „Korrektur (Tippfehler)“ abgelehnt, in der App schon in der Vorschau.
+  - `KORREKTUR` („Korrektur (Tippfehler)“): berichtigt die geltende Stufe für denselben Zeitraum,
+    Pflichtfeld `grund`, Verweis `korrigiert_id`; `letzte_anpassung` bleibt.
+  - `STORNO`: geplante Änderung auf `STORNIERT`, die Zeile bleibt.
+- „Vertragsdaten speichern“ (`VERTRAG_AKTUALISIEREN`) lehnt Änderungen an Nettokaltmiete und
+  Nebenkosten mit Verweis auf „Miete ändern“ ab; andere Vertragsdaten bleiben dort editierbar.
+  Dieser Weg braucht die neuen Verlaufsspalten nicht und läuft auch vor dem Schemaschritt.
+- Neue Datei `Mietaenderungen.gs`: `applyDueRentChanges()` übernimmt fällige geplante Änderungen
+  idempotent unter dem Script-Lock (nicht während einer Rücksicherung), aktualisiert
+  `_view_aktive_mieter` und den Datenstand; `installDailyRentChangeTrigger()` richtet genau einen
+  täglichen Trigger (00:05 ± 15 min) ein.
+- Schema: `Mietanpassungen` erhält `status`, `grund`, `korrigiert_id`, `status_am`
+  (`prepareContractSchema()` ergänzt fehlende Spalten idempotent; Bestandszeilen ohne Status gelten
+  als `WIRKSAM`). `status_am` ist ein Zeitpunkt nach der Datumsregel.
+- Capability `rent_change_writes` (nur `admin`).
+- Mieterhöhungsprüfung (P6.6): Geplante und stornierte Zeilen, Korrekturen und Mietänderungen ohne
+  geänderte Kaltmiete zählen nicht als letzte Anpassung.
+- App: eigener Bereich „Miete oder Nebenkosten ändern“ mit Umschalter, Vorschau (geplant, sofort, rückwirkend mit
+  betroffenen Monaten und Differenz, Hinweis auf den Folgemonat), Verlauf mit Status,
+  „Nachweis offen“ und „Stornieren“. Die Soll-Historie behandelt Korrekturen als Ersatz der Stufe,
+  geplante Stufen ab ihrem Monat und einen Stichtag mitten im Monat ab dem Folgemonat.
+- **Nach dem Deploy:** `prepareContractSchema()` (`Contracts.gs`) und einmalig
+  `installDailyRentChangeTrigger()` (`Mietaenderungen.gs`) im Editor ausführen. Ein älteres
+  Frontend kann weiterhin Vertragsdaten speichern, aber keine Mietbeträge mehr ändern.
+
+## 4.8.23 · 2026-12-01 · ersetzt
 
 Verständliche Fehlermeldungen mit Feldbezug (Paket UX-2 aus `docs/ux-check-20261201.md`).
 
@@ -114,7 +161,7 @@ Verständliche Fehlermeldungen mit Feldbezug (Paket UX-2 aus `docs/ux-check-2026
 - Kein Schemaschritt und keine manuelle Funktion nach dem Deploy. Ein älteres Frontend zeigt die
   neuen Texte, markiert aber noch keine Felder.
 
-## 4.8.22 · 2026-12-01 · produktiv
+## 4.8.22 · 2026-12-01 · ersetzt
 
 `Code.gs` aufgeräumt. Am Verhalten ändert sich nichts.
 

@@ -21,7 +21,8 @@ const EDITOR_FUNCTIONS = {
   'Verbrauch.gs': ['updateVerbrauchViews'],
   'Mieteransicht.gs': ['updateAktiveMieterView', 'refreshAktiveMieterViewDaily', 'installDailyViewTrigger'],
   'ZaehlerstandMigration.gs': ['previewCanonicalZaehlerstandMigration', 'writeCanonicalZaehlerstandMigrationReport', 'applyCanonicalZaehlerstandMigration'],
-  'Wartung.gs': ['formatDateColumns']
+  'Wartung.gs': ['formatDateColumns'],
+  'Mietaenderungen.gs': ['applyDueRentChanges', 'installDailyRentChangeTrigger']
 };
 
 /**

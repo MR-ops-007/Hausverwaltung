@@ -1,6 +1,7 @@
 # P6.8 – Mietänderung mit Wirksamkeitsdatum (Plan)
 
-Stand: 2026-12-01, Planung mit Entscheidungen des Product Owners, noch nicht umgesetzt.
+Stand: 2026-12-02, Planung mit Entscheidungen des Product Owners. P6.8a ist mit Backend 4.8.24 umgesetzt
+(noch nicht gemergt/deployt); P6.8b–d sind offen.
 
 ## Ausgangslage
 
@@ -31,8 +32,9 @@ Stand: 2026-12-01, Planung mit Entscheidungen des Product Owners, noch nicht umg
 - **Übernahme am Stichtag:** Ein täglicher Zeit-Trigger `applyDueRentChanges()` übernimmt fällige
   geplante Änderungen in `Vertraege`, aktualisiert die Mieteransicht und erneuert den Datenstand.
   - Der Lauf ist idempotent und läuft unter der Skriptsperre.
-  - Als Absicherung, falls der Trigger ausfällt: Der Lesezugriff `dashboard` prüft auf fällige
-    Änderungen und meldet sie.
+  - Als Absicherung, falls der Trigger ausfällt, zeigt die App im Verlauf fällige, nicht
+    übernommene Änderungen an. (Ursprünglich geplant: Meldung im Lesezugriff `dashboard`; laut
+    Entscheidung vom 2026-12-02 bewusst nicht umgesetzt.)
 - **Rückwirkend:** `Vertraege` wird sofort aktualisiert. Die Soll-Historie rechnet ab dem
   Wirksamkeitsmonat neu. Vor dem Speichern zeigt die App, wie viele bereits vergangene Monate sich
   ändern und welcher Differenzbetrag sich ergibt, und verlangt eine Bestätigung.
@@ -58,6 +60,16 @@ Stand: 2026-12-01, Planung mit Entscheidungen des Product Owners, noch nicht umg
 | Nachweis | Ein Link reicht. Fehlt er, erscheint die Änderung als „Nachweis offen“. Das blockiert nichts. |
 | Cockpit | Optional. Vor der Umsetzung wird das Konzept dem Product Owner erklärt und von ihm freigegeben. |
 
+## Weitere Entscheidung (2026-12-02)
+
+| Frage | Entscheidung |
+| --- | --- |
+| Absicherung fällige, nicht übernommene Änderung | Der Hinweis im Verlauf der App reicht. Ein zusätzliches Signal im Lesezugriff `dashboard` wird bewusst nicht umgesetzt. |
+| `letzte_anpassung` | Wird nur bei geänderter Kaltmiete gesetzt. Ändern sich nur die Nebenkosten (z. B. Grundsteuer), heißt die Änderung „Nebenkostenanpassung“ (`art = NEBENKOSTEN`) mit optionalem Grund. |
+| Stichtag vor der letzten wirksamen Stufe | Bleibt unzulässig; die Meldung am Feld „gilt ab“ nennt das Datum der Stufe und verweist auf „Korrektur (Tippfehler)“, schon in der Vorschau. |
+| Indexmiete | „Miete ändern“ ändert vorerst nur die Nebenkosten; die Indexanpassung folgt mit P6.8c. |
+| Tippfehler in der Miete | Jede Mietänderung läuft über „Miete ändern“ mit „gilt ab“. Ein falsch erfasster Betrag wird über „Korrektur (Tippfehler)“ berichtigt: Er gilt für denselben Zeitraum wie der falsche, braucht einen Grund und erzeugt keinen neuen Mietwechsel. Geplante Änderungen werden nicht korrigiert, sondern storniert und neu angelegt. |
+
 ## Umsetzung in Schritten
 
 1. **P6.8a Backend und Formular:**
@@ -65,9 +77,17 @@ Stand: 2026-12-01, Planung mit Entscheidungen des Product Owners, noch nicht umg
      Nebenkosten, „gilt ab“ (vorbelegt: nächster Monatserster), optional ein Link zum Schreiben
      und das Zugangsdatum.
    - Typ `MIETE_AENDERN` im Backend mit Rollback wie bei `VERTRAG_AKTUALISIEREN`.
-   - Trigger `applyDueRentChanges()` mit Einrichtung über `setupTriggers`.
+   - Trigger `applyDueRentChanges()` (`Mietaenderungen.gs`) mit Einrichtung über
+     `installDailyRentChangeTrigger()`.
    - Der Verlauf zeigt geplante Änderungen mit „Stornieren“.
    - Die Datumsregel aus 4.8.21 gilt (`wirksam_ab`/`zugang_datum` als Datum).
+   - Umgesetzt in 4.8.24 zusätzlich: Korrektur der geltenden Stufe; Vorschau der betroffenen
+     Monate mit Differenz und Bestätigung bei rückwirkender Änderung; Soll-Historie mit
+     Folgemonat-Regel. „Vertragsdaten speichern“ ändert keine Mietbeträge mehr.
+   - Bewusst nicht umgesetzt (PO 2026-12-02): die Absicherung im Lesezugriff `dashboard`. Die App
+     zeigt im Verlauf einen Hinweis, wenn eine geplante Änderung fällig, aber noch nicht übernommen ist.
+   - Nebenkostenanpassungen (nur Nebenkosten geändert) erscheinen als eigene Art `NEBENKOSTEN`.
+     Erfasst nur das neue Gesamt-Nebenkostensoll ab einem Stichtag (MVP), kein Nebenkostenabrechnungsmodell: keine einzelnen Kostenarten, keine Belege, keine Umlageschlüssel, keine rechtliche Prüfung der Weitergabe (Folgepaket „Nebenkosten je Kostenart“ in `ROADMAP.md`).
 2. **P6.8b Rückwirkung:** Vorschau der betroffenen Monate und Differenz, Bestätigung,
    Auswirkung in der Soll-Historie und im Saldo.
 3. **P6.8c Index und Staffel:** Indexanpassung vorab erfassen (`GEPLANT`), Staffeln als Folge
@@ -84,5 +104,5 @@ Stand: 2026-12-01, Planung mit Entscheidungen des Product Owners, noch nicht umg
   ausgeführt; Rollback bei Schreibfehler; Soll-Historie je Monat.
 - TEST-Abnahme:
   - Je eine künftige, eine heutige und eine rückwirkende Änderung erfassen.
-  - Den Trigger manuell ausführen (`applyDueRentChanges()` in `Code.gs`).
+  - Den Trigger manuell ausführen (`applyDueRentChanges()` in `Mietaenderungen.gs`).
   - In der Matrix und im Blatt `Mietanpassungen` prüfen, ab wann die neue Miete gilt.

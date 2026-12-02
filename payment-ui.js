@@ -585,13 +585,42 @@ const paymentUiService = {
     return (coldRent || 0) + (serviceCharges || 0);
   },
 
+  historyStatus(row) {
+    const status = String(row && row.status || '').trim().toUpperCase();
+    return status || 'WIRKSAM';
+  },
+
+  /**
+   * Erster Soll-Monat einer Änderung: Mit `wirksam_ab` am Monatsersten derselbe Monat, an einem
+   * anderen Tag der Folgemonat (P6.8a, keine anteilige Miete). Geschätzte Daten bleiben beim Monat.
+   */
+  historyEffectiveMonth(value, fromEffectiveDate) {
+    const date = this.parseDate(value);
+    if (!date) return '';
+    if (!fromEffectiveDate || date.getDate() === 1) return this.monthKey(date);
+    return this.monthKey(new Date(date.getFullYear(), date.getMonth() + 1, 1));
+  },
+
   rentHistoryEntries(contract) {
     const contractId = String(contract && contract.vertrag_id || '');
-    return (dataService.state.mietanpassungen || [])
-      .filter(row => String(row.vertrag_id) === contractId)
+    const rows = (dataService.state.mietanpassungen || [])
+      .filter(row => String(row.vertrag_id) === contractId && this.historyStatus(row) !== 'STORNIERT');
+    const recordedKey = row => row.erfasst_am instanceof Date ? row.erfasst_am.toISOString() : String(row.erfasst_am || '');
+    // Korrekturen ersetzen den Betrag der korrigierten Stufe (leere korrigiert_id = Miete seit Mietbeginn).
+    // Mehrere Korrekturen derselben Stufe: die zuletzt erfasste gilt.
+    const corrections = {};
+    rows.filter(row => String(row.art || '').trim().toUpperCase() === 'KORREKTUR')
+      .sort((a, b) => recordedKey(a).localeCompare(recordedKey(b)))
+      .forEach(row => {
+        const after = this.parseHistorySnapshot(row.nachher_json);
+        if (after) corrections[String(row.korrigiert_id || '').trim()] = { row, after };
+      });
+    const entries = rows
+      .filter(row => String(row.art || '').trim().toUpperCase() !== 'KORREKTUR')
       .map(row => {
         const before = this.parseHistorySnapshot(row.vorher_json);
-        const after = this.parseHistorySnapshot(row.nachher_json);
+        const correction = corrections[String(row.anpassung_id || '').trim()];
+        const after = correction && row.anpassung_id ? correction.after : this.parseHistorySnapshot(row.nachher_json);
         const amount = after ? this.monthlyDueSnapshot(after) : null;
         const previousAmount = before ? this.monthlyDueSnapshot(before) : null;
         const effectiveCandidates = [
@@ -600,7 +629,7 @@ const paymentUiService = {
           { value: row.erfasst_am, basis: 'erfasst_am', estimated: true }
         ];
         const effective = effectiveCandidates
-          .map(candidate => ({ ...candidate, month: this.monthKey(candidate.value) }))
+          .map(candidate => ({ ...candidate, month: this.historyEffectiveMonth(candidate.value, candidate.basis === 'wirksam_ab') }))
           .find(candidate => candidate.month);
         if (!after || amount === null || !effective) return null;
         // Contract history also records non-rent changes. They must not make an
@@ -608,6 +637,8 @@ const paymentUiService = {
         if (previousAmount !== null && Math.abs(previousAmount - amount) < 0.005) return null;
         return {
           row, before, after, amount,
+          status: this.historyStatus(row),
+          corrected: Boolean(correction && row.anpassung_id),
           effectiveMonth: effective.month,
           effectiveBasis: effective.basis,
           estimated: effective.estimated
@@ -615,7 +646,11 @@ const paymentUiService = {
       })
       .filter(Boolean)
       .sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth)
-        || String(a.row.erfasst_am || '').localeCompare(String(b.row.erfasst_am || '')));
+        || recordedKey(a.row).localeCompare(recordedKey(b.row)));
+    // Korrektur der Miete seit Mietbeginn: gilt als Betrag vor der ersten Stufe.
+    const baseCorrection = corrections[''];
+    if (baseCorrection && entries.length) entries[0] = { ...entries[0], before: baseCorrection.after, baseCorrected: true };
+    return entries;
   },
 
   rentDueForMonth(contract, month, asOf = new Date()) {
@@ -648,14 +683,16 @@ const paymentUiService = {
         source = { ...entry, phase: 'after' };
       }
     });
-    const latest = entries[entries.length - 1];
+    // Geplante Stufen (P6.8a) stehen noch nicht in Vertraege; sie gelten ab ihrem Monat.
+    const applied = entries.filter(entry => entry.status !== 'GEPLANT');
+    const latest = applied.length ? applied[applied.length - 1] : null;
+    const firstPlanned = entries.find(entry => entry.status === 'GEPLANT' && (!latest || entry.effectiveMonth > latest.effectiveMonth));
     const asOfMonth = this.monthKey(asOf);
-    const latestIsCurrentOrPast = latest.effectiveMonth <= asOfMonth;
     const incomplete = firstBefore === null && month < entries[0].effectiveMonth;
     const missing = Boolean(
       contractAdjustmentMonth
       && month >= contractAdjustmentMonth
-      && contractAdjustmentMonth > latest.effectiveMonth
+      && (!latest || contractAdjustmentMonth > latest.effectiveMonth)
     );
     const estimatedEntry = entries.find((entry, index) => {
       if (!entry.estimated) return false;
@@ -666,9 +703,10 @@ const paymentUiService = {
     const estimated = Boolean(estimatedEntry);
     let inconsistent = false;
     // Once an effective date is in the past, the current contract row is the
-    // source of truth for the present and all later months. A future-dated
-    // history entry remains applicable to its future months.
-    if (latestIsCurrentOrPast && month >= latest.effectiveMonth) {
+    // source of truth for the present and all later months, up to the next
+    // planned stage. A future-dated history entry remains applicable to its future months.
+    if (latest && latest.effectiveMonth <= asOfMonth && month >= latest.effectiveMonth
+        && !(firstPlanned && month >= firstPlanned.effectiveMonth)) {
       inconsistent = Math.abs(currentAmount - latest.amount) >= 0.005;
       amount = currentAmount;
       source = { ...latest, phase: 'current' };
