@@ -24,6 +24,33 @@ const EDITOR_FUNCTIONS = {
   'Wartung.gs': ['formatDateColumns']
 };
 
+/**
+ * Weitere Backend-Dateien mit eigener Auswahlliste (ab 4.8.25). Sie gehören nicht zum früheren
+ * Code.gs und werden in den Tests einzeln geladen. Sichtbar bleiben nur die Funktionen, die die
+ * Doku zum Ausführen im Editor nennt (`docs/backup-restore.md`, `apps-script/Readme.md`).
+ */
+const OTHER_EDITOR_FUNCTIONS = {
+  // Schreibweg MIETERHOEHUNG_PRUEFUNG: nur doPost ruft handleRentIncreaseReviewWrite_ auf.
+  'RentIncreaseReviews.gs': [],
+  'Restore.gs': ['restoreFromBackup', 'restoreStatus', 'cancelRestore'],
+  'StandIdMigration.gs': [
+    'writeStandIdMigrationReport', 'writeStandIdDuplicateReport', 'previewStandIdMigration',
+    'previewStandIdDuplicateRows', 'ensureHistoricalCalculatedMeters', 'applyStandIdMigration'
+  ]
+};
+
+/**
+ * Dateien, deren Auswahlliste noch nicht festgelegt ist, mit Grund. Jede neue Datei muss in
+ * einer der drei Listen stehen.
+ */
+const NOT_YET_RESTRICTED = {
+  'Contracts.gs': 'nach P6.8a (PR #81) als eigener Schritt',
+  'ContractService.js': 'gemeinsames Objekt contractService, keine Funktionen auf oberster Ebene',
+  'PaymentRules.js': 'gemeinsames Objekt paymentRules, keine Funktionen auf oberster Ebene',
+  'SheetDates.js': 'applySheetDateFormats wird von vielen Dateien gerufen; nach P6.8a',
+  'Migration.gs.gs': 'historische Einmal-Migration, bewusst unverändert (ROADMAP „Zurückgestellt“)'
+};
+
 describe('Backend-Dateien (Aufteilung von Code.gs)', () => {
   it('die Test-Zusammenstellung kennt genau die aufgeteilten Dateien', () => {
     expect(Object.keys(EDITOR_FUNCTIONS).sort()).toEqual([...BACKEND_FILES].sort());
@@ -31,10 +58,27 @@ describe('Backend-Dateien (Aufteilung von Code.gs)', () => {
   });
 
   it('in der Auswahlliste des Editors stehen nur Einstiegspunkte und Editor-Funktionen', () => {
-    BACKEND_FILES.forEach(name => {
+    const all = { ...EDITOR_FUNCTIONS, ...OTHER_EDITOR_FUNCTIONS };
+    Object.keys(all).forEach(name => {
       const visible = topLevelFunctions(read(name)).filter(fn => !fn.endsWith('_'));
-      expect(visible.sort(), name).toEqual([...EDITOR_FUNCTIONS[name]].sort());
+      expect(visible.sort(), name).toEqual([...all[name]].sort());
     });
+  });
+
+  it('jede Backend-Datei hat eine festgelegte Auswahlliste oder einen benannten Grund', () => {
+    const known = [...Object.keys(EDITOR_FUNCTIONS), ...Object.keys(OTHER_EDITOR_FUNCTIONS), ...Object.keys(NOT_YET_RESTRICTED)];
+    expect(scriptFiles()).toEqual([...known].sort());
+  });
+
+  it('die in der Doku genannten Editor-Funktionen sind sichtbar', () => {
+    const docs = ['../docs/backup-restore.md', '../apps-script/Readme.md']
+      .map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
+    const named = Object.values(OTHER_EDITOR_FUNCTIONS).flat();
+    named.forEach(fn => expect(docs, fn).toContain(fn));
+    // Keine Doku verweist auf eine Funktion, die nun intern ist (alter Name ohne `_`).
+    Object.keys(OTHER_EDITOR_FUNCTIONS).forEach(name => topLevelFunctions(read(name))
+      .filter(fn => fn.endsWith('_'))
+      .forEach(fn => expect(docs, fn).not.toMatch(new RegExp('`' + fn.slice(0, -1) + '(\\(\\))?`'))));
   });
 
   it('kein Funktionsname ist in zwei Dateien deklariert (gemeinsamer globaler Scope)', () => {

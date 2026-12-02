@@ -145,7 +145,7 @@ function backend({ current = CURRENT, backup = BACKUP, preCopy = current, proper
       return realReadView.apply(this, arguments);
     };
     return { doGet, doPost, restoreFromBackup, cancelRestore, restoreStatus, refreshAktiveMieterViewDaily,
-      isMaintenanceActive_, readRestoreState_, restoreSchemaIssues, mergeFormulasAndValues, restoreWriteValues, restoreFingerprint_ };`);
+      isMaintenanceActive_, readRestoreState_, restoreSchemaIssues_, mergeFormulasAndValues_, restoreWriteValues_, restoreFingerprint_ };`);
   const api = factory(...Object.values(globals), calls);
   // Wie prepareRestore(): Fingerabdruck der vorbereiteten Kopie, sofern der Test keinen eigenen setzt.
   if (files[props.RESTORE_BACKUP_ID] && !('RESTORE_BACKUP_FINGERPRINT' in props)) {
@@ -164,19 +164,19 @@ const payment = { typ: 'ZAHLUNG', data: { zahlung_id: 'z9', betrag: 1 } };
 describe('Restore: reine Funktionen', () => {
   it('Schema-Prüfung: fehlende, zusätzliche Datenblätter und abweichende Kopfzeilen blockieren; _-Blätter zählen nicht', () => {
     const s = (name, header) => ({ name, header });
-    expect(backend().restoreSchemaIssues(
+    expect(backend().restoreSchemaIssues_(
       [s('A', ['id', 'x']), s('B', ['id']), s('C', ['id']), s('_view', ['neu'])],
       [s('A', ['id', 'x', '']), s('B', ['ID']), s('D', ['id']), s('_view', ['alt'])]
     )).toEqual(['Kopfzeile weicht ab: B', 'fehlt in der Kopie: C', 'nicht mehr in der Tabelle: D']);
   });
 
   it('übernimmt je Zelle die Formel, sonst den Wert', () => {
-    expect(backend().mergeFormulasAndValues([[1, 'calc:=A1'], ['x', '']], [['', '=A1'], ['', '']]))
+    expect(backend().mergeFormulasAndValues_([[1, 'calc:=A1'], ['x', '']], [['', '=A1'], ['', '']]))
       .toEqual([[1, '=A1'], ['x', '']]);
   });
 
   it('schützt Text vor dem Einlesen als Datum, Zahl oder Formel, außer in Textformat-Zellen', () => {
-    expect(backend().restoreWriteValues(
+    expect(backend().restoreWriteValues_(
       [['2026-05', '0012', '=kein', '', 7, 'calc:=A1', '2026-06']],
       [['', '', '', '', '', '=A1', '']],
       [['General', 'General', 'General', 'General', '0.00', 'General', '@']]
@@ -185,10 +185,10 @@ describe('Restore: reine Funktionen', () => {
 });
 
 describe('Restore: Fingerabdruck wie im Backup-Projekt', () => {
-  it('restoreFingerprintSource entspricht backupFingerprintSource (ohne abgeleitete Blätter)', () => {
+  it('restoreFingerprintSource_ entspricht backupFingerprintSource (ohne abgeleitete Blätter)', () => {
     const backupJs = readFileSync(new URL('../apps-script-backup/Backup.js', import.meta.url), 'utf8');
     const fromBackup = new Function(`${backupJs}; return backupFingerprintSource;`)();
-    const fromRestore = new Function(`${restore}; return restoreFingerprintSource;`)();
+    const fromRestore = new Function(`${restore}; return restoreFingerprintSource_;`)();
     const sheets = [
       { name: 'Zahlungen', values: [['id', 'datum'], ['z1', new Date('2026-05-01T00:00:00Z')]] },
       { name: '_view_aktive_mieter', values: [['x']] },

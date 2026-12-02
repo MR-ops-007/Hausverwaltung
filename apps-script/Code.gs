@@ -481,7 +481,7 @@ function doPost(e) {
     }
 
     if (payload.typ === 'MIETERHOEHUNG_PRUEFUNG_SPEICHERN') {
-      return sendJSON_(handleRentIncreaseReviewWrite(ss, payload, principal));
+      return sendJSON_(handleRentIncreaseReviewWrite_(ss, payload, principal));
     }
 
     if (BACKEND_ACTION_TYPES.indexOf(payload.typ) !== -1) {

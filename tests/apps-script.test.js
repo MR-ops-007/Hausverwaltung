@@ -14,7 +14,7 @@ function loadAppsScriptHelpers() {
   );
 
   const factory = new Function(
-    `${paymentRulesCode}; ${code}; ${standIdMigrationCode}; return { BACKEND_VERSION, analyzeCanonicalZaehlerstandMigrationRows_, analyzeStandIdDuplicateRows, analyzeStandIdMigrationRows, appendIfMissingByKeys_, buildExistingEinheitMappingFromRows, buildLokZaehlerId_, buildMigratedZaehlerstandItem, buildStandId_, buildVerbrauchViewData_, calculateVerbrauchDifference_, deactivateObsoleteLokShortCodeMeters_, deriveEinheitIdFromLegacyZaehlerId, formatStandIdTimestamp_, getHistoricalCalculatedConsumptionMeterSeedDataFromRows, getHistoricalCalculatedMeterSeedData, getItemValueForHeader_, getLokEinheitEntranceMapping_, getLokEinheitSeedData_, getLokReplacementZaehlerId_, getLokSeedData_, getMieterNameForVertrag_, getProdTestSeedData_, normalizeZaehlerstandItem_ };`
+    `${paymentRulesCode}; ${code}; ${standIdMigrationCode}; return { BACKEND_VERSION, analyzeCanonicalZaehlerstandMigrationRows_, analyzeStandIdDuplicateRows_, analyzeStandIdMigrationRows_, appendIfMissingByKeys_, buildExistingEinheitMappingFromRows_, buildLokZaehlerId_, buildMigratedZaehlerstandItem_, buildStandId_, buildVerbrauchViewData_, calculateVerbrauchDifference_, deactivateObsoleteLokShortCodeMeters_, deriveEinheitIdFromLegacyZaehlerId_, formatStandIdTimestamp_, getHistoricalCalculatedConsumptionMeterSeedDataFromRows_, getHistoricalCalculatedMeterSeedData_, getItemValueForHeader_, getLokEinheitEntranceMapping_, getLokEinheitSeedData_, getLokReplacementZaehlerId_, getLokSeedData_, getMieterNameForVertrag_, getProdTestSeedData_, normalizeZaehlerstandItem_ };`
   );
 
   return factory();
@@ -1063,25 +1063,25 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('derives unit ids from historical meter ids without relying on mutable master data', () => {
-    const { deriveEinheitIdFromLegacyZaehlerId } = loadAppsScriptHelpers();
+    const { deriveEinheitIdFromLegacyZaehlerId_ } = loadAppsScriptHelpers();
 
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_STROM_KWH_WOHNUNG_1', 'Ra-HS-29')).toBe('Ra-HS-29_WE_01');
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_KALTWASSER_M3_WOHNUNG_11', 'Ra-HS-29')).toBe('Ra-HS-29_WE_11');
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_STROM_KWH_GEWERBE_2', 'Ra-HS-29')).toBe('Ra-HS-29_GE_02');
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_STROM_KWH_ALLGEMEIN', 'Ra-HS-29')).toBe('Ra-HS-29_Allgemein');
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_KALTWASSER_KW_HAUPTZAEHLER', 'Ra-HS-29')).toBe('Ra-HS-29_Allgemein');
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_STROM_KWH_PRIVAT_NT', 'Ra-HS-29')).toBe('Ra-HS-29_GE_02');
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_STROM_KWH_FLUR', 'Ra-HS-29')).toBe('Ra-HS-29_Allgemein_Flur');
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_STROM_KWH_HEIZUNG', 'Ra-HS-29')).toBe('Ra-HS-29_Allgemein_Heizung');
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_WARMWASSER_WW_GESAMT_BERECHNET', 'Ra-HS-29')).toBe('Ra-HS-29_Allgemein_Heizung');
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_WARMWASSER_WW_WOHNUNG_10', 'Ra-HS-29')).toBe('Ra-HS-29_WE_10');
-    expect(deriveEinheitIdFromLegacyZaehlerId('Z_WARMWASSER_WW_WOHNUNG_11', 'Ra-HS-29')).toBe('Ra-HS-29_WE_11');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_STROM_KWH_WOHNUNG_1', 'Ra-HS-29')).toBe('Ra-HS-29_WE_01');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_KALTWASSER_M3_WOHNUNG_11', 'Ra-HS-29')).toBe('Ra-HS-29_WE_11');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_STROM_KWH_GEWERBE_2', 'Ra-HS-29')).toBe('Ra-HS-29_GE_02');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_STROM_KWH_ALLGEMEIN', 'Ra-HS-29')).toBe('Ra-HS-29_Allgemein');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_KALTWASSER_KW_HAUPTZAEHLER', 'Ra-HS-29')).toBe('Ra-HS-29_Allgemein');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_STROM_KWH_PRIVAT_NT', 'Ra-HS-29')).toBe('Ra-HS-29_GE_02');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_STROM_KWH_FLUR', 'Ra-HS-29')).toBe('Ra-HS-29_Allgemein_Flur');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_STROM_KWH_HEIZUNG', 'Ra-HS-29')).toBe('Ra-HS-29_Allgemein_Heizung');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_WARMWASSER_WW_GESAMT_BERECHNET', 'Ra-HS-29')).toBe('Ra-HS-29_Allgemein_Heizung');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_WARMWASSER_WW_WOHNUNG_10', 'Ra-HS-29')).toBe('Ra-HS-29_WE_10');
+    expect(deriveEinheitIdFromLegacyZaehlerId_('Z_WARMWASSER_WW_WOHNUNG_11', 'Ra-HS-29')).toBe('Ra-HS-29_WE_11');
   });
 
   it('defines the historical calculated warm water meter as non-manual', () => {
-    const { getHistoricalCalculatedMeterSeedData } = loadAppsScriptHelpers();
+    const { getHistoricalCalculatedMeterSeedData_ } = loadAppsScriptHelpers();
 
-    expect(getHistoricalCalculatedMeterSeedData()).toEqual([
+    expect(getHistoricalCalculatedMeterSeedData_()).toEqual([
       expect.objectContaining({
         zaehler_id: 'Z_WARMWASSER_WW_GESAMT_BERECHNET',
         objekt_id: 'Ra-HS-29',
@@ -1096,9 +1096,9 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('builds migrated meter readings with object, unit and new stand_id', () => {
-    const { buildMigratedZaehlerstandItem } = loadAppsScriptHelpers();
+    const { buildMigratedZaehlerstandItem_ } = loadAppsScriptHelpers();
 
-    const result = buildMigratedZaehlerstandItem({
+    const result = buildMigratedZaehlerstandItem_({
       stand_id: 'ST_Z_STROM_KWH_WOHNUNG_1_20260619',
       objekt_id: '',
       einheit_id: '',
@@ -1122,7 +1122,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('previews stand_id migration and blocks unresolved or duplicate rows', () => {
-    const { analyzeStandIdMigrationRows } = loadAppsScriptHelpers();
+    const { analyzeStandIdMigrationRows_ } = loadAppsScriptHelpers();
     const headers = ['stand_id', 'objekt_id', 'einheit_id', 'zaehler_id', 'zeitstempel', 'wert'];
     const rows = [
       ['ST_Z_STROM_KWH_WOHNUNG_1_20260619', '', '', 'Z_STROM_KWH_WOHNUNG_1', '19.06.2026 00:00', 100],
@@ -1130,7 +1130,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
       ['ST_Z_UNKNOWN_20260619', '', '', 'Z_UNBEKANNT', '19.06.2026 00:00', 100],
     ];
 
-    const result = analyzeStandIdMigrationRows(headers, rows);
+    const result = analyzeStandIdMigrationRows_(headers, rows);
 
     expect(result).toMatchObject({
       totalRows: 3,
@@ -1153,7 +1153,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('reports duplicate migration groups with conservative recommendations', () => {
-    const { analyzeStandIdDuplicateRows } = loadAppsScriptHelpers();
+    const { analyzeStandIdDuplicateRows_ } = loadAppsScriptHelpers();
     const headers = ['stand_id', 'objekt_id', 'einheit_id', 'zaehler_id', 'zeitstempel', 'wert', 'quelle'];
     const rows = [
       ['ST_A', '', '', 'Z_STROM_KWH_WOHNUNG_1', '19.06.2026 00:00', 100, 'Import'],
@@ -1162,7 +1162,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
       ['ST_D', '', '', 'Z_STROM_KWH_WOHNUNG_1', '20.06.2026 00:00', 102, 'Import'],
     ];
 
-    const result = analyzeStandIdDuplicateRows(headers, rows);
+    const result = analyzeStandIdDuplicateRows_(headers, rows);
 
     expect(result).toMatchObject({
       totalRows: 4,
@@ -1194,15 +1194,15 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('resolves historical duplicate readings as meter stand plus calculated consumption', () => {
-    const { analyzeStandIdDuplicateRows, analyzeStandIdMigrationRows } = loadAppsScriptHelpers();
+    const { analyzeStandIdDuplicateRows_, analyzeStandIdMigrationRows_ } = loadAppsScriptHelpers();
     const headers = ['stand_id', 'objekt_id', 'einheit_id', 'zaehler_id', 'zeitstempel', 'wert', 'quelle'];
     const rows = [
       ['ST_LOW', '', '', 'Z_WARMWASSER_WW_WOHNUNG_4', '19.06.2026 00:00', 12, 'Migration'],
       ['ST_HIGH', '', '', 'Z_WARMWASSER_WW_WOHNUNG_4', '19.06.2026 00:00', 456, 'Migration'],
     ];
 
-    const duplicateReport = analyzeStandIdDuplicateRows(headers, rows);
-    const migrationReport = analyzeStandIdMigrationRows(headers, rows);
+    const duplicateReport = analyzeStandIdDuplicateRows_(headers, rows);
+    const migrationReport = analyzeStandIdMigrationRows_(headers, rows);
 
     expect(duplicateReport).toMatchObject({
       duplicateGroups: 1,
@@ -1237,14 +1237,14 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('creates virtual meter seed data for calculated duplicate consumption rows', () => {
-    const { getHistoricalCalculatedConsumptionMeterSeedDataFromRows } = loadAppsScriptHelpers();
+    const { getHistoricalCalculatedConsumptionMeterSeedDataFromRows_ } = loadAppsScriptHelpers();
     const headers = ['stand_id', 'objekt_id', 'einheit_id', 'zaehler_id', 'zeitstempel', 'wert', 'quelle'];
     const rows = [
       ['ST_LOW', '', '', 'Z_WARMWASSER_WW_WOHNUNG_4', '19.06.2026 00:00', 12, 'Migration'],
       ['ST_HIGH', '', '', 'Z_WARMWASSER_WW_WOHNUNG_4', '19.06.2026 00:00', 456, 'Migration'],
     ];
 
-    const seed = getHistoricalCalculatedConsumptionMeterSeedDataFromRows(headers, rows);
+    const seed = getHistoricalCalculatedConsumptionMeterSeedDataFromRows_(headers, rows);
 
     expect(seed).toEqual([
       expect.objectContaining({
@@ -1261,14 +1261,14 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('learns existing unit mappings from already prepared meter readings', () => {
-    const { analyzeStandIdMigrationRows } = loadAppsScriptHelpers();
+    const { analyzeStandIdMigrationRows_ } = loadAppsScriptHelpers();
     const headers = ['stand_id', 'objekt_id', 'einheit_id', 'zaehler_id', 'zeitstempel', 'wert'];
     const rows = [
       ['ST_PREPARED', 'Ra-HS-29', 'Ra-HS-29_GE_01', 'Z_SONDERZAEHLER_GEWERBE', '01.01.2026 00:00', 10],
       ['ST_LEGACY', '', '', 'Z_SONDERZAEHLER_GEWERBE', '02.01.2026 00:00', 11],
     ];
 
-    const result = analyzeStandIdMigrationRows(headers, rows);
+    const result = analyzeStandIdMigrationRows_(headers, rows);
 
     expect(result).toMatchObject({
       totalRows: 2,
@@ -1284,14 +1284,14 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('reports conflicting learned unit mappings instead of guessing', () => {
-    const { buildExistingEinheitMappingFromRows } = loadAppsScriptHelpers();
+    const { buildExistingEinheitMappingFromRows_ } = loadAppsScriptHelpers();
     const headers = ['stand_id', 'objekt_id', 'einheit_id', 'zaehler_id', 'zeitstempel', 'wert'];
     const rows = [
       ['ST_ONE', 'Ra-HS-29', 'Ra-HS-29_WE_01', 'Z_MEHRDEUTIG', '01.01.2026 00:00', 10],
       ['ST_TWO', 'Ra-HS-29', 'Ra-HS-29_WE_02', 'Z_MEHRDEUTIG', '02.01.2026 00:00', 11],
     ];
 
-    const result = buildExistingEinheitMappingFromRows(headers, rows);
+    const result = buildExistingEinheitMappingFromRows_(headers, rows);
 
     expect(result.mapping).toEqual({});
     expect(result.conflicts).toEqual([
@@ -1305,7 +1305,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
   });
 
   it('uses explicit overrides to resolve known incorrect historical mappings', () => {
-    const { buildExistingEinheitMappingFromRows } = loadAppsScriptHelpers();
+    const { buildExistingEinheitMappingFromRows_ } = loadAppsScriptHelpers();
     const headers = ['stand_id', 'objekt_id', 'einheit_id', 'zaehler_id', 'zeitstempel', 'wert'];
     const rows = [
       ['ST_BAD', 'Ra-HS-29', 'Ra-HS-29_WE_010', 'Z_WARMWASSER_WW_WOHNUNG_10', '01.01.2026 00:00', 10],
@@ -1314,7 +1314,7 @@ describe('Apps Script Zaehlerstaende helpers', () => {
       ['ST_FLUR_NEW', 'Ra-HS-29', 'Ra-HS-29_Allgemein_Flur', 'Z_STROM_KWH_FLUR', '02.01.2026 00:00', 13],
     ];
 
-    const result = buildExistingEinheitMappingFromRows(headers, rows);
+    const result = buildExistingEinheitMappingFromRows_(headers, rows);
 
     expect(result.conflicts).toEqual([]);
     expect(result.mapping['RA-HS-29|Z_WARMWASSER_WW_WOHNUNG_10']).toBe('Ra-HS-29_WE_10');

@@ -106,7 +106,7 @@ describe('Datumsregel gilt für alle Blätter', () => {
       'Contracts.gs': { prepareContractSchema: 'nur Kopfzeilen und Formate' },
       'Payments.gs': { preparePaymentSchema: 'nur Kopfzeilen' },
       'Migration.gs.gs': { migrateOldData: 'historische Einmal-Migration, nicht erneut ausführen' },
-      'StandIdMigration.gs': { applyStandIdMigration: 'schreibt gelesene Zellwerte zurück', writeStandIdMigrationSection: 'Bericht' },
+      'StandIdMigration.gs': { applyStandIdMigration: 'schreibt gelesene Zellwerte zurück', writeStandIdMigrationSection_: 'Bericht' },
       'Restore.gs': { writeRestoredSheet_: 'Rücksicherung mit den Formaten der Kopie' }
     };
     const offenders = [];
