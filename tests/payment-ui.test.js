@@ -11,8 +11,9 @@ function loadPaymentService(state, document = {}, cloudService = {}, uiOptions =
   const dataService = { state: { ...state } };
   const uiService = { escapeHtml: value => String(value ?? ''), setNavigationState() {}, closeModal() {}, ...uiOptions };
   const confirm = typeof uiOptions.confirm === 'function' ? uiOptions.confirm : () => true;
-  const factory = new Function('dataService', 'uiService', 'document', 'cloudService', 'confirm', 'contractService', `${paymentRulesCode}; ${paymentCode}; return paymentUiService;`);
-  return factory(dataService, uiService, document, cloudService, confirm, contractService);
+  const factory = new Function('dataService', 'uiService', 'document', 'cloudService', 'pageDialog', 'contractService', `${paymentRulesCode}; ${paymentCode}; return paymentUiService;`);
+  const pageDialog = { confirm: async (...args) => confirm(...args) };
+  return factory(dataService, uiService, document, cloudService, pageDialog, contractService);
 }
 
 function baseState(overrides = {}) {
@@ -1576,10 +1577,10 @@ describe('paymentUiService Feldmarkierung (UX-2)', () => {
   };
   const load = (fields, cloudService) => {
     const document = { getElementById: id => fields[id] || null, createElement: () => ({ textContent: '', remove() {} }) };
-    const factory = new Function('dataService', 'uiService', 'document', 'cloudService', 'confirm', 'contractService',
+    const factory = new Function('dataService', 'uiService', 'document', 'cloudService', 'pageDialog', 'contractService',
       `${feedbackCode}; ${paymentRulesCode}; ${paymentCode}; return paymentUiService;`);
     return factory({ state: baseState() }, { escapeHtml: v => String(v ?? ''), setNavigationState() {}, closeModal() {} },
-      document, cloudService, () => true, contractService);
+      document, cloudService, { confirm: async () => true }, contractService);
   };
 
   it('markiert einen Betrag von 0 am Feld und sendet nichts', async () => {
@@ -1657,10 +1658,10 @@ describe('paymentUiService Leerstand als Hinweis', () => {
     return { getItem: key => (key in data ? data[key] : null), setItem: (key, value) => { data[key] = String(value); }, data };
   };
   const load = (contracts, localStorage) => {
-    const factory = new Function('dataService', 'uiService', 'document', 'cloudService', 'confirm', 'contractService', 'localStorage',
+    const factory = new Function('dataService', 'uiService', 'document', 'cloudService', 'pageDialog', 'contractService', 'localStorage',
       `${paymentRulesCode}; ${paymentCode}; return paymentUiService;`);
     const service = factory({ state: baseState({ einheiten: [unit], vertraege: contracts }) }, { escapeHtml: v => String(v ?? '') },
-      {}, {}, () => true, contractService, localStorage);
+      {}, {}, { confirm: async () => true }, contractService, localStorage);
     service.render = vi.fn();
     return service;
   };

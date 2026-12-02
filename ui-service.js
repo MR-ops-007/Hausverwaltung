@@ -2371,13 +2371,10 @@ const uiService = {
     return `ST_${String(zaehlerId).trim()}_${match[3]}-${pad(match[2])}-${pad(match[1])} ${pad(match[4])}:${match[5]}`;
   },
 
-  /**
-   * Warnung und Pflichtgrund, bevor ein bereits gespeicherter Zählerstand überschrieben wird.
-   * Liefert den Grund oder null, wenn abgebrochen wurde.
-   */
-  askOverwriteReason(conflicts, totalCount = 0) {
+  /** Zeilen „Zähler: gespeichert alt → neu“ für die Konfliktrückfrage. */
+  describeConflicts(conflicts) {
     const meters = Array.isArray(this.currentActiveMetersObjects) ? this.currentActiveMetersObjects : [];
-    const lines = (Array.isArray(conflicts) ? conflicts : []).map(conflict => {
+    return (Array.isArray(conflicts) ? conflicts : []).map(conflict => {
       const meter = meters.find(m => String(m.zaehler_id) === String(conflict.zaehler_id)) ||
         (Array.isArray(dataService.state.zaehler)
           ? dataService.state.zaehler.find(m => String(m.zaehler_id) === String(conflict.zaehler_id))
@@ -2386,34 +2383,8 @@ const uiService = {
       const when = conflict.art === 'NAHE_ABLESUNG'
         ? `vor ${conflict.minuten_abstand} Min. (${conflict.alte_zeit}) `
         : '';
-      return `• ${label}: ${when}gespeichert ${conflict.alter_wert} → neu ${conflict.neuer_wert}`;
+      return `${label}: ${when}gespeichert ${conflict.alter_wert} → neu ${conflict.neuer_wert}`;
     });
-
-    const conflictCount = Array.isArray(conflicts) ? conflicts.length : 0;
-    const others = totalCount > conflictCount ? totalCount - conflictCount : 0;
-    const othersText = others > 0
-      ? (others === 1
-        ? '\n\nZusätzlich wird 1 weiterer Zählerstand dieser Eingabe (ohne Konflikt) gespeichert.'
-        : `\n\nZusätzlich werden ${others} weitere Zählerstände dieser Eingabe (ohne Konflikt) gespeichert.`)
-      : '';
-
-    const confirmed = confirm(
-      '⚠️ Für diesen Zähler ist gerade erst ein anderer Zählerstand gespeichert:\n\n' +
-      lines.join('\n') +
-      othersText +
-      '\n\nDer gespeicherte Wert würde überschrieben. Die Änderung wird mit Grund protokolliert.\n\nÜberschreiben?'
-    );
-    this.lastOverwriteAnswer = confirmed ? 'bestaetigt' : 'abgelehnt';
-    if (!confirmed) return null;
-
-    const reason = prompt('Grund für das Überschreiben (Pflichtfeld, z. B. Tippfehler):');
-    const trimmed = reason === null || reason === undefined ? '' : String(reason).trim();
-    if (trimmed.length < 3) {
-      this.lastOverwriteAnswer = 'ohne_grund';
-      alert('Ohne Grund wird nichts überschrieben. Es wurde nichts geändert.');
-      return null;
-    }
-    return trimmed;
   },
 
   /** Nur kurz zurückliegende Werte (nicht die gleiche Minute) dürfen auch als neue Ablesung gespeichert werden. */
@@ -2423,20 +2394,44 @@ const uiService = {
   },
 
   /**
-   * Entscheidung bei Konflikt: { aktion: 'ueberschreiben', grund } | { aktion: 'neue_ablesung' } | null.
+   * Eine Rückfrage in der Seite bei Konflikt (UX-4): Überschreiben mit Pflichtgrund, als neue
+   * Ablesung speichern (nur bei kurz zurückliegendem Wert) oder abbrechen.
+   * Liefert { aktion: 'ueberschreiben', grund } | { aktion: 'neue_ablesung' } | null.
    */
-  resolveConflict(conflicts, totalCount = 0) {
-    const grund = this.askOverwriteReason(conflicts, totalCount);
-
-    if (grund) {
-      return { aktion: 'ueberschreiben', grund };
+  async resolveConflict(conflicts, totalCount = 0, { allowNewReading = true } = {}) {
+    const conflictCount = Array.isArray(conflicts) ? conflicts.length : 0;
+    const others = totalCount > conflictCount ? totalCount - conflictCount : 0;
+    const othersText = others > 0
+      ? (others === 1
+        ? ' Zusätzlich wird 1 weiterer Zählerstand dieser Eingabe (ohne Konflikt) gespeichert.'
+        : ` Zusätzlich werden ${others} weitere Zählerstände dieser Eingabe (ohne Konflikt) gespeichert.`)
+      : '';
+    const newReading = allowNewReading && this.canSaveAsNewReading(conflicts);
+    const actions = [{ id: 'abbrechen', label: 'Abbrechen – nichts speichern', kind: 'secondary', cancel: true }];
+    if (newReading) {
+      actions.push({
+        id: 'neue_ablesung',
+        label: totalCount > 1 ? `Alle ${totalCount} als neue Ablesung speichern` : 'Als neue Ablesung speichern'
+      });
     }
+    actions.push({ id: 'ueberschreiben', label: 'Überschreiben', kind: 'danger', needsInput: true });
 
-    if (this.canSaveAsNewReading(conflicts) && this.lastOverwriteAnswer !== 'ohne_grund' &&
-      confirm(`Stattdessen ${totalCount > 1 ? `alle ${totalCount} Zählerstände dieser Eingabe` : 'den Wert'} als zusätzliche, neue Ablesung speichern?\n\nDie bereits gespeicherten Werte bleiben unverändert.`)) {
-      return { aktion: 'neue_ablesung' };
-    }
+    const result = await pageDialog.choose({
+      title: '⚠️ Dieser Zähler hat schon einen Stand',
+      message: 'Überschreiben ersetzt den gespeicherten Wert; der Grund wird protokolliert.' + othersText +
+        (newReading ? ' Als zusätzliche Ablesung bleibt der gespeicherte Wert unverändert.' : ''),
+      details: this.describeConflicts(conflicts),
+      input: {
+        label: 'Grund für das Überschreiben (nur dafür nötig, z. B. Tippfehler)',
+        minLength: 3,
+        requiredMessage: 'Zum Überschreiben bitte einen Grund eingeben (mindestens 3 Zeichen).'
+      },
+      actions,
+      focus: 'abbrechen'
+    });
 
+    if (result.action === 'ueberschreiben') return { aktion: 'ueberschreiben', grund: result.value };
+    if (result.action === 'neue_ablesung') return { aktion: 'neue_ablesung' };
     return null;
   },
 
@@ -2535,10 +2530,12 @@ const uiService = {
       // force: navigator.onLine ist in schlechten Netzen unzuverlässig, der Versuch entscheidet.
       const summary = await cloudService.processOfflineQueue({ force: true, allowPrompt: true });
       if (summary.entries.length === 0) {
-        alert('Alle Werte wurden gespeichert.');
+        pageDialog.notify('Alle Werte wurden gespeichert.', { kind: 'success' });
       } else if (summary.pending > 0) {
-        alert('Die Übertragung war nicht möglich (keine oder zu schlechte Verbindung). Die Werte bleiben gespeichert, bitte später erneut versuchen.');
+        pageDialog.notify('Die Übertragung war nicht möglich (keine oder zu schlechte Verbindung). Die Werte bleiben gespeichert, bitte später erneut versuchen.', { kind: 'warning' });
       }
+    } catch (error) {
+      pageDialog.notify('Senden fehlgeschlagen: ' + (error && error.message ? error.message : error), { kind: 'error' });
     } finally {
       this.renderSyncQueueStatus();
     }
@@ -2550,34 +2547,45 @@ const uiService = {
     await this.retrySyncQueue();
   },
 
-  discardQueueEntry(id) {
+  async discardQueueEntry(id) {
     const entry = cloudService.getQueueSummary().entries.find(candidate => candidate.id === id);
     const items = entry ? this.describeEntryItems(entry) : [];
     const conflictCount = items.filter(item => item.conflict).length;
     const withoutConflict = items.length - conflictCount;
-    const list = items.map(item => `• ${item.conflict ? '⚠️ Konflikt: ' : ''}${item.text}`).join('\n');
     const warning = items.length > 1 && withoutConflict > 0
-      ? `\n\nAchtung: ${withoutConflict} dieser Zählerstände haben keinen Konflikt und gehen ebenfalls verloren.`
+      ? ` Achtung: ${withoutConflict} dieser Zählerstände haben keinen Konflikt und gehen ebenfalls verloren.`
       : '';
 
-    const confirmed = confirm(
-      `Eintrag mit ${items.length} ${items.length === 1 ? 'Zählerstand' : 'Zählerständen'} verwerfen?\n\n${list}${warning}\n\n` +
-      'Keiner dieser Werte wird gespeichert. Das kann nicht rückgängig gemacht werden.'
+    const confirmed = await pageDialog.confirm(
+      `Eintrag mit ${items.length} ${items.length === 1 ? 'Zählerstand' : 'Zählerständen'} verwerfen? ` +
+      'Keiner dieser Werte wird gespeichert. Das kann nicht rückgängig gemacht werden.' + warning,
+      {
+        title: 'Eintrag verwerfen?',
+        yes: 'Ja, verwerfen',
+        danger: true,
+        details: items.map(item => `${item.conflict ? '⚠️ Konflikt: ' : ''}${item.text}`)
+      }
     );
     if (!confirmed) return;
     cloudService.discardQueueEntry(id);
+    pageDialog.notify('Der Eintrag wurde verworfen.', { kind: 'info' });
   },
 
   showCorruptQueue() {
     const problems = cloudService.getQueueProblems();
     const raw = problems.map(problem => cloudService.getCorruptRaw(problem.key)).filter(Boolean).join('\n');
-    prompt('Beschädigte Queue-Daten (zum Kopieren und Aufbewahren):', raw);
+    return pageDialog.showText('Beschädigte Queue-Daten (zum Kopieren und Aufbewahren)', raw);
   },
 
-  resetCorruptQueue() {
-    if (!confirm('Die beschädigten Daten werden zuerst gesichert und dann entfernt. Danach ist die Queue wieder leer und nutzbar.\n\nFortfahren?')) return;
+  async resetCorruptQueue() {
+    const confirmed = await pageDialog.confirm(
+      'Die beschädigten Daten werden zuerst gesichert und dann entfernt. Danach ist die Queue wieder leer und nutzbar.',
+      { title: 'Queue sichern und zurücksetzen?', yes: 'Ja, sichern und zurücksetzen', danger: true }
+    );
+    if (!confirmed) return;
     const result = cloudService.resolveCorruptQueue();
-    alert(result.message); // beschreibt den tatsächlichen Zustand, auch bei Teilfehlern
+    // Die Meldung beschreibt den tatsächlichen Zustand, auch bei Teilfehlern.
+    pageDialog.notify(result.message, { kind: result.ok === false ? 'error' : 'info' });
     this.renderSyncQueueStatus();
   },
 
@@ -2585,7 +2593,11 @@ const uiService = {
     const entry = cloudService.getQueueSummary().entries.find(candidate => candidate.id === id);
     if (!entry) return;
     const count = this.describeEntryItems(entry).length;
-    if (!confirm(`${count > 1 ? `Alle ${count} Zählerstände dieser Eingabe` : 'Den Wert'} als zusätzliche, neue Ablesung speichern? Die bereits gespeicherten Werte bleiben unverändert.`)) return;
+    const confirmed = await pageDialog.confirm(
+      `${count > 1 ? `Alle ${count} Zählerstände dieser Eingabe` : 'Den Wert'} als zusätzliche, neue Ablesung speichern? Die bereits gespeicherten Werte bleiben unverändert.`,
+      { title: 'Als neue Ablesung speichern?', yes: 'Ja, als neue Ablesung speichern' }
+    );
+    if (!confirmed) return;
     cloudService.prepareNewReading(id);
     await this.retrySyncQueue();
   },
@@ -2593,9 +2605,9 @@ const uiService = {
   async overwriteQueueEntry(id) {
     const entry = cloudService.getQueueSummary().entries.find(candidate => candidate.id === id);
     if (!entry) return;
-    const grund = this.askOverwriteReason(entry.conflicts, this.describeEntryItems(entry).length);
-    if (!grund) return;
-    cloudService.prepareOverwrite(id, grund);
+    const decision = await this.resolveConflict(entry.conflicts, this.describeEntryItems(entry).length, { allowNewReading: false });
+    if (!decision) return;
+    cloudService.prepareOverwrite(id, decision.grund);
     await this.retrySyncQueue();
   },
 
@@ -2737,6 +2749,8 @@ const uiService = {
   },
 
   async saveZaehler() {
+    // Hinweise vom letzten Versuch sind ab jetzt veraltet.
+    pageDialog.clearNotify();
     const transactions = [];
     const warnings = [];
     const errors = [];
@@ -2746,7 +2760,7 @@ const uiService = {
     const validator = await this.getValidationService();
 
     if (!validator || typeof validator.validateZaehlerstand !== 'function') {
-      alert('Plausibilitätsprüfung konnte nicht geladen werden. Speicherung wurde aus Sicherheitsgründen abgebrochen.');
+      pageDialog.notify('Plausibilitätsprüfung konnte nicht geladen werden. Speicherung wurde aus Sicherheitsgründen abgebrochen.', { kind: 'error' });
       return;
     }
 
@@ -2804,25 +2818,27 @@ const uiService = {
     if (errors.length > 0) {
       // Fehlerhafte Eingabefelder markieren (UX-2); die Zusammenfassung bleibt als Hinweis.
       if (typeof formFeedback !== 'undefined') formFeedback.markAll(invalidInputs);
-      alert(
+      pageDialog.notify(
         'Folgende Eingaben sind fehlerhaft und wurden nicht gespeichert:\n\n' +
-        errors.join('\n\n')
+        errors.join('\n\n'),
+        { kind: 'error' }
       );
       return;
     }
 
     if (transactions.length === 0) {
-      alert('Keine Werte eingetragen.');
+      pageDialog.notify('Keine Werte eingetragen.', { kind: 'warning' });
       return;
     }
 
     const oilRefillSuggestion = this.getOilRefillSuggestion(transactions);
     if (oilRefillSuggestion) {
-      const confirmed = confirm(
+      const confirmed = await pageDialog.confirm(
         `Eine Tankfüllung wurde erfasst, aber kein neuer Ölstand.\n\n` +
         `Vollgetankt? Ja setzt den Füllstand des Haupttanks auf ` +
         `${this.formatDashboardNumber(oilRefillSuggestion.config.max_fuellstand_cm)} cm.\n\n` +
-        `Nein speichert nur die Tankfüllung.`
+        `Nein speichert nur die Tankfüllung.`,
+        { title: 'Vollgetankt?', yes: 'Ja, vollgetankt', no: 'Nein, nur Tankfüllung' }
       );
 
       if (confirmed) {
@@ -2841,10 +2857,11 @@ const uiService = {
     }
 
     if (warnings.length > 0) {
-      const confirmed = confirm(
+      const confirmed = await pageDialog.confirm(
         'Es gibt Plausibilitätswarnungen:\n\n' +
         warnings.join('\n\n') +
-        '\n\nTrotzdem speichern?'
+        '\n\nTrotzdem speichern?',
+        { title: 'Werte bitte prüfen', yes: 'Ja, trotzdem speichern', no: 'Zurück zur Eingabe' }
       );
 
       if (!confirmed) {
@@ -2867,7 +2884,7 @@ const uiService = {
         // Für die Rückfrage muss der Dialog wieder bedienbar sein. Nach der Entscheidung
         // startet requestSave den Ladezustand erneut und hält ihn bis zur Rückmeldung.
         this.setZaehlerSaveBusy(false);
-        const decision = this.resolveConflict(res.conflicts, transactions.length);
+        const decision = await this.resolveConflict(res.conflicts, transactions.length);
 
         if (!decision) {
           return;
@@ -2888,7 +2905,7 @@ const uiService = {
         // Nur lokal in der Queue gesichert: nicht in den Datenbestand eintragen. Die Anzeige
         // „nicht gespeichert“ zeigt den Eintrag, bis das Backend ihn bestätigt hat.
         this.setZaehlerSaveBusy(false);
-        alert('Offline gespeichert. Die Werte sind noch NICHT in der Datenbank und werden gesendet, sobald eine Verbindung besteht. Den Status siehst du oben auf der Seite.');
+        pageDialog.notify('Offline gespeichert. Die Werte sind noch NICHT in der Datenbank und werden gesendet, sobald eine Verbindung besteht. Den Status siehst du oben auf der Seite.', { kind: 'warning' });
         this.closeModal();
       } else {
         // Auch das Nachladen gehört zum Speichervorgang: Erst danach entspricht die Anzeige
@@ -2897,7 +2914,7 @@ const uiService = {
         await this.finishZaehlerSaveSuccess(this.formatZaehlerSaveSuccess(res));
         // Der Erfolgshinweis wird noch angezeigt, bevor der Dialog in den Normalzustand
         // zurückkehrt. Dadurch verschwindet die Ladeanimation nicht vor der Rückmeldung.
-        alert(this.formatZaehlerSaveSuccess(res));
+        pageDialog.notify(this.formatZaehlerSaveSuccess(res), { kind: 'success' });
         this.setZaehlerSaveBusy(false);
         this.closeModal();
       }
@@ -2909,11 +2926,11 @@ const uiService = {
         formFeedback.fromError({ field: res.field, message: res.message }, () =>
           res.zaehler_id ? document.getElementById(`input-${res.zaehler_id}`) : null);
       }
-      alert('Fehler: ' + (res ? res.message : 'Unbekannter Fehler'));
+      pageDialog.notify('Fehler: ' + (res ? res.message : 'Unbekannter Fehler'), { kind: 'error' });
     }
     } catch (error) {
     this.setZaehlerSaveBusy(false);
-    alert('Fehler beim Speichern: ' + (error && error.message ? error.message : error));
+    pageDialog.notify('Fehler beim Speichern: ' + (error && error.message ? error.message : error), { kind: 'error' });
     }
   },
 

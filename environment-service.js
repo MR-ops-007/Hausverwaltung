@@ -48,7 +48,7 @@ const environmentService = {
         this.render();
     },
 
-    switchTo(environment) {
+    async switchTo(environment) {
         const target = String(environment || '').trim().toLowerCase();
         const profiles = this.profiles();
         if (!profiles[target] || target === CONFIG.ENVIRONMENT) {
@@ -56,8 +56,9 @@ const environmentService = {
             return false;
         }
 
-        if (target === 'production' && typeof confirm === 'function'
-            && !confirm('Du wechselst auf PRODUKTION. Dort arbeitest Du mit echten Daten. Fortfahren?')) {
+        if (target === 'production' && !(await pageDialog.confirm(
+            'Du wechselst auf PRODUKTION. Dort arbeitest Du mit echten Daten.',
+            { title: 'Auf PRODUKTION wechseln?', yes: 'Ja, zu PRODUKTION wechseln' }))) {
             this.render();
             return false;
         }

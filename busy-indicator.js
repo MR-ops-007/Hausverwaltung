@@ -53,18 +53,7 @@ const busyIndicator = {
     doc.addEventListener('click', event => this.onClick(event), true);
     // Tastatur: Während des Overlays kein Tab/Enter auf Elemente dahinter.
     doc.addEventListener('keydown', event => this.onKeydown(event), true);
-    const view = doc.defaultView;
-    if (view && typeof view.confirm === 'function' && !view.confirm.busyIndicatorWrapped) {
-      // Eine Rückfrage („Wirklich stornieren?“) verzögert die Anfrage: danach gilt der Tipp neu.
-      const original = view.confirm.bind(view);
-      const wrapped = (...args) => {
-        const answer = original(...args);
-        if (answer && this.activator) this.activatorAt = this.now();
-        return answer;
-      };
-      wrapped.busyIndicatorWrapped = true;
-      view.confirm = wrapped;
-    }
+    // Rückfragen kommen aus pageDialog; nach „Ja“ übergibt es den ursprünglichen Tipp (UX-4).
   },
 
   activatorFor(target) {
