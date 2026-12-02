@@ -793,7 +793,7 @@ const contractUiService = {
     const stageLabel = stage ? 'seit ' + contractService.german(stage.date) : 'seit Mietbeginn';
     const value = name => this.escape(contract[name] === undefined ? '' : contract[name]);
     return `<section id="contract-rent-change" class="contract-rent-change" aria-labelledby="contract-rent-change-title">
-        <h3 id="contract-rent-change-title">Miete ändern</h3>
+        <h3 id="contract-rent-change-title">Miete oder Nebenkosten ändern</h3>
         <form id="rent-change-form" novalidate onsubmit="event.preventDefault(); contractUiService.saveRentChange()">
           <fieldset class="rent-change-mode">
             <legend>Art der Änderung</legend>
@@ -807,13 +807,13 @@ const contractUiService = {
             <label data-rent-mode="NEU">Gilt ab<input id="rent-wirksam_ab" type="date" value="${this.escape(contractService.nextMonthStart())}"></label>
             <label data-rent-mode="NEU">Erhöhungsschreiben (HTTPS-Link, optional)<input id="rent-erklaerung_url" type="url" placeholder="https://"></label>
             <label data-rent-mode="NEU">Zugang beim Mieter (optional)<input id="rent-zugang_datum" type="date"></label>
-            <label data-rent-mode="KORREKTUR" hidden>Grund der Korrektur<input id="rent-grund" type="text" maxlength="500" placeholder="z. B. Tippfehler bei der Erfassung"></label>
+            <label><span id="rent-grund-label">Grund (optional)</span><input id="rent-grund" type="text" maxlength="500" placeholder="z. B. Grundsteuer 2027"></label>
           </div>
           <p class="contract-field-note">Geltende Miete ${this.escape(stageLabel)}: ${this.escape(this.euro(contract.soll_kaltmiete))} kalt + ${this.escape(this.euro(contract.soll_nebenkosten))} Nebenkosten.</p>
           <p id="rent-change-preview" class="rent-change-preview" aria-live="polite"></p>
           <label id="rent-rueckwirkend-row" class="contract-checkbox" hidden><input id="rent-rueckwirkend_bestaetigt" type="checkbox"> Ich habe die Auswirkung auf die vergangenen Monate geprüft und bestätige die rückwirkende Änderung.</label>
           <p class="contract-field-note">Zum Speichern wird der Zugangsschlüssel aus „Administratorzugang“ oben verwendet.</p>
-          <button class="contract-button-primary" type="submit" ${!schemaReady ? 'disabled' : ''}>Mietänderung speichern</button>
+          <button class="contract-button-primary" type="submit" ${!schemaReady ? 'disabled' : ''}>Änderung speichern</button>
         </form>
       </section>`;
   },
@@ -833,11 +833,15 @@ const contractUiService = {
     if (typeof document.querySelectorAll === 'function') {
       document.querySelectorAll('[data-rent-mode]').forEach(element => { element.hidden = element.dataset.rentMode !== mode; });
     }
+    const reasonLabel = document.getElementById('rent-grund-label');
+    if (reasonLabel) reasonLabel.textContent = mode === 'KORREKTUR' ? 'Grund der Korrektur' : 'Grund (optional)';
+    const reason = this.rentField('grund');
+    if (reason) reason.placeholder = mode === 'KORREKTUR' ? 'z. B. Tippfehler bei der Erfassung' : 'z. B. Grundsteuer 2027';
     const note = document.getElementById('rent-change-mode-note');
     if (note) {
       note.textContent = mode === 'KORREKTUR'
         ? 'Für einen falsch erfassten Betrag: Der richtige Betrag gilt für denselben Zeitraum wie der falsche. Es entsteht kein neuer Mietwechsel; der Grund wird im Verlauf dokumentiert.'
-        : 'Für eine Erhöhung oder Senkung: Die neue Miete gilt ab dem eingetragenen Tag. Liegt er in der Zukunft, wird die Änderung geplant und an diesem Tag automatisch übernommen. Ein Tag mitten im Monat zählt in der Soll-Übersicht ab dem Folgemonat.';
+        : 'Für eine Erhöhung oder Senkung der Miete oder nur der Nebenkosten (z. B. höhere Grundsteuer): Die neuen Beträge gelten ab dem eingetragenen Tag. Liegt er in der Zukunft, wird die Änderung geplant und an diesem Tag automatisch übernommen. Ein Tag mitten im Monat zählt in der Soll-Übersicht ab dem Folgemonat.';
     }
     this.updateRentChangePreview();
   },
@@ -846,9 +850,8 @@ const contractUiService = {
   rentChangeInput() {
     const value = name => (this.rentField(name) || {}).value || '';
     const mode = this.rentChangeMode();
-    const input = { aktion: mode, soll_kaltmiete: value('soll_kaltmiete'), soll_nebenkosten: value('soll_nebenkosten') };
-    if (mode === 'KORREKTUR') input.grund = value('grund');
-    else {
+    const input = { aktion: mode, soll_kaltmiete: value('soll_kaltmiete'), soll_nebenkosten: value('soll_nebenkosten'), grund: value('grund') };
+    if (mode !== 'KORREKTUR') {
       input.wirksam_ab = value('wirksam_ab');
       input.erklaerung_url = value('erklaerung_url');
       input.zugang_datum = value('zugang_datum');
@@ -876,19 +879,29 @@ const contractUiService = {
         const from = stage ? stage.date : contractService.dayKey(contract.start_datum);
         text = `Korrektur: neue Gesamtmiete ${total}, gilt wie die bisherige Stufe ${from ? 'ab ' + contractService.german(from) : 'seit Mietbeginn'}.`;
       } else if (input.wirksam_ab) {
-        const effective = contractService.iso(contractService.date(input.wirksam_ab));
+        // Dieselben Regeln wie beim Speichern; ein unzulässiger Stichtag erscheint schon hier.
+        let prepared;
+        try {
+          prepared = contractService.prepareRentChange(contract, { ...input, rueckwirkend_bestaetigt: true }, dataService.state.mietanpassungen || []);
+        } catch (error) {
+          if (error && error.field === 'wirksam_ab') { preview.textContent = error.message; if (retroRow) retroRow.hidden = true; return { text: error.message, retroactive: false, blocked: true }; }
+          throw error;
+        }
+        const effective = prepared.wirksam_ab;
         const today = contractService.iso(contractService.date(new Date()));
-        const month = contractService.rentEffectiveMonth(effective);
-        const monthLabel = month.split('-').reverse().join('/');
-        const midMonth = !effective.endsWith('-01') ? ` Der ${contractService.german(effective)} liegt nicht am Monatsersten: In der Soll-Übersicht gilt die neue Miete ab ${monthLabel}.` : '';
+        const monthLabel = prepared.soll_monat.split('-').reverse().join('/');
+        const costsOnly = prepared.art === 'NEBENKOSTEN';
+        const kind = costsOnly ? 'Nebenkostenanpassung' : 'Mietänderung';
+        const what = costsOnly ? `neue Nebenkosten ${this.euro(amounts.soll_nebenkosten)} (Gesamtmiete ${total})` : `neue Gesamtmiete ${total}`;
+        const midMonth = !effective.endsWith('-01') ? ` Der ${contractService.german(effective)} liegt nicht am Monatsersten: In der Soll-Übersicht gilt die Änderung ab ${monthLabel}.` : '';
         if (effective > today) {
-          text = `Geplant: neue Gesamtmiete ${total} ab ${contractService.german(effective)}. Bis dahin bleibt die bisherige Miete.${midMonth}`;
+          text = `${kind} geplant: ${what} ab ${contractService.german(effective)}. Bis dahin bleibt der bisherige Betrag.${midMonth}`;
         } else {
           const impact = contractService.rentChangeImpact(contract, amounts, effective);
           retroactive = effective < today;
           text = retroactive
-            ? `Rückwirkend: ${impact.months.length} ${impact.months.length === 1 ? 'Monat ändert' : 'Monate ändern'} sich (${impact.months.map(item => item.split('-').reverse().join('/')).join(', ') || 'keiner'}), je ${this.euro(impact.monthlyDifference)}, zusammen ${this.euro(impact.totalDifference)}. Bitte unten bestätigen.${midMonth}`
-            : `Sofort wirksam: neue Gesamtmiete ${total} ab heute.${midMonth}`;
+            ? `${kind} rückwirkend: ${impact.months.length} ${impact.months.length === 1 ? 'Monat ändert' : 'Monate ändern'} sich (${impact.months.map(item => item.split('-').reverse().join('/')).join(', ') || 'keiner'}), je ${this.euro(impact.monthlyDifference)}, zusammen ${this.euro(impact.totalDifference)}. Bitte unten bestätigen.${midMonth}`
+            : `${kind} sofort wirksam: ${what} ab heute.${midMonth}`;
         }
         if (!input.erklaerung_url) text += ' Ohne Link zum Schreiben erscheint die Änderung als „Nachweis offen“.';
       }
@@ -976,7 +989,6 @@ const contractUiService = {
   renderRentHistory(history) {
     if (!history.length) return '<section><h3>Änderungsverlauf</h3><p>Noch keine dokumentierten Änderungen.</p></section>';
     const today = contractService.iso(contractService.date(new Date()));
-    const artLabels = { MIETAENDERUNG: 'Mietänderung', KORREKTUR: 'Korrektur', INDEX: 'Indexanpassung', STAMMDATEN: 'Vertragsdaten' };
     const statusLabels = { GEPLANT: 'geplant', WIRKSAM: 'wirksam', STORNIERT: 'storniert' };
     const sorted = history.slice().sort((a, b) => String(b.erfasst_am || '').localeCompare(String(a.erfasst_am || '')));
     const items = sorted.map(row => {
@@ -986,7 +998,7 @@ const contractUiService = {
       const art = String(row.art || '').trim().toUpperCase();
       const date = row.wirksam_ab ? sheetDates.display(row.wirksam_ab, 'date') : sheetDates.display(row.erfasst_am, 'timestamp');
       const due = status === 'GEPLANT' && contractService.dayKey(row.wirksam_ab) && contractService.dayKey(row.wirksam_ab) <= today;
-      const proofOpen = art === 'MIETAENDERUNG' && status !== 'STORNIERT' && !String(row.erklaerung_url || '').trim();
+      const proofOpen = ['MIETAENDERUNG', 'NEBENKOSTEN'].includes(art) && status !== 'STORNIERT' && !String(row.erklaerung_url || '').trim();
       const badges = [
         `<span class="rent-history-status rent-history-status-${status.toLowerCase()}">${this.escape(statusLabels[status] || status)}</span>`,
         proofOpen ? '<span class="rent-history-status rent-history-status-proof">Nachweis offen</span>' : ''
@@ -996,11 +1008,12 @@ const contractUiService = {
         const url = contractService.documentUrl(row.erklaerung_url);
         if (url) link = `<p><a href="${this.escape(url)}" target="_blank" rel="noopener noreferrer">Schreiben öffnen</a>${row.zugang_datum ? ` · zugegangen am ${this.escape(sheetDates.display(row.zugang_datum, 'date'))}` : ''}</p>`;
       } catch (error) { link = ''; }
+      const reasonNote = art !== 'KORREKTUR' && String(row.grund || '').trim() ? `<p>Grund: ${this.escape(row.grund)}</p>` : '';
       const corrected = art === 'KORREKTUR' ? `<p>Grund: ${this.escape(row.grund || '–')} · gilt wie die korrigierte Stufe ${row.wirksam_ab ? 'ab ' + this.escape(sheetDates.display(row.wirksam_ab, 'date')) : 'seit Mietbeginn'}</p>` : '';
       const dueNote = due ? '<p class="contract-notice">Der Stichtag ist erreicht, die Änderung wurde aber noch nicht übernommen. Die tägliche Übernahme holt das nach; bitte sonst den Administrator informieren.</p>' : '';
       const cancel = status === 'GEPLANT'
         ? `<button type="button" class="contract-button-tertiary" data-anpassung-id="${this.escape(row.anpassung_id)}" onclick="contractUiService.cancelRentChange(this.dataset.anpassungId)">Stornieren</button>` : '';
-      return `<details${status === 'GEPLANT' ? ' open' : ''}><summary>${this.escape(artLabels[art] || row.art)} · ${art === 'KORREKTUR' ? 'erfasst ' + this.escape(sheetDates.display(row.erfasst_am, 'timestamp')) : 'gilt ab ' + this.escape(date)} ${badges}</summary><p>Nettokaltmiete: ${this.escape(before.soll_kaltmiete)} → ${this.escape(after.soll_kaltmiete)} EUR</p><p>Nebenkosten: ${this.escape(before.soll_nebenkosten)} → ${this.escape(after.soll_nebenkosten)} EUR · Gesamt: ${this.escape(after.soll_gesamt)} EUR</p>${corrected}${link}${dueNote}${cancel}</details>`;
+      return `<details${status === 'GEPLANT' ? ' open' : ''}><summary>${this.escape(contractService.rentArtLabel(art))} · ${art === 'KORREKTUR' ? 'erfasst ' + this.escape(sheetDates.display(row.erfasst_am, 'timestamp')) : 'gilt ab ' + this.escape(date)} ${badges}</summary><p>Nettokaltmiete: ${this.escape(before.soll_kaltmiete)} → ${this.escape(after.soll_kaltmiete)} EUR</p><p>Nebenkosten: ${this.escape(before.soll_nebenkosten)} → ${this.escape(after.soll_nebenkosten)} EUR · Gesamt: ${this.escape(after.soll_gesamt)} EUR</p>${corrected}${reasonNote}${link}${dueNote}${cancel}</details>`;
     });
     return `<section><h3>Änderungsverlauf</h3>${items.join('')}</section>`;
   }

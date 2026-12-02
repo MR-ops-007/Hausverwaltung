@@ -86,7 +86,11 @@ Miete ändern mit Wirksamkeitsdatum (P6.8a aus `docs/p6-8-mietaenderung-wirksamk
     heute oder früher → `WIRKSAM`, `Vertraege` sofort, `letzte_anpassung = wirksam_ab` (bei
     geänderter Kaltmiete). Rückwirkend nur mit `rueckwirkend_bestaetigt`. Stichtag nach Mietbeginn,
     bis Mietende und nach der letzten wirksamen Stufe; höchstens eine geplante Änderung je Stichtag.
-    Bei Indexmiete nur Nebenkosten (Kaltmiete weiter über die Indexanpassung).
+    Bei Indexmiete nur Nebenkosten (Kaltmiete weiter über die Indexanpassung). Ändern sich nur die
+    Nebenkosten (z. B. Grundsteuer), heißt die Zeile `NEBENKOSTEN` („Nebenkostenanpassung“),
+    sonst `MIETAENDERUNG`; ein optionaler `grund` wird gespeichert und im Verlauf gezeigt.
+    Ein Stichtag vor der zuletzt wirksamen Stufe wird am Feld „gilt ab“ mit deren Datum und dem
+    Hinweis auf „Korrektur (Tippfehler)“ abgelehnt, in der App schon in der Vorschau.
   - `KORREKTUR` („Korrektur (Tippfehler)“): berichtigt die geltende Stufe für denselben Zeitraum,
     Pflichtfeld `grund`, Verweis `korrigiert_id`; `letzte_anpassung` bleibt.
   - `STORNO`: geplante Änderung auf `STORNIERT`, die Zeile bleibt.
@@ -103,7 +107,7 @@ Miete ändern mit Wirksamkeitsdatum (P6.8a aus `docs/p6-8-mietaenderung-wirksamk
 - Capability `rent_change_writes` (nur `admin`).
 - Mieterhöhungsprüfung (P6.6): Geplante und stornierte Zeilen, Korrekturen und Mietänderungen ohne
   geänderte Kaltmiete zählen nicht als letzte Anpassung.
-- App: eigener Bereich „Miete ändern“ mit Umschalter, Vorschau (geplant, sofort, rückwirkend mit
+- App: eigener Bereich „Miete oder Nebenkosten ändern“ mit Umschalter, Vorschau (geplant, sofort, rückwirkend mit
   betroffenen Monaten und Differenz, Hinweis auf den Folgemonat), Verlauf mit Status,
   „Nachweis offen“ und „Stornieren“. Die Soll-Historie behandelt Korrekturen als Ersatz der Stufe,
   geplante Stufen ab ihrem Monat und einen Stichtag mitten im Monat ab dem Folgemonat.

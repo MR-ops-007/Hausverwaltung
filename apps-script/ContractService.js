@@ -42,7 +42,7 @@ const contractService = {
     vertragsdokument_url: 'Mietvertrag (HTTPS-Link)', sondervereinbarungen_url: 'Sondervereinbarungen (HTTPS-Link)',
     zahlungsziel_typ: 'Mieteingang spätestens am', zahlungsziel_wert: 'Werktag oder Kalendertag',
     start_datum: 'Mietbeginn', end_datum: 'Mietende', einheit_id: 'Einheit', hauptperson_id: 'Hauptmieter',
-    vertrag_id: 'Vertrags-ID', grund: 'Grund der Korrektur'
+    vertrag_id: 'Vertrags-ID', grund: 'Grund'
   },
 
   /** Fehler mit Feldbezug: `field` ist der Feldname, damit die Oberfläche das Feld markieren kann. */
@@ -747,6 +747,20 @@ const contractService = {
     return { months, monthlyDifference: difference, totalDifference: this.money(difference * months.length), oldTotal, newTotal };
   },
 
+  /** Optionaler oder Pflicht-Grund: höchstens 500 Zeichen, kein Formelanfang. */
+  rentReason(value) {
+    const reason = this.blank(value) ? '' : String(value).trim();
+    if (reason.length > 500) throw this.fail('Der Grund ist zu lang (höchstens 500 Zeichen).', 'grund');
+    if (/^[=+\-@]/.test(reason)) throw this.fail('Der Grund darf nicht mit =, +, - oder @ beginnen (wird sonst als Formel gelesen).', 'grund');
+    return reason;
+  },
+
+  /** Anzeigename einer Verlaufsart. */
+  rentArtLabel(art) {
+    return ({ MIETAENDERUNG: 'Mietänderung', NEBENKOSTEN: 'Nebenkostenanpassung', KORREKTUR: 'Korrektur',
+      INDEX: 'Indexanpassung', STAMMDATEN: 'Vertragsdaten' })[String(art || '').trim().toUpperCase()] || String(art || '');
+  },
+
   /**
    * „Neue Miete ab“: prüft die Eingabe und liefert Status und neue Werte. Zukunft → GEPLANT
    * (Vertraege bleibt), heute oder früher → WIRKSAM. Rückwirkend nur mit Bestätigung.
@@ -769,8 +783,8 @@ const contractService = {
       .concat(this.dayKey(contract.letzte_anpassung)).filter(Boolean).sort();
     const latestApplied = applied.length ? applied[applied.length - 1] : '';
     if (latestApplied && effective <= latestApplied) {
-      throw this.fail('Seit ' + this.german(latestApplied) + ' gilt bereits eine spätere Mietänderung. Die neue Miete muss danach beginnen. '
-        + 'Ist der geltende Betrag falsch erfasst, bitte „Korrektur (Tippfehler)“ wählen.', 'wirksam_ab');
+      throw this.fail('Die neue Miete muss nach der zuletzt wirksamen Stufe (ab ' + this.german(latestApplied) + ') gelten. '
+        + 'Um einen falschen Betrag dieser Stufe zu berichtigen, „Korrektur (Tippfehler)“ wählen.', 'wirksam_ab');
     }
     if (stages.some(stage => stage.status === 'GEPLANT' && stage.date === effective)) {
       throw this.fail('Für den ' + this.german(effective) + ' ist bereits eine Mietänderung geplant. Bitte diese zuerst im Änderungsverlauf stornieren oder ein anderes Datum wählen.', 'wirksam_ab');
@@ -786,6 +800,7 @@ const contractService = {
       throw this.fail('Bei einer Indexmiete ändert sich die Nettokaltmiete nur über die Indexanpassung. Hier lassen sich nur die Nebenkosten ändern.', 'soll_kaltmiete');
     }
     const url = this.documentUrl(input.erklaerung_url, 'erklaerung_url');
+    const reason = this.rentReason(input.grund);
     const access = this.blank(input.zugang_datum) ? '' : this.iso(this.date(input.zugang_datum, 'zugang_datum'));
     if (access && access > today) throw this.fail('Der Zugang beim Mieter liegt in der Zukunft. Bitte das Datum prüfen oder das Feld leer lassen.', 'zugang_datum');
     const retroactive = effective < today;
@@ -795,6 +810,8 @@ const contractService = {
     const patch = Object.assign({}, amounts, { soll_gesamt: this.money(amounts.soll_kaltmiete + amounts.soll_nebenkosten) });
     if (coldChanged) patch.letzte_anpassung = effective;
     return {
+      // Nur Nebenkosten geändert (z. B. Grundsteuer): eigene Art, letzte_anpassung bleibt (PO 2026-12-02).
+      art: coldChanged ? 'MIETAENDERUNG' : 'NEBENKOSTEN', grund: reason,
       status: effective > today ? 'GEPLANT' : 'WIRKSAM', wirksam_ab: effective, zugang_datum: access,
       erklaerung_url: url, nachweis_offen: !url, rueckwirkend: retroactive,
       soll_monat: this.rentEffectiveMonth(effective), patch
@@ -809,8 +826,7 @@ const contractService = {
     if (!contract || !input || typeof input !== 'object') throw new Error('Die Angaben zur Korrektur fehlen. Bitte die App neu laden.');
     const reason = this.blank(input.grund) ? '' : String(input.grund).trim();
     if (!reason) throw this.fail('Bitte kurz angeben, was korrigiert wird (z. B. „Tippfehler bei der Erfassung“).', 'grund');
-    if (reason.length > 500) throw this.fail('Der Grund ist zu lang (höchstens 500 Zeichen).', 'grund');
-    if (/^[=+\-@]/.test(reason)) throw this.fail('Der Grund darf nicht mit =, +, - oder @ beginnen (wird sonst als Formel gelesen).', 'grund');
+    this.rentReason(reason);
     const amounts = this.rentAmounts(input.soll_kaltmiete, input.soll_nebenkosten);
     if (this.same(amounts.soll_kaltmiete, contract.soll_kaltmiete) && this.same(amounts.soll_nebenkosten, contract.soll_nebenkosten)) {
       throw this.fail('Die Beträge entsprechen den gespeicherten. Bitte die richtigen Beträge eintragen.', 'soll_kaltmiete');

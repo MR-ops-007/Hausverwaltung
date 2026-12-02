@@ -737,13 +737,13 @@ function handleRentChange(ss, payload, now) {
   const effective = isCorrection || prepared.status === 'WIRKSAM';
   const entry = {
     anpassung_id: Utilities.getUuid(), vertrag_id: current.vertrag_id,
-    art: isCorrection ? 'KORREKTUR' : 'MIETAENDERUNG', erfasst_am: today.toISOString(),
+    art: isCorrection ? 'KORREKTUR' : prepared.art, erfasst_am: today.toISOString(),
     wirksam_ab: isCorrection ? prepared.gilt_ab : prepared.wirksam_ab,
     zugang_datum: isCorrection ? '' : prepared.zugang_datum,
     erklaerung_url: isCorrection ? '' : prepared.erklaerung_url,
     index_neu_monat: '', index_neu_wert: '', index_reihe: current.index_reihe || '',
     vorher_json: contractService.snapshot(current), nachher_json: contractService.snapshot(next),
-    status: effective ? 'WIRKSAM' : 'GEPLANT', grund: isCorrection ? prepared.grund : '',
+    status: effective ? 'WIRKSAM' : 'GEPLANT', grund: prepared.grund || '',
     korrigiert_id: isCorrection ? prepared.korrigiert_id : '', status_am: effective ? today.toISOString() : ''
   };
   // Nur echte Änderungen in Vertraege schreiben; eine geplante Änderung lässt Vertraege unverändert.
@@ -758,8 +758,9 @@ function handleRentChange(ss, payload, now) {
     try { updateAktiveMieterView(); } catch (error) { viewWarning = error && error.message ? error.message : String(error); }
   }
   const message = isCorrection ? 'Korrektur gespeichert.'
-    : entry.status === 'GEPLANT' ? 'Mietänderung geplant ab ' + contractService.german(prepared.wirksam_ab) + '.'
-      : 'Neue Miete gilt ab ' + contractService.german(prepared.wirksam_ab) + '.';
+    : entry.status === 'GEPLANT' ? contractService.rentArtLabel(prepared.art) + ' geplant ab ' + contractService.german(prepared.wirksam_ab) + '.'
+      : prepared.art === 'NEBENKOSTEN' ? 'Neue Nebenkosten gelten ab ' + contractService.german(prepared.wirksam_ab) + '.'
+        : 'Neue Miete gilt ab ' + contractService.german(prepared.wirksam_ab) + '.';
   return { status: 'success', message, vertrag: keys.length ? contractStoredRecord_(next, keys) : current,
     anpassung: sheetDates.recordToCells('Mietanpassungen', entry), view_warning: viewWarning };
 }
@@ -777,7 +778,7 @@ function applyDueRentChangesTo_(ss, now) {
     return { status: 'skipped', reason: 'SCHEMA_MISSING', message: String(error.message || error), applied: [], errors: [] };
   }
   const due = data.historyRecords
-    .filter(row => contractService.historyStatus(row) === 'GEPLANT' && String(row.art).trim().toUpperCase() === 'MIETAENDERUNG')
+    .filter(row => contractService.historyStatus(row) === 'GEPLANT' && ['MIETAENDERUNG', 'NEBENKOSTEN'].indexOf(String(row.art).trim().toUpperCase()) >= 0)
     .map(row => ({ row, date: contractService.dayKey(row.wirksam_ab) }))
     .filter(item => item.date && item.date <= today)
     .sort((a, b) => a.date.localeCompare(b.date) || a.row._row - b.row._row);

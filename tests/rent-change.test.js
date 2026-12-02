@@ -108,7 +108,7 @@ describe('ContractService: Miete ändern (Regeln)', () => {
       .toEqual({ field: 'wirksam_ab', message: expect.stringMatching(/nach dem Mietende \(31\.03\.2027\)/) });
     expect(service.prepareRentChange({ ...contract, end_datum: '2027-03-31' }, { ...value, wirksam_ab: '2027-03-31' }, [], NOW).status).toBe('GEPLANT');
     expect(fieldOf(() => service.prepareRentChange({ ...contract, letzte_anpassung: '2026-06-01' }, { ...value, wirksam_ab: '2026-06-01', rueckwirkend_bestaetigt: true }, [], NOW)))
-      .toMatchObject({ field: 'wirksam_ab', message: expect.stringMatching(/Seit 01\.06\.2026 gilt bereits/) });
+      .toEqual({ field: 'wirksam_ab', message: 'Die neue Miete muss nach der zuletzt wirksamen Stufe (ab 01.06.2026) gelten. Um einen falschen Betrag dieser Stufe zu berichtigen, „Korrektur (Tippfehler)“ wählen.' });
     expect(fieldOf(() => service.prepareRentChange(contract, { ...value, wirksam_ab: '' }, [], NOW))).toMatchObject({ field: 'wirksam_ab' });
     expect(fieldOf(() => service.prepareRentChange(contract, { ...value, wirksam_ab: '31.04.2027' }, [], NOW))).toMatchObject({ field: 'wirksam_ab' });
   });
@@ -130,6 +130,25 @@ describe('ContractService: Miete ändern (Regeln)', () => {
       .toMatchObject({ field: 'soll_kaltmiete', message: expect.stringMatching(/Indexanpassung/) });
     const costs = service.prepareRentChange(index, { soll_kaltmiete: 600, soll_nebenkosten: 230, wirksam_ab: '2027-01-01' }, [], NOW);
     expect(costs.patch).toEqual({ soll_kaltmiete: 600, soll_nebenkosten: 230, soll_gesamt: 830 });
+    expect(costs.art).toBe('NEBENKOSTEN');
+  });
+
+  it('nur Nebenkosten geändert: Art NEBENKOSTEN, letzte_anpassung bleibt, optionaler Grund', () => {
+    const costs = service.prepareRentChange(contract, { soll_kaltmiete: 600, soll_nebenkosten: 215, wirksam_ab: '2027-01-01', grund: ' Grundsteuer 2027 ' }, [], NOW);
+    expect(costs).toMatchObject({ art: 'NEBENKOSTEN', grund: 'Grundsteuer 2027', patch: { soll_gesamt: 815 } });
+    expect(costs.patch).not.toHaveProperty('letzte_anpassung');
+    expect(service.prepareRentChange(contract, { soll_kaltmiete: 650, soll_nebenkosten: 215, wirksam_ab: '2027-01-01' }, [], NOW))
+      .toMatchObject({ art: 'MIETAENDERUNG', grund: '' });
+    expect(fieldOf(() => service.prepareRentChange(contract, { soll_kaltmiete: 600, soll_nebenkosten: 215, wirksam_ab: '2027-01-01', grund: '=SUMME(A1)' }, [], NOW)))
+      .toMatchObject({ field: 'grund' });
+    expect(service.rentArtLabel('NEBENKOSTEN')).toBe('Nebenkostenanpassung');
+  });
+
+  it('Stichtag vor der zuletzt wirksamen Stufe aus dem Verlauf: Meldung am Feld „gilt ab“ mit Datum und Ausweg', () => {
+    const history = [{ anpassung_id: 'S1', vertrag_id: 'V1', art: 'MIETAENDERUNG', status: 'WIRKSAM', wirksam_ab: '2026-03-01', erfasst_am: '2026-02-01T10:00:00Z',
+      vorher_json: JSON.stringify(contract), nachher_json: JSON.stringify({ ...contract, soll_kaltmiete: 650, soll_gesamt: 850 }) }];
+    expect(fieldOf(() => service.prepareRentChange({ ...contract, soll_kaltmiete: 650 }, { soll_kaltmiete: 640, soll_nebenkosten: 200, wirksam_ab: '2026-02-15', rueckwirkend_bestaetigt: true }, history, NOW)))
+      .toEqual({ field: 'wirksam_ab', message: 'Die neue Miete muss nach der zuletzt wirksamen Stufe (ab 01.03.2026) gelten. Um einen falschen Betrag dieser Stufe zu berichtigen, „Korrektur (Tippfehler)“ wählen.' });
   });
 
   it('rückwirkende Auswirkung: betroffene Monate bis heute und Differenz', () => {
@@ -258,6 +277,17 @@ describe('Backend MIETE_AENDERN', () => {
     expect(f.historyNow()[1].status).toBe('GEPLANT');
   });
 
+  it('Nebenkostenanpassung: eigene Art mit Grund, Übernahme durch den Trigger, Soll-Historie zählt sie', () => {
+    const f = fixture();
+    const result = f.send({ aktion: 'NEU', soll_kaltmiete: 600, soll_nebenkosten: 215, wirksam_ab: '2027-01-01', grund: 'Grundsteuer 2027' });
+    expect(result.message).toBe('Nebenkostenanpassung geplant ab 01.01.2027.');
+    expect(f.historyNow()[0]).toMatchObject({ art: 'NEBENKOSTEN', grund: 'Grundsteuer 2027', status: 'GEPLANT' });
+    expect(f.apply(at('2027-01-01')).applied).toHaveLength(1);
+    expect(f.contractNow()).toMatchObject({ soll_nebenkosten: 215, soll_gesamt: 815, letzte_anpassung: '' });
+    expect(f.send({ aktion: 'NEU', soll_kaltmiete: 600, soll_nebenkosten: 220, wirksam_ab: '2027-01-02' }, at('2027-01-02')).message)
+      .toBe('Neue Nebenkosten gelten ab 02.01.2027.');
+  });
+
   it('höchstens eine geplante Änderung je Stichtag', () => {
     const f = fixture();
     f.send({ aktion: 'NEU', soll_kaltmiete: 650, soll_nebenkosten: 200, wirksam_ab: '2027-01-01' });
@@ -286,7 +316,7 @@ describe('Backend MIETE_AENDERN', () => {
     expect(day(f.contractNow().letzte_anpassung)).toBe('2027-01-15');
     // Danach darf keine neue Änderung vor dem übernommenen Stichtag mehr angelegt werden.
     expect(() => f.send({ aktion: 'NEU', soll_kaltmiete: 640, soll_nebenkosten: 200, wirksam_ab: '2027-01-10', rueckwirkend_bestaetigt: true }, at('2027-01-20')))
-      .toThrow(/Seit 15\.01\.2027 gilt bereits/);
+      .toThrow(/nach der zuletzt wirksamen Stufe \(ab 15\.01\.2027\)/);
     const second = f.apply(at('2027-05-01'));
     expect(second.applied.map(item => item.anpassung_id)).toEqual(['A1']);
     expect(f.contractNow()).toMatchObject({ soll_kaltmiete: 700, soll_nebenkosten: 220, soll_gesamt: 920 });
@@ -443,6 +473,14 @@ describe('Soll-Historie mit Mietänderungen (payment-ui.js)', () => {
       .toEqual({ '2025-03': 810, '2026-12': 810, '2027-02': 810, '2027-03': 850 });
   });
 
+  it('Nebenkostenanpassung zählt in der Soll-Historie, aber nicht als Mieterhöhung', () => {
+    const f = fixture();
+    f.send({ aktion: 'NEU', soll_kaltmiete: 600, soll_nebenkosten: 215, wirksam_ab: '2026-11-01', rueckwirkend_bestaetigt: true, grund: 'Grundsteuer' });
+    const ui = load(contractOf(f), transported(f));
+    expect(amounts(ui, contractOf(f), ['2026-10', '2026-11'], NOW)).toEqual({ '2026-10': 800, '2026-11': 815 });
+    expect(service.rentIncreaseReminder(contractOf(f), transported(f), NOW, { scope: 'WOHNRAUM' }).lastAdjustment).toBe('');
+  });
+
   it('stornierte Änderungen zählen nicht', () => {
     const f = fixture();
     f.send({ aktion: 'NEU', soll_kaltmiete: 650, soll_nebenkosten: 200, wirksam_ab: '2027-01-01' });
@@ -470,6 +508,25 @@ describe('Frontend „Miete ändern“', () => {
     expect(source).toContain('Korrektur (Tippfehler)');
     expect(source).toContain('contractUiService.cancelRentChange(');
     expect(source).toMatch(/id="contract-\$\{name\}" type="text" inputmode="decimal" readonly/);
+  });
+
+  it('Vorschau meldet einen Stichtag vor der zuletzt wirksamen Stufe und benennt Nebenkostenanpassungen', () => {
+    const contract = { ...base, soll_kaltmiete: 650, soll_gesamt: 850, letzte_anpassung: '2026-03-01' };
+    const els = { 'rent-soll_kaltmiete': { value: '640' }, 'rent-soll_nebenkosten': { value: '200' }, 'rent-wirksam_ab': { value: '2026-02-15' },
+      'rent-erklaerung_url': { value: '' }, 'rent-zugang_datum': { value: '' }, 'rent-grund': { value: '' },
+      'rent-rueckwirkend_bestaetigt': { checked: false }, 'rent-change-preview': { textContent: '' }, 'rent-rueckwirkend-row': { hidden: true } };
+    const document = { getElementById: id => els[id] || null, querySelector: () => ({ value: 'NEU' }) };
+    const ui = new Function('dataService', 'contractService', 'uiService', 'document', `${read('form-feedback.js')};${read('contract-ui.js')};return contractUiService;`)(
+      { state: { vertraege: [contract], mietanpassungen: [] } }, service, { formatDashboardNumber: value => String(value) }, document);
+    ui.selectedId = 'V1';
+    expect(ui.updateRentChangePreview()).toMatchObject({ blocked: true });
+    expect(els['rent-change-preview'].textContent).toBe('Die neue Miete muss nach der zuletzt wirksamen Stufe (ab 01.03.2026) gelten. Um einen falschen Betrag dieser Stufe zu berichtigen, „Korrektur (Tippfehler)“ wählen.');
+    Object.assign(els['rent-soll_kaltmiete'], { value: '650' });
+    Object.assign(els['rent-soll_nebenkosten'], { value: '215' });
+    els['rent-wirksam_ab'].value = '2099-01-01';
+    ui.updateRentChangePreview();
+    expect(els['rent-change-preview'].textContent).toMatch(/^Nebenkostenanpassung geplant: neue Nebenkosten 215 EUR \(Gesamtmiete 865 EUR\) ab 01\.01\.2099/);
+    expect(read('contract-ui.js')).toContain('Miete oder Nebenkosten ändern');
   });
 
   it('cloudService.saveRentChange verlangt die Capability und reicht das Feld weiter', async () => {

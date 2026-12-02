@@ -32,8 +32,9 @@ Stand: 2026-12-02, Planung mit Entscheidungen des Product Owners. P6.8a ist mit 
 - **Übernahme am Stichtag:** Ein täglicher Zeit-Trigger `applyDueRentChanges()` übernimmt fällige
   geplante Änderungen in `Vertraege`, aktualisiert die Mieteransicht und erneuert den Datenstand.
   - Der Lauf ist idempotent und läuft unter der Skriptsperre.
-  - Als Absicherung, falls der Trigger ausfällt: Der Lesezugriff `dashboard` prüft auf fällige
-    Änderungen und meldet sie.
+  - Als Absicherung, falls der Trigger ausfällt, zeigt die App im Verlauf fällige, nicht
+    übernommene Änderungen an. (Ursprünglich geplant: Meldung im Lesezugriff `dashboard`; laut
+    Entscheidung vom 2026-12-02 bewusst nicht umgesetzt.)
 - **Rückwirkend:** `Vertraege` wird sofort aktualisiert. Die Soll-Historie rechnet ab dem
   Wirksamkeitsmonat neu. Vor dem Speichern zeigt die App, wie viele bereits vergangene Monate sich
   ändern und welcher Differenzbetrag sich ergibt, und verlangt eine Bestätigung.
@@ -63,6 +64,10 @@ Stand: 2026-12-02, Planung mit Entscheidungen des Product Owners. P6.8a ist mit 
 
 | Frage | Entscheidung |
 | --- | --- |
+| Absicherung fällige, nicht übernommene Änderung | Der Hinweis im Verlauf der App reicht. Ein zusätzliches Signal im Lesezugriff `dashboard` wird bewusst nicht umgesetzt. |
+| `letzte_anpassung` | Wird nur bei geänderter Kaltmiete gesetzt. Ändern sich nur die Nebenkosten (z. B. Grundsteuer), heißt die Änderung „Nebenkostenanpassung“ (`art = NEBENKOSTEN`) mit optionalem Grund. |
+| Stichtag vor der letzten wirksamen Stufe | Bleibt unzulässig; die Meldung am Feld „gilt ab“ nennt das Datum der Stufe und verweist auf „Korrektur (Tippfehler)“, schon in der Vorschau. |
+| Indexmiete | „Miete ändern“ ändert vorerst nur die Nebenkosten; die Indexanpassung folgt mit P6.8c. |
 | Tippfehler in der Miete | Jede Mietänderung läuft über „Miete ändern“ mit „gilt ab“. Ein falsch erfasster Betrag wird über „Korrektur (Tippfehler)“ berichtigt: Er gilt für denselben Zeitraum wie der falsche, braucht einen Grund und erzeugt keinen neuen Mietwechsel. Geplante Änderungen werden nicht korrigiert, sondern storniert und neu angelegt. |
 
 ## Umsetzung in Schritten
@@ -79,9 +84,9 @@ Stand: 2026-12-02, Planung mit Entscheidungen des Product Owners. P6.8a ist mit 
    - Umgesetzt in 4.8.24 zusätzlich: Korrektur der geltenden Stufe; Vorschau der betroffenen
      Monate mit Differenz und Bestätigung bei rückwirkender Änderung; Soll-Historie mit
      Folgemonat-Regel. „Vertragsdaten speichern“ ändert keine Mietbeträge mehr.
-   - Offen aus dem Plan: Die Absicherung im Lesezugriff `dashboard` (fällige, nicht übernommene
-     Änderungen melden) ist noch nicht im Backend; die App zeigt im Verlauf einen Hinweis, wenn
-     eine geplante Änderung fällig, aber noch nicht übernommen ist.
+   - Bewusst nicht umgesetzt (PO 2026-12-02): die Absicherung im Lesezugriff `dashboard`. Die App
+     zeigt im Verlauf einen Hinweis, wenn eine geplante Änderung fällig, aber noch nicht übernommen ist.
+   - Nebenkostenanpassungen (nur Nebenkosten geändert) erscheinen als eigene Art `NEBENKOSTEN`.
 2. **P6.8b Rückwirkung:** Vorschau der betroffenen Monate und Differenz, Bestätigung,
    Auswirkung in der Soll-Historie und im Saldo.
 3. **P6.8c Index und Staffel:** Indexanpassung vorab erfassen (`GEPLANT`), Staffeln als Folge

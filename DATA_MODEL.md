@@ -272,7 +272,7 @@ berücksichtigt. Ein individueller Zahlungstermin wird nicht aus dem Gehaltseing
 erraten, sondern ausdrücklich im Vertrag hinterlegt.
 
 Neue Tabelle `Mietanpassungen` (Zeilen werden nicht gelöscht): `anpassung_id`, `vertrag_id` (FK),
-`art` (`INDEX`/`STAMMDATEN`/`MIETAENDERUNG`/`KORREKTUR`), `erfasst_am`, `wirksam_ab`, `zugang_datum`,
+`art` (`INDEX`/`STAMMDATEN`/`MIETAENDERUNG`/`NEBENKOSTEN`/`KORREKTUR`), `erfasst_am`, `wirksam_ab`, `zugang_datum`,
 `erklaerung_url`, `index_neu_monat`, `index_neu_wert`, `index_reihe`,
 `vorher_json`, `nachher_json`, ab Backend 4.8.24 außerdem `status`, `grund`, `korrigiert_id`
 und `status_am`. Snapshots dokumentieren Historie; aktueller Stand
@@ -284,7 +284,7 @@ noch über „Miete ändern“ (`MIETE_AENDERN`), nicht mehr über „Vertragsda
 | Spalte | Bedeutung |
 | :--- | :--- |
 | `status` | `GEPLANT` (gilt ab einem künftigen Tag, `Vertraege` bleibt unverändert), `WIRKSAM` (steht in `Vertraege`), `STORNIERT` (geplante Änderung zurückgenommen, Zeile bleibt). Leer gilt als `WIRKSAM` (Bestandszeilen). |
-| `grund` | Pflicht bei `KORREKTUR`: was korrigiert wurde. |
+| `grund` | Pflicht bei `KORREKTUR`: was korrigiert wurde. Optional bei `MIETAENDERUNG`/`NEBENKOSTEN` (z. B. „Grundsteuer 2027“). |
 | `korrigiert_id` | Bei `KORREKTUR`: `anpassung_id` der korrigierten Mietstufe; leer = die Miete seit Mietbeginn. |
 | `status_am` | Zeitpunkt, an dem die Zeile wirksam (sofort oder durch die tägliche Übernahme) oder storniert wurde. Datumsregel: Zeitpunkt. |
 
@@ -294,12 +294,15 @@ noch über „Miete ändern“ (`MIETE_AENDERN`), nicht mehr über „Vertragsda
   `letzte_anpassung` wird auf `wirksam_ab` gesetzt, wenn sich die Nettokaltmiete ändert.
   `erklaerung_url` und `zugang_datum` sind optional; ohne Link zeigt die App „Nachweis offen“.
   Höchstens eine geplante Änderung je Vertrag und Stichtag.
+- `NEBENKOSTEN`: wie `MIETAENDERUNG`, aber nur die Nebenkosten ändern sich („Nebenkostenanpassung“,
+  z. B. weitergegebene Grundsteuer); `letzte_anpassung` bleibt, die Mieterhöhungsprüfung zählt sie
+  nicht, die Soll-Historie schon.
 - `KORREKTUR`: berichtigt die geltende Stufe (Tippfehler) für denselben Zeitraum; `wirksam_ab` ist
   das „gilt ab“ der korrigierten Stufe bzw. der Mietbeginn. `Vertraege` wird sofort aktualisiert,
   `letzte_anpassung` bleibt. Geplante Änderungen werden nicht korrigiert, sondern storniert und neu
   angelegt.
 - Die tägliche Funktion `applyDueRentChanges()` (`Mietaenderungen.gs`) übernimmt fällige
-  `GEPLANT`-Zeilen in `Vertraege` und setzt sie auf `WIRKSAM`.
+  `GEPLANT`-Zeilen (`MIETAENDERUNG` und `NEBENKOSTEN`) in `Vertraege` und setzt sie auf `WIRKSAM`.
 
 Für die Mieteingangsansicht wird der historische monatliche Sollbetrag aus diesen
 Snapshots abgeleitet. `wirksam_ab` ist bei dokumentierten Indexanpassungen der primäre
