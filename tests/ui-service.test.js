@@ -2289,3 +2289,44 @@ describe('uiService.saveZaehler: Feld aus der Serverantwort (UX-2)', () => {
     expect(alerts.at(-1)).toContain('Zähler Z002: Der Zählerstand darf nicht negativ sein.');
   });
 });
+
+describe('uiService: Nutzerdaten in innerHTML werden escaped (4.8.25)', () => {
+  const evil = 'X"><img src=x onerror=alert(1)>';
+
+  it('Zähler-ID im Eingabefeld der Zählererfassung', () => {
+    const { uiService, modalBodyElement } = loadUiService({
+      currentMeters: [{ zaehler_id: evil, einheit_id: 'WE001', bezeichnung: 'Strom', aktiv: 'TRUE', erfassbar: 'TRUE', berechnet: 'FALSE' }]
+    });
+    uiService.showZaehlerMaske('WE001');
+    expect(modalBodyElement.innerHTML).not.toContain('<img src=x');
+    expect(modalBodyElement.innerHTML).toContain('id="input-X&quot;&gt;&lt;img');
+    expect(modalBodyElement.innerHTML).toContain('for="input-X&quot;&gt;&lt;img');
+  });
+
+  it('Objektname und Objekt-ID in Objektauswahl und Einheitenliste', () => {
+    const source = readFileSync(new URL('../ui-service.js', import.meta.url), 'utf8');
+    const elements = {
+      'object-selector': { innerHTML: '', appendChild(child) { this.children.push(child); }, children: [] },
+      'tenant-list': { innerHTML: '', appendChild() {} },
+      'object-selector-section': { style: {} },
+      'unit-list-section': { style: {} }
+    };
+    const document = {
+      getElementById: id => elements[id] || null,
+      createElement: () => ({ style: {}, innerHTML: '' })
+    };
+    const dataService = {
+      state: { objekte: [{ objekt_id: evil, bezeichnung: '<b>Haus</b>' }] },
+      getUniqueObjects: () => [evil],
+      getUnitsByObject: () => []
+    };
+    const service = new Function('document', 'dataService', `${source}; return uiService;`)(document, dataService);
+    service.renderAll();
+    const card = elements['object-selector'].children[0].innerHTML;
+    expect(card).toContain('&lt;b&gt;Haus&lt;/b&gt;');
+    expect(card).not.toContain('<img src=x');
+    service.selectObject(evil);
+    expect(elements['tenant-list'].innerHTML).toContain('Objekt: X&quot;&gt;&lt;img');
+    expect(elements['tenant-list'].innerHTML).not.toContain('<img src=x');
+  });
+});
