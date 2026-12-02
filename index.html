@@ -11,7 +11,7 @@
     <link rel="manifest" href="manifest.webmanifest?v=20261111-pwa-v1">
     <link rel="icon" type="image/png" href="favicon.png?v=20261022">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20261111-pwa-v1">
-    <link rel="stylesheet" href="style.css?v=20261203-ux5-v5">
+    <link rel="stylesheet" href="style.css?v=20261203-ux6a-v1">
     <script>
     // Große Schrift vor dem ersten Zeichnen setzen, damit nichts springt (Schalter im Info-Bereich).
     try { if (localStorage.getItem('hv_large_text') === '1') document.documentElement.classList.add('large-text'); } catch (e) { /* ignorieren */ }
@@ -26,6 +26,7 @@
                     <span aria-hidden="true">ⓘ</span> Info
                 </button>
             </div>
+            <button type="button" id="unlock-status" class="unlock-status is-locked" hidden>🔒 Bearbeiten gesperrt</button>
             <div id="environment-banner" class="environment-banner" role="status" hidden>
                 <strong id="environment-banner-label"></strong>
             </div>
@@ -39,6 +40,13 @@
                         <span>Große Schrift</span>
                     </label>
                     <p class="info-panel-note">Gilt nur auf diesem Gerät.</p>
+                </section>
+                <section id="unlock-section" class="info-panel-section" hidden>
+                    <h2>Verträge bearbeiten</h2>
+                    <p id="unlock-info" class="info-panel-note"></p>
+                    <div class="info-panel-actions">
+                        <button type="button" id="unlock-toggle">Bearbeiten freischalten</button>
+                    </div>
                 </section>
                 <section class="info-panel-section">
                     <h2>Umgebung</h2>
@@ -135,13 +143,14 @@
     <script src="runtime-secrets.js?v=20261120-local-secrets-v2" onerror="this.remove()"></script>
     <script src="runtime-config.js?v=20261120-runtime-config-v2" onerror="this.remove()"></script>
     <script src="config.js?v=20260707-consumption-dashboard-controls-v1"></script>
-    <script src="page-dialog.js?v=20261202-ux4-v2"></script>
-    <script src="environment-service.js?v=20261203-ux5-v5"></script>
+    <script src="page-dialog.js?v=20261203-ux6a-v1"></script>
+    <script src="contract-unlock.js?v=20261203-ux6a-v1"></script>
+    <script src="environment-service.js?v=20261203-ux6a-v1"></script>
     <script src="data-service.js?v=20261125-stale-guard-v1"></script>
     <script src="access-ui.js?v=20261028-access-v1"></script>
     <script src="local-cache.js?v=20261125-required-sheets-v2"></script>
     <script src="busy-indicator.js?v=20261202-ux4-v2"></script>
-    <script src="cloud-service.js?v=20261203-ux5-v5"></script>
+    <script src="cloud-service.js?v=20261203-ux6a-v1"></script>
     <script src="apps-script/SheetDates.js?v=20261202-pflege-v2"></script>
     <script src="apps-script/ContractService.js?v=20261202-pflege-v2"></script>
     <script src="apps-script/PaymentRules.js?v=20261117-p6-2-payment-rules-v1"></script>
@@ -162,9 +171,9 @@
     <script src="consumption-charts.js?v=20261106-heizoel-v3"></script>
     <script src="form-feedback.js?v=20261202-p68a-ux2"></script>
     <script src="search-select.js?v=20261202-ux3-v2"></script>
-    <script src="ui-service.js?v=20261203-ux5-v5"></script>
-    <script src="contract-ui.js?v=20261202-pflege-v2"></script>
-    <script src="contract-create-ui.js?v=20261202-pflege-v2"></script>
+    <script src="ui-service.js?v=20261203-ux6a-v1"></script>
+    <script src="contract-ui.js?v=20261203-ux6a-v1"></script>
+    <script src="contract-create-ui.js?v=20261203-ux6a-v1"></script>
     <script src="payment-ui.js?v=20261202-ux4-v2"></script>
 
     <script>
@@ -270,6 +279,8 @@
                 if (capabilities && capabilities.backend_version) {
                     environmentService.setBackendVersion(capabilities.backend_version);
                 }
+                // UX-6a: Schloss „Bearbeiten freigeschaltet/gesperrt“ nur für Geräte mit Vertragsrechten.
+                if (typeof contractUnlock !== 'undefined') contractUnlock.setAllowed(Boolean(capabilities && capabilities.contract_writes === true));
                 return capabilities;
             }).catch(() => null);
 
@@ -403,6 +414,16 @@
         if (largeText) {
             largeText.checked = document.documentElement.classList.contains('large-text');
             largeText.addEventListener('change', () => setLargeText(largeText.checked));
+        }
+        if (typeof contractUnlock !== 'undefined') {
+            contractUnlock.render();
+            const toggleUnlock = async () => {
+                await contractUnlock.toggle();
+                // Offene Vertragsseite neu zeichnen, damit Schlüsselfelder und Hinweise stimmen.
+                renderVisibleDataViews();
+            };
+            document.getElementById('unlock-status')?.addEventListener('click', toggleUnlock);
+            document.getElementById('unlock-toggle')?.addEventListener('click', toggleUnlock);
         }
         document.getElementById('diagnostics-toggle')?.addEventListener('click', () => {
             cloudService.setDiagnosticsVisible(!cloudService.isDiagnosticsVisible());
