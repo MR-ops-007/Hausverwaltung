@@ -73,6 +73,21 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
+## 4.8.25 · 2026-12-02 · lokal
+
+Technische Pflege. Das Verhalten der App bleibt gleich, außer bei ungültigen Zählerständen.
+
+- Auswahlliste „Ausführen“: In `RentIncreaseReviews.gs`, `Restore.gs` und `StandIdMigration.gs`
+  enden interne Funktionen auf `_`. Sichtbar bleiben `restoreFromBackup`, `restoreStatus`,
+  `cancelRestore` und die sechs Funktionen der `stand_id`-Migration. `Contracts.gs` und
+  `SheetDates.js` folgen nach P6.8a.
+- Zählerstände: Ein ungültiger (`WERT_UNGUELTIG`) oder negativer Wert (`WERT_NEGATIV`) wird vor
+  dem Schreiben abgelehnt; die Antwort nennt `field: 'wert'` und `zaehler_id`, die App markiert
+  das Eingabefeld. `DOPPELTE_STAND_ID` ebenso. Nichts wird gespeichert.
+- `SheetDates.js` rechnet Berlin-Zeit über `Intl`, unabhängig von der Laufzeit-Zeitzone (neu:
+  `sheetDates.instant`). Unter Europe/Berlin unverändert.
+- Kein Schemaschritt und keine manuelle Funktion nach dem Deploy.
+
 ## 4.8.23 · 2026-12-01 · test
 
 Verständliche Fehlermeldungen mit Feldbezug (Paket UX-2 aus `docs/ux-check-20261201.md`).

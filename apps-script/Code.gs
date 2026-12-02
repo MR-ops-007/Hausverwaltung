@@ -1,7 +1,7 @@
 /**
  * HAUSVERWALTUNG - BACKEND
- * Version: 4.8.23
- * Stand: 2026-12-01
+ * Version: 4.8.25
+ * Stand: 2026-12-02
  * Deploy-Status und Historie: CHANGELOG.md im Repository
  *
  * Änderungen seit v4.1:
@@ -179,7 +179,7 @@
  * - Wartung.gs: einmalige Wartungsfunktionen; Restore.gs: Rücksicherung
  * - SheetDates.js, ContractService.js, PaymentRules.js: auch im Browser genutzt
  */
-const BACKEND_VERSION = "4.8.23";
+const BACKEND_VERSION = "4.8.25";
 
 function sendJSON_(obj) {
   return ContentService

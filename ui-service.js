@@ -2124,7 +2124,7 @@ const uiService = {
       });
 
       btn.onclick = () => uiService.selectObject(objId);
-      btn.innerHTML = `<strong>${name}</strong><br><small style="opacity:0.8">ID: ${objId}</small>`;
+      btn.innerHTML = `<strong>${this.escapeHtml(name)}</strong><br><small style="opacity:0.8">ID: ${this.escapeHtml(objId)}</small>`;
 
       container.appendChild(btn);
     });
@@ -2144,7 +2144,7 @@ const uiService = {
         ← Zurück zur Auswahl
       </button>
 
-      <h3 style="margin-bottom:15px;">Objekt: ${objId}</h3>
+      <h3 style="margin-bottom:15px;">Objekt: ${this.escapeHtml(objId)}</h3>
     `;
 
     dataService.getUnitsByObject(objId).forEach(unit => {
@@ -2248,10 +2248,10 @@ const uiService = {
 
             return `
               <div style="padding:10px; border:1px solid ${theme.border}; border-left:6px solid ${theme.accent}; border-radius:8px; background:${theme.background};">
-                <label for="input-${z.zaehler_id}" style="font-size:0.8rem;">${this.escapeHtml(label)}</label>
+                <label for="input-${this.escapeHtml(z.zaehler_id)}" style="font-size:0.8rem;">${this.escapeHtml(label)}</label>
                 ${locationHtml}
                 ${latestReadingHtml}
-                <input type="number" id="input-${z.zaehler_id}" step="0.01" style="width:100%;">
+                <input type="number" id="input-${this.escapeHtml(z.zaehler_id)}" step="0.01" style="width:100%;">
               </div>`;
           }).join('')}
         </div>`
