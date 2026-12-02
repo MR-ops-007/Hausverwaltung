@@ -296,7 +296,10 @@ noch über „Miete ändern“ (`MIETE_AENDERN`), nicht mehr über „Vertragsda
   Höchstens eine geplante Änderung je Vertrag und Stichtag.
 - `NEBENKOSTEN`: wie `MIETAENDERUNG`, aber nur die Nebenkosten ändern sich („Nebenkostenanpassung“,
   z. B. weitergegebene Grundsteuer); `letzte_anpassung` bleibt, die Mieterhöhungsprüfung zählt sie
-  nicht, die Soll-Historie schon.
+  nicht, die Soll-Historie schon. Die Art erfasst nur das neue **Gesamt**-Nebenkostensoll ab einem
+  Stichtag (MVP) und ist **kein** Nebenkostenabrechnungsmodell: keine einzelnen Kostenarten, keine
+  Belege, keine Umlageschlüssel, keine rechtliche Prüfung der Weitergabe. Das ist ein eigenes
+  Folgepaket („Nebenkosten je Kostenart“ in `ROADMAP.md`).
 - `KORREKTUR`: berichtigt die geltende Stufe (Tippfehler) für denselben Zeitraum; `wirksam_ab` ist
   das „gilt ab“ der korrigierten Stufe bzw. der Mietbeginn. `Vertraege` wird sofort aktualisiert,
   `letzte_anpassung` bleibt. Geplante Änderungen werden nicht korrigiert, sondern storniert und neu

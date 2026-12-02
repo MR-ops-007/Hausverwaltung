@@ -90,6 +90,11 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
   erkennen, Datumsangaben nicht als Mietmonat deuten, Quelle des Vorschlags anzeigen.
 - **P6.4 Zahlungsfristen:** gesetzliche Feiertage je Bundesland und Objekt; individuelle
   Vereinbarungen bleiben vorrangig.
+- **Nebenkosten je Kostenart (Folgepaket zu P6.8):** Nebenkostenänderungen je Vertrag und
+  Kostenart (z. B. Grundsteuer, Versicherung, Betriebskosten) mit bisherigem und neuem Betrag,
+  „wirksam ab“, Begründung und Beleg, Status geplant/wirksam/storniert und optionalem Hinweis zur
+  Weitergabe; getrennt vom Blatt `Mietanpassungen`, ohne automatische rechtliche Bewertung.
+  P6.8a erfasst mit `NEBENKOSTEN` bisher nur das Gesamt-Nebenkostensoll ab einem Stichtag.
 - **P6.5 Kautionslebenszyklus:** Rückzahlung nach Auszug und teilweise Einbehalte.
 - **Offene Zahlungs-Fachregeln:** Nachforderungen, Guthabenumbuchungen, Erstattungen im Saldo.
 - **Verbrauch je Vertrag:** Verbrauchsaufteilung bei Mieterwechseln.

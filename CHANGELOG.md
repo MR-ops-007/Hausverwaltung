@@ -89,6 +89,9 @@ Miete ändern mit Wirksamkeitsdatum (P6.8a aus `docs/p6-8-mietaenderung-wirksamk
     Bei Indexmiete nur Nebenkosten (Kaltmiete weiter über die Indexanpassung). Ändern sich nur die
     Nebenkosten (z. B. Grundsteuer), heißt die Zeile `NEBENKOSTEN` („Nebenkostenanpassung“),
     sonst `MIETAENDERUNG`; ein optionaler `grund` wird gespeichert und im Verlauf gezeigt.
+    `NEBENKOSTEN` erfasst nur das neue Gesamt-Nebenkostensoll ab einem Stichtag (MVP), kein
+    Nebenkostenabrechnungsmodell: keine Kostenarten, Belege, Umlageschlüssel oder rechtliche Prüfung
+    der Weitergabe (Folgepaket „Nebenkosten je Kostenart“ in `ROADMAP.md`).
     Ein Stichtag vor der zuletzt wirksamen Stufe wird am Feld „gilt ab“ mit deren Datum und dem
     Hinweis auf „Korrektur (Tippfehler)“ abgelehnt, in der App schon in der Vorschau.
   - `KORREKTUR` („Korrektur (Tippfehler)“): berichtigt die geltende Stufe für denselben Zeitraum,

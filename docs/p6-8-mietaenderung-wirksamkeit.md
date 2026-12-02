@@ -87,6 +87,7 @@ Stand: 2026-12-02, Planung mit Entscheidungen des Product Owners. P6.8a ist mit 
    - Bewusst nicht umgesetzt (PO 2026-12-02): die Absicherung im Lesezugriff `dashboard`. Die App
      zeigt im Verlauf einen Hinweis, wenn eine geplante Änderung fällig, aber noch nicht übernommen ist.
    - Nebenkostenanpassungen (nur Nebenkosten geändert) erscheinen als eigene Art `NEBENKOSTEN`.
+     Erfasst nur das neue Gesamt-Nebenkostensoll ab einem Stichtag (MVP), kein Nebenkostenabrechnungsmodell: keine einzelnen Kostenarten, keine Belege, keine Umlageschlüssel, keine rechtliche Prüfung der Weitergabe (Folgepaket „Nebenkosten je Kostenart“ in `ROADMAP.md`).
 2. **P6.8b Rückwirkung:** Vorschau der betroffenen Monate und Differenz, Bestätigung,
    Auswirkung in der Soll-Historie und im Saldo.
 3. **P6.8c Index und Staffel:** Indexanpassung vorab erfassen (`GEPLANT`), Staffeln als Folge
