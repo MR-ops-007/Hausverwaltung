@@ -40,6 +40,7 @@ Alle Deployments aktualisieren die bestehenden Bereitstellungen; die URLs bleibe
 
 | Datum | Version | Umgebung | Deployment-Version | Hinweis |
 | --- | --- | --- | --- | --- |
+| 2026-12-02 | 4.8.25 | PROD | `@53` | **per `clasp` verifiziert:** PROD vorher bytegleich mit `main` vor dem Merge (`c3ca2fc`, 4.8.24 `@52`, alle Dateien einzeln verglichen); Push aus `main` nach Merge von PR #83 (`b799d37`); `npm run status`: Bereitstellung `@53`, Backend 4.8.25, Code = `main`, anonym `UNAUTHORIZED`; Pages `b799d37` ausgeliefert; keine manuelle Funktion nötig; Tags `v4.8.24` (`c3ca2fc`) und `v4.8.25` (`b799d37`) gepusht; Rollback-Stand 4.8.24 `@52` |
 | 2026-12-02 | 4.8.25 | TEST | `@22` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`c3ca2fc`, 4.8.24 `@21`, alle Dateien einzeln verglichen); Push aus dem PR-Stand von #83 (`116e1ec`); `npm run status`: Bereitstellung `@22`, Backend 4.8.25; anonym `UNAUTHORIZED` (erster Versuch scheiterte mit `fetch failed`, Nachprüfung am 2026-12-02 erfolgreich); Abnahme am 2026-12-02 durch den Product Owner: Auswahllisten in `Restore.gs`, `StandIdMigration.gs` und `RentIncreaseReviews.gs` wie vorgesehen, neue Protokollzeile (`restoreStatus()`), Verbrauchsansicht und Datumsanzeigen unverändert; Rollback-Stand 4.8.24 `@21` |
 | 2026-12-02 | 4.8.24 | PROD | `@52` | **per `clasp` verifiziert:** PROD vorher bytegleich mit `main` vor dem Merge (`bc850f7`, 4.8.23 `@51`, alle 18 Dateien und Manifest einzeln verglichen); Push aus `main` nach Merge von PR #81 (`c3ca2fc`), neue Datei `Mietaenderungen.gs`; `npm run status`: Bereitstellung `@52`, Backend 4.8.24, Code = `main`, anonym `UNAUTHORIZED`; Pages `c3ca2fc` ausgeliefert; am 2026-12-02 durch den Product Owner (Sicherungskopie davor nicht gesondert bestätigt): `prepareContractSchema()` (`Mietanpassungen` hat `status`, `grund`, `korrigiert_id`, `status_am`), `installDailyRentChangeTrigger()` (genau ein zeitbasierter Trigger `applyDueRentChanges`); Rollback-Stand 4.8.23 `@51` |
 | 2026-12-02 | 4.8.24 | TEST | `@21` | **per `clasp` verifiziert:** TEST vorher bytegleich mit `main` (`bc850f7`, 4.8.23 `@20`, alle Dateien einzeln verglichen); Push aus dem PR-Stand von #81 (`bac717a`), neue Datei `Mietaenderungen.gs`; `npm run status`: Bereitstellung `@21`, Backend 4.8.24, anonym `UNAUTHORIZED`; offen: Sicherungskopie, `prepareContractSchema()` (`Contracts.gs`), `installDailyRentChangeTrigger()` (`Mietaenderungen.gs`) und Abnahme laut PR durch den Product Owner; Rollback-Stand 4.8.23 `@20` |
@@ -77,7 +78,7 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
-## 4.8.25 · 2026-12-02 · lokal
+## 4.8.25 · 2026-12-02 · produktiv
 
 Technische Pflege. Das Verhalten der App bleibt gleich, außer bei ungültigen Zählerständen.
 
@@ -98,7 +99,7 @@ Technische Pflege. Das Verhalten der App bleibt gleich, außer bei ungültigen Z
   `x_()`; Verhalten sonst unverändert. Ein Test prüft die Protokollzeile für alle diese Funktionen.
 - Kein Schemaschritt und keine manuelle Funktion nach dem Deploy.
 
-## 4.8.24 · 2026-12-02 · produktiv
+## 4.8.24 · 2026-12-02 · ersetzt
 
 Miete ändern mit Wirksamkeitsdatum (P6.8a aus `docs/p6-8-mietaenderung-wirksamkeit.md`).
 
