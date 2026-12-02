@@ -73,8 +73,13 @@ describe('Backend-Dateien (Aufteilung von Code.gs)', () => {
   it('die in der Doku genannten Editor-Funktionen sind sichtbar', () => {
     const docs = ['../docs/backup-restore.md', '../apps-script/Readme.md']
       .map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
-    const named = Object.values(OTHER_EDITOR_FUNCTIONS).flat();
-    named.forEach(fn => expect(docs, fn).toContain(fn));
+    // Die Funktionstabelle in apps-script/Readme.md nennt je Datei genau ihre Editor-Funktionen.
+    const readme = readFileSync(new URL('../apps-script/Readme.md', import.meta.url), 'utf8');
+    Object.entries(OTHER_EDITOR_FUNCTIONS).forEach(([name, fns]) => {
+      const row = readme.split('\n').find(line => line.startsWith('| `' + name + '`'));
+      expect(row, name).toBeTruthy();
+      fns.forEach(fn => expect(row, `${name}: ${fn}`).toContain('`' + fn + '()`'));
+    });
     // Keine Doku verweist auf eine Funktion, die nun intern ist (alter Name ohne `_`).
     Object.keys(OTHER_EDITOR_FUNCTIONS).forEach(name => topLevelFunctions(read(name))
       .filter(fn => fn.endsWith('_'))
