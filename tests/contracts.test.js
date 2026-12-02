@@ -1077,17 +1077,16 @@ describe('contract view', () => {
       return { ui, fields, details, saveContract };
     };
 
-    it('fehlender Zugangsschlüssel: Bereich aufklappen, Feld markieren, nichts senden', async () => {
+    it('fehlender Zugangsschlüssel: Feld am Speichern-Knopf markieren, nichts senden', async () => {
       const contract = { ...current, erhoehungs_typ: 'Normal' };
-      const { ui, fields, details, saveContract } = setup(contract, { vertrag_hinweis: 'Neu' });
+      const { ui, fields, saveContract } = setup(contract, { vertrag_hinweis: 'Neu' });
       await ui.save(false);
       expect(saveContract).not.toHaveBeenCalled();
-      expect(details.open).toBe(true);
       expect(fields['contract-token'].classes.has('field-invalid')).toBe(true);
       expect(fields['contract-token'].attributes['aria-invalid']).toBe('true');
       expect(fields['contract-token'].inserted.textContent).toMatch(/Zugangsschlüssel/);
       expect(fields['contract-token'].focused).toBe(true);
-      expect(fields['contract-message'].textContent).toMatch(/Administratorzugang/);
+      expect(fields['contract-message'].textContent).toMatch(/über dem Speichern-Knopf/);
     });
 
     it('fehlender Erhöhungstyp wird am Feld markiert und erklärt', async () => {

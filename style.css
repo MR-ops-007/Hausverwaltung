@@ -78,7 +78,7 @@ body {
 }
 .contract-field-note { font-size: 0.85rem; color: #475569; line-height: 1.5; }
 .contract-notice { padding: 12px 0; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; color: #475569; }
-.contract-access { margin: 14px 0; }
+.contract-token { display: block; margin: 14px 0 10px; }
 .contract-status-box {
     position: fixed; left: 50%; transform: translateX(-50%);
     bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 1000;

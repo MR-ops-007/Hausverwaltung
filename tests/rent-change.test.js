@@ -529,6 +529,64 @@ describe('Frontend „Miete ändern“', () => {
     expect(read('contract-ui.js')).toContain('Miete oder Nebenkosten ändern');
   });
 
+  it('Schlüsselfeld steht in jedem Speicherbereich; Enter speichert den eigenen Bereich', () => {
+    const source = read('contract-ui.js');
+    const rentForm = source.slice(source.indexOf('<form id="rent-change-form"'), source.indexOf('</form>', source.indexOf('<form id="rent-change-form"')));
+    expect(rentForm).toContain("this.tokenInput('rent-token'");
+    const contractForm = source.slice(source.indexOf('<form id="contract-form"'), source.indexOf('</form>', source.indexOf('<form id="contract-form"')));
+    expect(contractForm).toContain("this.tokenInput('contract-token'");
+    expect(contractForm).not.toContain('rent-token');
+    expect(source).toMatch(/tokenInput\('contract-index-token'[^\n]*\n\s*<button[^>]*contractUiService\.save\(true\)/);
+    expect(source).toMatch(/indexToken\.addEventListener\('keydown'[\s\S]{0,120}this\.save\(true\)/);
+    expect(source).not.toContain('Administratorzugang');
+    expect(read('contract-create-ui.js')).toMatch(/id="contract-create-token"[^>]*data-contract-token/);
+  });
+
+  function viewHarness() {
+    const make = (id, top = 0) => ({ id, value: '', top, listeners: {}, focused: false,
+      getBoundingClientRect() { return { top: this.top }; },
+      addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+      focus() { this.focused = true; } });
+    const els = {};
+    const output = { contains: el => Object.values(els).includes(el) };
+    const document = { activeElement: null, getElementById: id => (id === 'contracts-output' ? output : els[id] || null),
+      querySelectorAll: () => Object.values(els).filter(el => el.token) };
+    const window = { scrollBy: vi.fn() };
+    const ui = new Function('dataService', 'contractService', 'uiService', 'document', 'window', `${read('form-feedback.js')};${read('contract-ui.js')};return contractUiService;`)(
+      { state: { vertraege: [], mietanpassungen: [] } }, service, { formatDashboardNumber: String }, document, window);
+    return { ui, els, make, document, window };
+  }
+
+  it('Wechsel von Objekt/Wohnung: Fokus bleibt im Auswahlfeld, die Seite springt nicht', () => {
+    const { ui, els, make, document, window } = viewHarness();
+    els['contract-object-selector'] = make('contract-object-selector', 300);
+    document.activeElement = els['contract-object-selector'];
+    const keep = ui.captureView();
+    expect(keep).toEqual({ id: 'contract-object-selector', top: 300 });
+    // Neuaufbau: neues Element, durch längere Kacheln darüber 900 px tiefer
+    els['contract-object-selector'] = make('contract-object-selector', 1200);
+    ui.restoreView(keep);
+    expect(window.scrollBy).toHaveBeenCalledWith(0, 900);
+    expect(els['contract-object-selector'].focused).toBe(true);
+    document.activeElement = { id: 'anderswo' };
+    expect(ui.captureView()).toBeNull();
+  });
+
+  it('Zugangsschlüssel bleibt beim Neuaufbau erhalten und gilt für alle Bereiche', () => {
+    const { ui, els, make } = viewHarness();
+    els['contract-token'] = Object.assign(make('contract-token'), { token: true });
+    els['rent-token'] = Object.assign(make('rent-token'), { token: true });
+    ui.attachTokenFields();
+    els['rent-token'].value = 'geheim';
+    els['rent-token'].listeners.input.forEach(fn => fn());
+    expect(ui.writeToken).toBe('geheim');
+    els['contract-token'] = Object.assign(make('contract-token'), { token: true });
+    els['rent-token'] = Object.assign(make('rent-token'), { token: true });
+    ui.attachTokenFields();
+    expect(ui.tokenValue('rent')).toBe('geheim');
+    expect(ui.tokenValue('contract')).toBe('geheim');
+  });
+
   it('cloudService.saveRentChange verlangt die Capability und reicht das Feld weiter', async () => {
     const cloudSource = read('cloud-service.js');
     const store = { hv_access_key: 'k' };

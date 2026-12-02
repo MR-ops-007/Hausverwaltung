@@ -276,7 +276,7 @@ const contractCreateUiService = {
             <label>Verbraucherpreisindex im Bezugsmonat<input id="contract-create-index_basis_wert" type="number" min="0" step="0.01"></label>
           </div>
           <p>Gesamtmiete: <strong id="contract-create-total">Unvollständig</strong></p>
-          <label>Zugangsschlüssel für Vertragsänderungen<input id="contract-create-token" type="password" autocomplete="off"></label>
+          <label>Zugangsschlüssel für Vertragsänderungen<input id="contract-create-token" type="password" autocomplete="off" data-contract-token></label>
           <p class="contract-field-note">Die bisherige Kaution wird nicht übernommen; die gezahlte Kaution ergibt sich aus den Zahlungen.</p>
           <button class="contract-button-primary" type="submit">Vertrag anlegen</button>
         </form>

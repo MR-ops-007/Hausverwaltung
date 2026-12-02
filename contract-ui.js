@@ -3,6 +3,8 @@ const contractUiService = {
   busy: false,
   renderVersion: 0,
   indexRequests: {},
+  /** Zugangsschlüssel nur im Speicher dieser Seite (kein localStorage); bleibt bei Objekt-/Vertragswechsel erhalten. */
+  writeToken: '',
   escape(value) { return uiService.escapeHtml(value); },
   current() { return dataService.state.vertraege.find(row => String(row.vertrag_id) === this.selectedId); },
   unit(contract) { return dataService.state.einheiten.find(row => String(row.einheit_id) === String(contract.einheit_id)); },
@@ -69,9 +71,9 @@ const contractUiService = {
       const deadline = this.deadlineProblem(this.field('zahlungsziel_typ').value, this.field('zahlungsziel_wert'));
       if (deadline) problems.push(deadline);
     }
-    if (!this.field('token').value) {
-      problems.push({ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
-        message: 'Bitte den Zugangsschlüssel unter „Administratorzugang“ eingeben.' });
+    if (!this.tokenField(isIndex ? 'index' : 'contract').value) {
+      problems.push({ element: this.tokenField(isIndex ? 'index' : 'contract'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
+        message: 'Bitte den Zugangsschlüssel direkt über dem Speichern-Knopf eingeben.' });
     }
     return problems;
   },
@@ -497,6 +499,59 @@ const contractUiService = {
   },
 
   render() {
+    const keep = this.captureView();
+    this.renderInner();
+    this.restoreView(keep);
+  },
+
+  /**
+   * Vor dem Neuaufbau: fokussiertes Feld und seine Lage im Fenster merken. So springt die Seite beim
+   * Wechsel von Objekt, Wohnung oder Mieter nicht, obwohl sich darüber die Kacheln ändern.
+   */
+  captureView() {
+    if (typeof document === 'undefined' || !document.activeElement) return null;
+    const active = document.activeElement;
+    const output = document.getElementById('contracts-output');
+    if (!active.id || !output || typeof output.contains !== 'function' || !output.contains(active)) return null;
+    return { id: active.id, top: typeof active.getBoundingClientRect === 'function' ? active.getBoundingClientRect().top : null };
+  },
+
+  restoreView(keep) {
+    if (!keep) return;
+    const element = document.getElementById(keep.id);
+    if (!element) return;
+    if (keep.top !== null && typeof element.getBoundingClientRect === 'function' && typeof window !== 'undefined' && typeof window.scrollBy === 'function') {
+      const shift = element.getBoundingClientRect().top - keep.top;
+      if (shift) window.scrollBy(0, shift);
+    }
+    if (typeof element.focus === 'function') element.focus({ preventScroll: true });
+  },
+
+  /** Schlüsselfeld je Speicherbereich: contract (Vertragsdaten), index (Indexanpassung), rent (Miete ändern). */
+  tokenField(scope) {
+    const ids = { contract: 'contract-token', index: 'contract-index-token', rent: 'rent-token' };
+    return document.getElementById(ids[scope] || ids.contract);
+  },
+
+  tokenValue(scope) {
+    const element = this.tokenField(scope);
+    return (element && element.value) || '';
+  },
+
+  tokenInput(id, hidden) {
+    return `<label class="contract-token" ${hidden ? 'hidden' : ''}>Zugangsschlüssel für Vertragsänderungen<input id="${id}" type="password" autocomplete="off" data-contract-token></label>`;
+  },
+
+  /** Schlüssel in alle Felder übernehmen und Eingaben merken (nur bis zum Neuladen der Seite). */
+  attachTokenFields() {
+    if (typeof document.querySelectorAll !== 'function') return;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-contract-token]'), element => {
+      if (this.writeToken && !element.value) element.value = this.writeToken;
+      element.addEventListener('input', () => { this.writeToken = element.value; });
+    });
+  },
+
+  renderInner() {
     this.renderVersion++;
     const output = document.getElementById('contracts-output');
     const contracts = (dataService.state.vertraege || []).filter(row => row.vertrag_id !== '' && row.vertrag_id != null && row.einheit_id);
@@ -584,10 +639,7 @@ const contractUiService = {
           <p id="contract-index-basis-source" class="contract-field-note" aria-live="polite"></p>
         </section>
         <p>Gesamtmiete: <strong id="contract-total">${uiService.formatDashboardNumber(contract.soll_gesamt)} EUR</strong><span id="contract-nk-hint"></span></p>
-        <details class="contract-access" ${!schemaReady ? 'hidden' : ''}><summary>Administratorzugang</summary>
-          <label>Zugangsschlüssel für Vertragsänderungen<input id="contract-token" type="password" autocomplete="off"></label>
-          <p class="contract-field-note">Zum Speichern geschützter Vertragsdaten erforderlich. Der Schlüssel wird nicht dauerhaft im Browser gespeichert.</p>
-        </details>
+        ${this.tokenInput('contract-token', !schemaReady)}
         <button class="contract-button-primary" type="submit" ${!schemaReady ? 'disabled aria-describedby="contract-save-reason"' : ''}>Vertragsdaten speichern</button>
         ${!schemaReady ? '<p id="contract-save-reason" class="contract-field-note">Noch nicht eingerichtet – deshalb ist dieser Button deaktiviert.</p>' : ''}
       </form>
@@ -607,6 +659,7 @@ const contractUiService = {
         <label class="contract-checkbox"><input id="contract-textform_bestaetigt" type="checkbox"> Die Erklärung mit Indexänderung und Mietbetrag wurde dem Mieter in Textform zugestellt.</label>
         <label class="contract-checkbox"><input id="contract-bestaetigt" type="checkbox"> Ich bestätige die Übernahme der neuen Miete ab dem angegebenen Wirksamkeitsdatum.</label>
         <p class="contract-field-note">Das Anhaken allein ändert keine Miete. Erst der folgende Button übernimmt und dokumentiert die Anpassung.</p>
+        ${this.tokenInput('contract-index-token', !schemaReady)}
         <button class="contract-button-primary" type="button" onclick="contractUiService.save(true)" ${!schemaReady ? 'disabled' : ''}>Dokumentierte Anpassung übernehmen</button>
       </section>
       ${this.renderRentChangeSection(contract, schemaReady)}
@@ -640,6 +693,13 @@ const contractUiService = {
     }
     if (contract.erhoehungs_typ === 'Index') this.initializeIndexBasis();
     this.afterRentChangeRender();
+    this.attachTokenFields();
+    const indexToken = this.tokenField('index');
+    if (indexToken && typeof indexToken.addEventListener === 'function') {
+      indexToken.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); this.save(true); }
+      });
+    }
     if (typeof contractCreateUiService !== 'undefined') contractCreateUiService.afterRender();
   },
 
@@ -745,7 +805,7 @@ const contractUiService = {
       if (!this.reportInvalid(this.saveProblems(isIndex))) return;
       if (isIndex) contractService.prepareIndex(current, data, this.unit(current));
       else contractService.preparePatch(current, data);
-      const token = this.field('token').value;
+      const token = this.tokenValue(isIndex ? 'index' : 'contract');
       if (!token) throw new Error('Schreibfreigabe fehlt.');
       this.busy = true;
       this.message('Wird gespeichert ...', 'info');
@@ -760,7 +820,7 @@ const contractUiService = {
       this.render();
       this.message(result.view_warning ? '✓ Gespeichert. Mieteransicht konnte noch nicht aktualisiert werden.' : '✓ Gespeichert und im Verlauf dokumentiert.', 'success');
     } catch (error) {
-      formFeedback.fromError(error, field => this.fieldForError(field));
+      formFeedback.fromError(error, field => field === 'token' ? this.tokenField(isIndex ? 'index' : 'contract') : this.fieldForError(field));
       this.message(error.message, 'error');
     }
     finally { this.busy = false; }
@@ -778,8 +838,8 @@ const contractUiService = {
 
   rentField(name) { return document.getElementById('rent-' + name); },
 
-  /** Feld zu einem Fehler aus „Miete ändern“: Zugangsschlüssel aus dem Administratorzugang, sonst rent-*. */
-  rentFieldForError(field) { return field === 'token' ? this.field('token') : this.rentField(field); },
+  /** Feld zu einem Fehler aus „Miete ändern“: Zugangsschlüssel des Bereichs, sonst rent-*. */
+  rentFieldForError(field) { return field === 'token' ? this.tokenField('rent') : this.rentField(field); },
 
   rentChangeMode() {
     const checked = typeof document.querySelector === 'function' ? document.querySelector('input[name="rent-change-mode"]:checked') : null;
@@ -812,7 +872,7 @@ const contractUiService = {
           <p class="contract-field-note">Geltende Miete ${this.escape(stageLabel)}: ${this.escape(this.euro(contract.soll_kaltmiete))} kalt + ${this.escape(this.euro(contract.soll_nebenkosten))} Nebenkosten.</p>
           <p id="rent-change-preview" class="rent-change-preview" aria-live="polite"></p>
           <label id="rent-rueckwirkend-row" class="contract-checkbox" hidden><input id="rent-rueckwirkend_bestaetigt" type="checkbox"> Ich habe die Auswirkung auf die vergangenen Monate geprüft und bestätige die rückwirkende Änderung.</label>
-          <p class="contract-field-note">Zum Speichern wird der Zugangsschlüssel aus „Administratorzugang“ oben verwendet.</p>
+          ${this.tokenInput('rent-token', !schemaReady)}
           <button class="contract-button-primary" type="submit" ${!schemaReady ? 'disabled' : ''}>Änderung speichern</button>
         </form>
       </section>`;
@@ -938,10 +998,10 @@ const contractUiService = {
       this.updateRentChangePreview();
       if (data.aktion === 'KORREKTUR') contractService.prepareRentCorrection(current, data, dataService.state.mietanpassungen || []);
       else contractService.prepareRentChange(current, data, dataService.state.mietanpassungen || []);
-      const token = (this.field('token') || {}).value || '';
+      const token = this.tokenValue('rent');
       if (!token) {
-        this.reportInvalid([{ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
-          message: 'Bitte den Zugangsschlüssel unter „Administratorzugang“ eingeben.' }]);
+        this.reportInvalid([{ element: this.tokenField('rent'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
+          message: 'Bitte den Zugangsschlüssel direkt über „Änderung speichern“ eingeben.' }]);
         return;
       }
       this.busy = true;
@@ -964,10 +1024,10 @@ const contractUiService = {
     const current = this.current();
     const row = (dataService.state.mietanpassungen || []).find(item => String(item.anpassung_id) === String(id));
     if (!row) return;
-    const token = (this.field('token') || {}).value || '';
+    const token = this.tokenValue('rent');
     if (!token) {
-      this.reportInvalid([{ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um zu stornieren.',
-        message: 'Bitte den Zugangsschlüssel unter „Administratorzugang“ eingeben.' }]);
+      this.reportInvalid([{ element: this.tokenField('rent'), text: 'Zugangsschlüssel eingeben, um zu stornieren.',
+        message: 'Bitte den Zugangsschlüssel im Bereich „Miete oder Nebenkosten ändern“ eingeben.' }]);
       return;
     }
     if (typeof confirm === 'function' && !confirm(`Geplante Mietänderung ab ${sheetDates.display(row.wirksam_ab, 'date')} stornieren? Die Zeile bleibt im Verlauf als „storniert“ erhalten.`)) return;
