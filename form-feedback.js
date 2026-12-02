@@ -82,3 +82,20 @@ const formFeedback = {
     return this.markAll([{ element, text: String(error.message || error) }]) > 0;
   }
 };
+
+/**
+ * Zahlenfelder nicht durch Scrollen verändern: Der Browser ändert den Wert eines fokussierten
+ * Zahlenfelds beim Scrollen (Mausrad, Trackpad) in Cent-Schritten. Beim Scrollen verliert das Feld
+ * daher den Fokus; die Seite scrollt normal weiter, der Wert bleibt.
+ */
+formFeedback.blurNumberOnWheel = function (event, doc) {
+  const target = event && event.target;
+  if (target && target.type === 'number' && doc && doc.activeElement === target && typeof target.blur === 'function') {
+    target.blur();
+    return true;
+  }
+  return false;
+};
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('wheel', event => formFeedback.blurNumberOnWheel(event, document), { passive: true });
+}

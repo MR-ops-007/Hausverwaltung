@@ -382,6 +382,26 @@ const cloudService = {
     },
 
     /**
+     * Miete ändern (ab Backend 4.8.24): neue Miete ab, Korrektur oder Stornieren einer geplanten
+     * Änderung. Wie alle Vertragsänderungen nie in die Offline-Queue.
+     */
+    async saveRentChange(payload) {
+        if (!payload || payload.typ !== 'MIETE_AENDERN') throw new Error('Unbekannter Vertragsvorgang.');
+        this.assertFreshData(payload.typ);
+        const capabilities = await this.loadCapabilities();
+        if (capabilities.rent_change_writes !== true) {
+            throw new Error(capabilities.rent_change_writes === undefined
+                ? 'Das Backend unterstützt „Miete ändern“ noch nicht (Version 4.8.24 erforderlich).'
+                : '„Miete ändern“ ist für dieses Gerät nicht freigegeben.');
+        }
+        const result = await this.post(payload);
+        if (!result || result.status !== 'success' || !result.vertrag || !result.anpassung) {
+            throw this.backendError(result, 'Die Mietänderung wurde vom Server nicht bestätigt. Bitte die App neu laden und prüfen, ob sie gespeichert ist.');
+        }
+        return result;
+    },
+
+    /**
      * Neuer Vertrag: Mieterwechsel oder Neuvermietung (ab Backend 4.8.20). Wie alle
      * Vertragsänderungen nie in die Offline-Queue; nur eine ausdrückliche Bestätigung zählt.
      * Ein Fehler trägt den Code des Backends (z. B. NEW_LEASE_ID_CONFLICT).

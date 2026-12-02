@@ -1,7 +1,7 @@
 /**
  * HAUSVERWALTUNG - BACKEND
- * Version: 4.8.23
- * Stand: 2026-12-01
+ * Version: 4.8.24
+ * Stand: 2026-12-02
  * Deploy-Status und Historie: CHANGELOG.md im Repository
  *
  * Änderungen seit v4.1:
@@ -170,16 +170,23 @@
  * - Fehler der Vertragswege nennen das betroffene Formularfeld (`field` in der Antwort) und sind
  *   verständlich formuliert; Einrichtungsfehler werden als solche benannt
  *
+ * Änderungen seit v4.8.24:
+ * - Miete ändern mit „gilt ab“ (MIETE_AENDERN, nur admin, mit Vertrags-Token): geplante,
+ *   sofortige und rückwirkende Änderungen, Korrektur der geltenden Stufe, Stornieren geplanter
+ *   Änderungen; Mietbeträge nicht mehr über VERTRAG_AKTUALISIEREN; täglicher Trigger
+ *   applyDueRentChanges() (Mietaenderungen.gs) übernimmt fällige geplante Änderungen
+ *
  * Dateien des Backends (gemeinsamer globaler Scope):
  * - Code.gs: Web-App (doGet/doPost), Zugang, Wartungssperre, Lese-Views, gemeinsame Helfer
  * - Datenstand.gs: Datenstand-Stempel, Zwischenspeicher, onEdit
  * - Zaehlerstaende.gs, Payments.gs, Contracts.gs, RentIncreaseReviews.gs: Schreibwege
  * - Verbrauch.gs, Mieteransicht.gs: berechnete Blätter (_view_*)
+ * - Mietaenderungen.gs: tägliche Übernahme geplanter Mietänderungen
  * - Testdaten.gs, ZaehlerstandMigration.gs, StandIdMigration.gs, Migration.gs.gs: Seeds, Migrationen
  * - Wartung.gs: einmalige Wartungsfunktionen; Restore.gs: Rücksicherung
  * - SheetDates.js, ContractService.js, PaymentRules.js: auch im Browser genutzt
  */
-const BACKEND_VERSION = "4.8.23";
+const BACKEND_VERSION = "4.8.24";
 
 function sendJSON_(obj) {
   return ContentService
@@ -258,7 +265,7 @@ function hasValidAccessKey_(providedKey) {
 function canWriteType_(principal, type) {
   if (!principal) return false;
   if (type === 'VERTRAG_AKTUALISIEREN' || type === 'INDEX_ANWENDEN' || type === 'MIETERWECHSEL_ANLEGEN' ||
-      type === 'NEUVERMIETUNG_ANLEGEN') {
+      type === 'NEUVERMIETUNG_ANLEGEN' || type === 'MIETE_AENDERN') {
     return principal.role === 'admin';
   }
   if (type === 'MIETERHOEHUNG_PRUEFUNG_SPEICHERN') return ['admin', 'erfassen'].indexOf(principal.role) !== -1;
@@ -315,6 +322,7 @@ function readView_(ss, view, principal, options) {
       contract_writes: Boolean(principal && principal.role === 'admin'),
       tenant_change_writes: Boolean(principal && principal.role === 'admin'),
       new_lease_writes: Boolean(principal && principal.role === 'admin'),
+      rent_change_writes: Boolean(principal && principal.role === 'admin'),
       rent_increase_review_writes: Boolean(principal && ['admin', 'erfassen'].indexOf(principal.role) !== -1),
       payment_writes: Boolean(principal && (principal.role === 'admin' || principal.role === 'erfassen')),
       payment_schema_ready: paymentSchema.ready,
@@ -470,6 +478,10 @@ function doPost(e) {
 
     if (payload.typ === 'VERTRAG_AKTUALISIEREN' || payload.typ === 'INDEX_ANWENDEN') {
       return sendJSON_(handleContractWrite(ss, payload));
+    }
+
+    if (payload.typ === 'MIETE_AENDERN') {
+      return sendJSON_(handleRentChange(ss, payload));
     }
 
     if (payload.typ === 'MIETERWECHSEL_ANLEGEN') {
