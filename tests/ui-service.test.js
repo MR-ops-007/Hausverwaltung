@@ -49,6 +49,7 @@ function loadUiService({
   processResult = null,
   queueProblems = [],
   promptResult = 'Tippfehler',
+  conflictChoice = undefined,
   queueEntries = [],
   formFeedback = undefined,
 } = {}) {
@@ -60,6 +61,7 @@ function loadUiService({
   const alerts = [];
   const confirms = [];
   const prompts = [];
+  const choices = [];
   const saveCalls = [];
   const processCalls = [];
   const queueCalls = [];
@@ -210,6 +212,23 @@ function loadUiService({
     return promptResult;
   };
 
+  // UX-4: Meldungen und Rückfragen kommen aus pageDialog (in der Seite, keine Browser-Dialoge).
+  const withDetails = (text, details) => [String(text), ...(details || []).map(line => `• ${line}`)].join('\n');
+  const pageDialog = {
+    notify: (message) => alert(message),
+    clearNotify: () => {},
+    confirm: async (message, options = {}) => confirm(withDetails(message, options.details)),
+    ask: async (message) => prompt(message),
+    showText: async (title, text) => { prompts.push(`${title}\n${text}`); },
+    choose: async (options) => {
+      choices.push(options);
+      confirms.push(withDetails(`${options.title}\n${options.message}`, options.details));
+      const choice = conflictChoice !== undefined ? conflictChoice : { action: 'ueberschreiben', value: promptResult };
+      const offered = options.actions.map(action => action.id);
+      return offered.includes(choice.action) ? choice : { action: 'abbrechen', value: null };
+    },
+  };
+
   const factory = new Function(
     'dataService',
     'cloudService',
@@ -221,6 +240,7 @@ function loadUiService({
     'prompt',
     'consumptionChartService',
     'formFeedback',
+    'pageDialog',
     `${uiServiceCode}; return uiService;`
   );
 
@@ -234,7 +254,8 @@ function loadUiService({
     calcService,
     prompt,
     consumptionChartService,
-    formFeedback
+    formFeedback,
+    pageDialog
   );
 
   // Die Produktion zeigt den Erfolgsstempel kurz sichtbar. Tests prüfen den Zustand
@@ -248,6 +269,7 @@ function loadUiService({
     alerts,
     confirms,
     prompts,
+    choices,
     processCalls,
     queueCalls,
     saveCalls,
@@ -1666,8 +1688,7 @@ describe('uiService.saveZaehler', () => {
       'cloudService',
       'window',
       'document',
-      'alert',
-      'confirm',
+      'pageDialog',
       `${readFileSync(new URL('../ui-service.js', import.meta.url), 'utf8')}; return uiService;`
     );
     const secondUiService = secondFactory(
@@ -1685,10 +1706,13 @@ describe('uiService.saveZaehler', () => {
         },
       },
       secondInputDocument,
-      message => firstRun.alerts.push(String(message)),
-      message => {
-        firstRun.confirms.push(String(message));
-        return false;
+      {
+        notify: message => firstRun.alerts.push(String(message)),
+        clearNotify: () => {},
+        confirm: async message => {
+          firstRun.confirms.push(String(message));
+          return false;
+        },
       }
     );
 
@@ -1820,7 +1844,7 @@ describe('uiService.saveZaehler: stand_id, Korrektur und Konflikt', () => {
     expect(confirms).toHaveLength(1);
     expect(confirms[0]).toContain('Wasser Wohnung 1 TEST');
     expect(confirms[0]).toContain('gespeichert 1950 → neu 1590');
-    expect(prompts).toHaveLength(1);
+    expect(prompts).toHaveLength(0); // Grund steht im selben Dialog (UX-4)
     expect(saveCalls).toHaveLength(2);
     expect(saveCalls[1]).toMatchObject({ typ: 'ZAEHLERSTAND_NEU', ueberschreiben: { grund: 'Zahlendreher' } });
     expect(alerts).toContain('Erfolgreich gespeichert!');
@@ -1831,30 +1855,30 @@ describe('uiService.saveZaehler: stand_id, Korrektur und Konflikt', () => {
   });
 
   it('überschreibt nicht, wenn die Warnung abgelehnt wird', async () => {
-    const { uiService, saveCalls, dataService, prompts } = loadUiService({
+    const { uiService, saveCalls, dataService, alerts } = loadUiService({
       currentMeters: [meter],
       inputValuesByZaehlerId: { Z_WASSER_1: '1450' },
       zaehlerstaende: [{ ...earlier }, { ...typo }],
       saveResponses: [conflict],
-      confirmResult: false,
+      conflictChoice: { action: 'abbrechen', value: null },
     });
     await uiService.saveZaehler();
     expect(saveCalls).toHaveLength(1);
-    expect(prompts).toEqual([]);
+    expect(alerts).toEqual([]);
     expect(dataService.state.zaehlerstaende.find(row => row.stand_id === standId).wert).toBe(1950);
   });
 
-  it('überschreibt nicht ohne Grund', async () => {
-    const { uiService, saveCalls, alerts } = loadUiService({
+  it('verlangt zum Überschreiben einen Grund von mindestens 3 Zeichen (Prüfung im Dialog)', async () => {
+    const { uiService, choices } = loadUiService({
       currentMeters: [meter],
       inputValuesByZaehlerId: { Z_WASSER_1: '1450' },
       zaehlerstaende: [{ ...earlier }, { ...typo }],
-      saveResponses: [conflict],
-      promptResult: '  ',
+      saveResponses: [conflict, { status: 'success' }],
     });
     await uiService.saveZaehler();
-    expect(saveCalls).toHaveLength(1);
-    expect(alerts.some(message => message.includes('Ohne Grund'))).toBe(true);
+    expect(choices[0].input).toMatchObject({ minLength: 3 });
+    expect(choices[0].actions.find(action => action.id === 'ueberschreiben')).toMatchObject({ needsInput: true, kind: 'danger' });
+    expect(choices[0].focus).toBe('abbrechen');
   });
 
   it('sagt deutlich, dass offline gespeicherte Werte noch nicht in der Datenbank sind', async () => {
@@ -1956,39 +1980,33 @@ describe('uiService.saveZaehler: Korrektur nach Minutenwechsel', () => {
   });
 
   it('bietet statt des Überschreibens an, den Wert als neue Ablesung zu speichern', async () => {
-    const { uiService, saveCalls, confirms, prompts, dataService } = setup({
+    const { uiService, saveCalls, confirms, choices, dataService } = setup({
       saveResponses: [nearConflict, { status: 'success' }],
-      confirmResults: [false, true],
+      conflictChoice: { action: 'neue_ablesung', value: '' },
     });
     await uiService.saveZaehler();
 
-    expect(confirms).toHaveLength(2);
-    expect(confirms[1]).toContain('zusätzliche, neue Ablesung');
-    expect(prompts).toEqual([]);
+    expect(confirms).toHaveLength(1);
+    expect(confirms[0]).toContain('zusätzliche Ablesung');
+    expect(choices[0].actions.map(action => action.id)).toEqual(['abbrechen', 'neue_ablesung', 'ueberschreiben']);
     expect(saveCalls[1]).toMatchObject({ neueAblesung: true });
     expect(saveCalls[1].ueberschreiben).toBeUndefined();
     const rows = dataService.state.zaehlerstaende.filter(row => row.zaehler_id === 'Z_WASSER_1');
     expect(rows.map(row => row.wert)).toEqual([1400, 1950, 1590]);
   });
 
-  it('speichert nichts, wenn beides abgelehnt wird', async () => {
-    const { uiService, saveCalls } = setup({ saveResponses: [nearConflict], confirmResults: [false, false] });
+  it('speichert nichts bei „Abbrechen“', async () => {
+    const { uiService, saveCalls } = setup({ saveResponses: [nearConflict], conflictChoice: { action: 'abbrechen', value: null } });
     await uiService.saveZaehler();
-    expect(saveCalls).toHaveLength(1);
-  });
-
-  it('fragt nach fehlendem Grund nicht zusätzlich nach einer neuen Ablesung', async () => {
-    const { uiService, saveCalls, confirms } = setup({ saveResponses: [nearConflict], promptResult: '' });
-    await uiService.saveZaehler();
-    expect(confirms).toHaveLength(1);
     expect(saveCalls).toHaveLength(1);
   });
 
   it('bietet die neue Ablesung bei gleicher Minute nicht an', async () => {
     const sameMinute = { ...nearConflict, conflicts: [{ ...nearConflict.conflicts[0], art: 'GLEICHE_MINUTE' }] };
-    const { uiService, saveCalls, confirms } = setup({ saveResponses: [sameMinute], confirmResults: [false, true] });
+    const { uiService, saveCalls, confirms, choices } = setup({ saveResponses: [sameMinute], conflictChoice: { action: 'neue_ablesung', value: '' } });
     await uiService.saveZaehler();
     expect(confirms).toHaveLength(1);
+    expect(choices[0].actions.map(action => action.id)).toEqual(['abbrechen', 'ueberschreiben']);
     expect(saveCalls).toHaveLength(1);
   });
 
@@ -2137,9 +2155,9 @@ describe('uiService: mehrere Zählerstände, Konflikte und beschädigte Queue', 
     expect(html).toContain('die Entscheidung gilt für die ganze Eingabe');
   });
 
-  it('listet beim Verwerfen alle Zählerstände auf und warnt vor Verlust der Werte ohne Konflikt', () => {
+  it('listet beim Verwerfen alle Zählerstände auf und warnt vor Verlust der Werte ohne Konflikt', async () => {
     const { uiService, confirms, queueCalls } = loadUiService({ queueEntries: [multiEntry()], currentMeters: [m1, m2], confirmResult: false });
-    uiService.discardQueueEntry('r1');
+    await uiService.discardQueueEntry('r1');
     expect(confirms).toHaveLength(1);
     expect(confirms[0]).toContain('Eintrag mit 2 Zählerständen verwerfen?');
     expect(confirms[0]).toContain('⚠️ Konflikt: ');
@@ -2147,16 +2165,17 @@ describe('uiService: mehrere Zählerstände, Konflikte und beschädigte Queue', 
     expect(queueCalls).toEqual([]); // abgebrochen: nichts verworfen
   });
 
-  it('verwirft erst nach ausdrücklicher Bestätigung', () => {
-    const { uiService, queueCalls } = loadUiService({ queueEntries: [multiEntry()], currentMeters: [m1, m2], confirmResult: true });
-    uiService.discardQueueEntry('r1');
+  it('verwirft erst nach ausdrücklicher Bestätigung und meldet es', async () => {
+    const { uiService, queueCalls, alerts } = loadUiService({ queueEntries: [multiEntry()], currentMeters: [m1, m2], confirmResult: true });
+    await uiService.discardQueueEntry('r1');
     expect(queueCalls).toEqual([['discard', 'r1']]);
+    expect(alerts).toEqual(['Der Eintrag wurde verworfen.']);
   });
 
-  it('verzichtet bei einem einzelnen Zählerstand auf die Zusatzwarnung', () => {
+  it('verzichtet bei einem einzelnen Zählerstand auf die Zusatzwarnung', async () => {
     const single = multiEntry({ payload: { data: [{ zaehler_id: 'Z_A', wert: 1590, zeitstempel: '30.10.2026 10:00' }] } });
     const { uiService, confirms } = loadUiService({ queueEntries: [single], currentMeters: [m1], confirmResult: false });
-    uiService.discardQueueEntry('r1');
+    await uiService.discardQueueEntry('r1');
     expect(confirms[0]).toContain('Eintrag mit 1 Zählerstand verwerfen?');
     expect(confirms[0]).not.toContain('Achtung');
   });
@@ -2218,20 +2237,20 @@ describe('uiService: mehrere Zählerstände, Konflikte und beschädigte Queue', 
     expect(healthy.elementsById['sync-queue-status'].innerHTML).not.toContain('beschädigt');
   });
 
-  it('sichert und setzt die beschädigte Queue nur nach Bestätigung zurück', () => {
+  it('sichert und setzt die beschädigte Queue nur nach Bestätigung zurück', async () => {
     const declined = loadUiService({ queueProblems: [{ key: 'offline_queue' }], confirmResult: false });
-    declined.uiService.resetCorruptQueue();
+    await declined.uiService.resetCorruptQueue();
     expect(declined.queueCalls).toEqual([]);
 
     const accepted = loadUiService({ queueProblems: [{ key: 'offline_queue' }], confirmResult: true });
-    accepted.uiService.resetCorruptQueue();
+    await accepted.uiService.resetCorruptQueue();
     expect(accepted.queueCalls).toEqual([['resolve']]);
     expect(accepted.alerts[0]).toContain('offline_queue_defekt_x');
   });
 
-  it('zeigt die Rohdaten zum Kopieren an', () => {
+  it('zeigt die Rohdaten zum Kopieren an', async () => {
     const { uiService, prompts } = loadUiService({ queueProblems: [{ key: 'offline_queue' }] });
-    uiService.showCorruptQueue();
+    await uiService.showCorruptQueue();
     expect(prompts[0]).toContain('Beschädigte Queue-Daten');
   });
 });

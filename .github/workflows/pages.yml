@@ -48,7 +48,7 @@ jobs:
           cp index.html style.css config.js cloud-service.js data-service.js local-cache.js busy-indicator.js \
             access-ui.js calc-service.js contract-ui.js contract-create-ui.js consumption-charts.js \
              environment-service.js heating-oil-service.js payment-ui.js ui-service.js \
-            validation-service.js vpi-service.js form-feedback.js search-select.js \
+            validation-service.js vpi-service.js form-feedback.js search-select.js page-dialog.js \
             favicon.png manifest.webmanifest dist-site/
           cp apps-script/SheetDates.js apps-script/ContractService.js apps-script/PaymentRules.js dist-site/apps-script/
           cp assets/*.svg assets/*.png dist-site/assets/

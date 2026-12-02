@@ -558,8 +558,12 @@ const paymentUiService = {
   },
 
   confirmPossibleDuplicate(payment, duplicates = this.findPossibleDuplicatePayments(payment)) {
-    if (!duplicates.length || typeof confirm !== 'function') return true;
-    return confirm(`${this.duplicateWarningText(payment, duplicates)}\n\nTrotzdem speichern?`);
+    if (!duplicates.length) return Promise.resolve(true);
+    return pageDialog.confirm(`${this.duplicateWarningText(payment, duplicates)}\n\nTrotzdem speichern?`, {
+      title: 'Mögliche Doppelbuchung',
+      yes: 'Ja, trotzdem speichern',
+      no: 'Nicht speichern'
+    });
   },
 
   getDepositPayments(contractId) {
@@ -1378,7 +1382,7 @@ const paymentUiService = {
     const contract = (dataService.state.vertraege || []).find(row => String(row.vertrag_id) === String(contractId));
     const candidate = { vertrag_id: contractId, datum: date, mietmonat: assignedMonth, betrag: amount, art };
     const duplicates = this.findPossibleDuplicatePayments(candidate);
-    if (duplicates.length && !this.confirmPossibleDuplicate(candidate, duplicates)) return null;
+    if (duplicates.length && !(await this.confirmPossibleDuplicate(candidate, duplicates))) return null;
     const remaining = contract ? (art === 'Kaution' ? this.summarizeDeposit(contract).remaining : this.summarizeMonth(contract, assignedMonth).remaining) : Math.abs(amount);
     if (contract && ['Miete', 'Nachzahlung'].includes(art) && amount > remaining + 0.009) {
       const plan = this.planPaymentAllocation(contractId, assignedMonth, amount, art);
@@ -1396,7 +1400,11 @@ const paymentUiService = {
   async saveStorno(contractId, month, paymentId, amount, originalArt = 'Miete', assignedMonth = '') {
     const staleBlock = dataService.staleWriteBlock ? dataService.staleWriteBlock() : '';
     if (staleBlock) return this.showMessage(staleBlock, 'info');
-    if (!confirm(`Zahlung ${this.formatMoney(amount)} EUR wirklich stornieren? Es wird eine Gegenbuchung angelegt.`)) return;
+    const confirmed = await pageDialog.confirm(
+      `Zahlung ${this.formatMoney(amount)} EUR wirklich stornieren? Es wird eine Gegenbuchung angelegt.`,
+      { title: 'Zahlung stornieren?', yes: 'Ja, stornieren', danger: true }
+    );
+    if (!confirmed) return;
     const stornoAmount = amount >= 0 ? -Math.abs(amount) : Math.abs(amount);
     const original = (dataService.state.zahlungen || []).find(payment => String(payment.zahlung_id) === String(paymentId));
     const metadata = paymentRules.stornoMetadata(original || {
@@ -1602,7 +1610,7 @@ const paymentUiService = {
     const id = row.zahlung_id || (row.zahlung_id = this.makeActionId('Import'));
     const candidate = { zahlung_id: id, vertrag_id: row.vertrag_id, datum: row.datum, mietmonat: month, betrag: row.betrag, art: 'Miete' };
     const duplicates = this.findPossibleDuplicatePayments(candidate);
-    if (duplicates.length && !this.confirmPossibleDuplicate(candidate, duplicates)) return null;
+    if (duplicates.length && !(await this.confirmPossibleDuplicate(candidate, duplicates))) return null;
     const result = await this.persistPayment(candidate);
     if (result && result.queued !== true) {
       this.importRows.splice(index, 1);

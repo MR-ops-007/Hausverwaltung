@@ -33,7 +33,7 @@ function fakeElement(tag = 'button') {
 function fakeDocument() {
   const listeners = {};
   const nodes = new Map();
-  const view = { confirm: vi.fn(() => true) };
+  const view = {};
   const doc = {
     defaultView: view,
     body: { appendChild: node => { nodes.set(node.id, node); return node; } },
@@ -161,16 +161,6 @@ describe('Rückmeldung bei Aktionen (busy-indicator.js)', () => {
     vi.advanceTimersByTime(indicator.ACTIVATOR_WINDOW_MS + 1);
     indicator.begin({ typ: 'LESEN', view: 'verbrauch' });
     expect(button.classList.contains('is-busy')).toBe(false);
-  });
-
-  it('zählt nach einer Rückfrage (confirm) den Tipp neu', () => {
-    const { indicator, click, view } = load();
-    const button = fakeElement();
-    click(button);
-    vi.advanceTimersByTime(5000); // Nutzer liest die Rückfrage
-    expect(view.confirm('Wirklich stornieren?')).toBe(true);
-    indicator.begin({ typ: 'ZAHLUNG' });
-    expect(button.classList.contains('is-busy')).toBe(true);
   });
 
   it('lässt Zählerstände bei ihrer eigenen Stempel-Animation im Dialog', () => {

@@ -28,7 +28,7 @@ function loadEnvironmentService({ environment = 'test', confirmResult = true } =
     getItem: key => store[key] ?? null,
     setItem: (key, value) => { store[key] = String(value); }
   };
-  const service = new Function('CONFIG', 'document', 'localStorage', 'location', 'confirm', `${source};return environmentService;`)(
+  const service = new Function('CONFIG', 'document', 'localStorage', 'location', 'pageDialog', `${source};return environmentService;`)(
     {
       ENVIRONMENT: environment,
       ENVIRONMENT_LABEL: environment === 'test' ? 'TEST · Entenhausen' : 'PRODUKTION',
@@ -37,7 +37,7 @@ function loadEnvironmentService({ environment = 'test', confirmResult = true } =
         test: { label: 'TEST · Entenhausen' },
         production: { label: 'PRODUKTION' }
       }
-    }, document, localStorage, location, () => confirmResult
+    }, document, localStorage, location, { confirm: async () => confirmResult }
   );
   return { service, elements, store, location };
 }
@@ -52,16 +52,16 @@ describe('Umgebungsanzeige und Laufzeitwechsel', () => {
     expect(elements.get('environment-switch').value).toBe('test');
   });
 
-  it('fordert vor dem Wechsel auf PROD eine Bestätigung und lädt danach neu', () => {
+  it('fordert vor dem Wechsel auf PROD eine Bestätigung und lädt danach neu', async () => {
     const { service, store, location } = loadEnvironmentService();
-    expect(service.switchTo('production')).toBe(true);
+    expect(await service.switchTo('production')).toBe(true);
     expect(store.hv_environment).toBe('production');
     expect(location.reload).toHaveBeenCalledTimes(1);
   });
 
-  it('bricht den Wechsel auf PROD ohne Bestätigung ab', () => {
+  it('bricht den Wechsel auf PROD ohne Bestätigung ab', async () => {
     const { service, store, location } = loadEnvironmentService({ confirmResult: false });
-    expect(service.switchTo('production')).toBe(false);
+    expect(await service.switchTo('production')).toBe(false);
     expect(store.hv_environment).toBeUndefined();
     expect(location.reload).not.toHaveBeenCalled();
   });
