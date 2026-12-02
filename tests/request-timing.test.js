@@ -83,19 +83,18 @@ describe('Ladezeit-Diagnose', () => {
   });
 });
 
-describe('Sichtbarkeit der Ladezeit-Anzeige', () => {
-  it('ist auf TEST standardmäßig offen und auf PROD hinter dem Info-Symbol', () => {
-    expect(loadCloud({ environment: 'test' }).cloud.isDiagnosticsVisible()).toBe(true);
+describe('Sichtbarkeit des Info-Bereichs', () => {
+  it('ist nach dem Start in jeder Umgebung zu (UX-5)', () => {
+    expect(loadCloud({ environment: 'test' }).cloud.isDiagnosticsVisible()).toBe(false);
     expect(loadCloud({ environment: 'production' }).cloud.isDiagnosticsVisible()).toBe(false);
   });
 
-  it('merkt sich die Wahl je Umgebung', () => {
+  it('öffnet und schließt, ohne etwas auf dem Gerät zu speichern', () => {
     const { cloud, store } = loadCloud({ environment: 'production' });
     cloud.setDiagnosticsVisible(true);
     expect(cloud.isDiagnosticsVisible()).toBe(true);
-    expect(store['hv_diagnostics_visible:production']).toBe('1');
-    expect(store['hv_diagnostics_visible:test']).toBeUndefined();
     cloud.setDiagnosticsVisible(false);
     expect(cloud.isDiagnosticsVisible()).toBe(false);
+    expect(Object.keys(store).filter(key => key.startsWith('hv_diagnostics_visible'))).toEqual([]);
   });
 });

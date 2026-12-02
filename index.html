@@ -11,45 +11,62 @@
     <link rel="manifest" href="manifest.webmanifest?v=20261111-pwa-v1">
     <link rel="icon" type="image/png" href="favicon.png?v=20261022">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20261111-pwa-v1">
-    <link rel="stylesheet" href="style.css?v=20261202-ux4-v2">
+    <link rel="stylesheet" href="style.css?v=20261203-ux5-v5">
+    <script>
+    // Große Schrift vor dem ersten Zeichnen setzen, damit nichts springt (Schalter im Info-Bereich).
+    try { if (localStorage.getItem('hv_large_text') === '1') document.documentElement.classList.add('large-text'); } catch (e) { /* ignorieren */ }
+    </script>
 </head>
 <body>
-    <div class="container" style="max-width: 1180px; margin: 0 auto; padding: 20px; font-family: sans-serif;">
-        <header style="border-bottom: 2px solid #eee; margin-bottom: 20px; padding-bottom: 10px;">
-            <h1 style="margin: 0;">Hausverwaltung</h1>
-            <div class="sync-status-row">
-                <div id="sync-status" style="font-size: 0.85em; margin-top: 5px; color: #666;">Prüfe Verbindung...</div>
-                <button type="button" id="diagnostics-toggle" class="diagnostics-toggle" aria-controls="request-diagnostics" aria-expanded="false" aria-label="Ladezeiten und lokale Daten anzeigen" title="Ladezeiten und lokale Daten">ⓘ</button>
+    <div class="container app-container">
+        <header class="app-header">
+            <div class="app-header-row">
+                <h1>Hausverwaltung</h1>
+                <button type="button" id="diagnostics-toggle" class="info-toggle" aria-controls="info-panel" aria-expanded="false">
+                    <span aria-hidden="true">ⓘ</span> Info
+                </button>
             </div>
-            <div id="sync-queue-status" class="sync-queue-status" role="status" aria-live="polite" style="display:none;"></div>
-            <details id="request-diagnostics" class="request-diagnostics" hidden>
-                <summary id="request-diagnostics-summary"></summary>
-                <ol id="request-diagnostics-list"></ol>
-                <button type="button" id="request-diagnostics-clear">Protokoll leeren</button>
-                <button type="button" id="local-cache-clear" title="Entfernt den auf diesem Gerät gespeicherten Datenstand aller Umgebungen">Lokale Daten löschen</button>
-                <p id="local-cache-info" class="request-diagnostics-note">Für den Sofortstart speichert die App den zuletzt geladenen Stand einschließlich Verbrauchsdaten auf diesem Gerät.</p>
-            </details>
             <div id="environment-banner" class="environment-banner" role="status" hidden>
-                <div>
-                    <strong id="environment-banner-label"></strong>
-                    <span id="environment-banner-meta"></span>
-                </div>
-                <label class="environment-switch-label" for="environment-switch">
-                    Umgebung
-                    <select id="environment-switch" aria-label="Laufzeitumgebung wechseln" hidden></select>
-                </label>
+                <strong id="environment-banner-label"></strong>
+            </div>
+            <div id="sync-status" class="sync-status sync-status-busy" role="status" aria-live="polite">Lädt …</div>
+            <div id="sync-queue-status" class="sync-queue-status" role="status" aria-live="polite" style="display:none;"></div>
+            <div id="info-panel" class="info-panel" hidden>
+                <section class="info-panel-section">
+                    <h2>Darstellung</h2>
+                    <label class="info-switch" for="large-text-toggle">
+                        <input type="checkbox" id="large-text-toggle" role="switch">
+                        <span>Große Schrift</span>
+                    </label>
+                    <p class="info-panel-note">Gilt nur auf diesem Gerät.</p>
+                </section>
+                <section class="info-panel-section">
+                    <h2>Umgebung</h2>
+                    <p id="environment-info" class="info-panel-note"></p>
+                    <p id="environment-banner-meta" class="info-panel-note"></p>
+                    <label class="environment-switch-label" for="environment-switch">
+                        Umgebung wechseln
+                        <select id="environment-switch" hidden></select>
+                    </label>
+                </section>
+                <section id="request-diagnostics" class="info-panel-section request-diagnostics">
+                    <h2>Ladezeiten</h2>
+                    <p id="request-diagnostics-summary" class="info-panel-note"></p>
+                    <ol id="request-diagnostics-list"></ol>
+                    <div class="info-panel-actions">
+                        <button type="button" id="request-diagnostics-clear">Protokoll leeren</button>
+                        <button type="button" id="local-cache-clear" title="Entfernt den auf diesem Gerät gespeicherten Datenstand aller Umgebungen">Lokale Daten löschen</button>
+                    </div>
+                    <p id="local-cache-info" class="info-panel-note">Für den Sofortstart speichert die App den zuletzt geladenen Stand einschließlich Verbrauchsdaten auf diesem Gerät.</p>
+                </section>
             </div>
         </header>
 
-        <nav style="display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap;">
-            <button id="nav-meter-entry" class="tab-btn-active" onclick="uiService.showMeterEntryView()" style="padding:10px 14px; cursor:pointer;">
-                Zähler
-            </button>
-            <button id="nav-consumption-dashboard" class="tab-btn-inactive" onclick="uiService.showConsumptionDashboard()" style="padding:10px 14px; cursor:pointer;">
-                Verbrauch
-            </button>
-            <button id="nav-contracts" class="tab-btn-inactive" onclick="contractUiService.show()" style="padding:10px 14px; cursor:pointer;">Verträge</button>
-            <button id="nav-payments" class="tab-btn-inactive" onclick="paymentUiService.show()" style="padding:10px 14px; cursor:pointer;">Mieteingänge</button>
+        <nav class="main-nav" aria-label="Bereiche">
+            <button id="nav-meter-entry" class="tab-btn-active" onclick="uiService.showMeterEntryView()">Zähler</button>
+            <button id="nav-consumption-dashboard" class="tab-btn-inactive" onclick="uiService.showConsumptionDashboard()">Verbrauch</button>
+            <button id="nav-contracts" class="tab-btn-inactive" onclick="contractUiService.show()">Verträge</button>
+            <button id="nav-payments" class="tab-btn-inactive" onclick="paymentUiService.show()">Mieteingänge</button>
         </nav>
 
         <section id="contracts-section" style="display:none;">
@@ -119,12 +136,12 @@
     <script src="runtime-config.js?v=20261120-runtime-config-v2" onerror="this.remove()"></script>
     <script src="config.js?v=20260707-consumption-dashboard-controls-v1"></script>
     <script src="page-dialog.js?v=20261202-ux4-v2"></script>
-    <script src="environment-service.js?v=20261202-ux4-v2"></script>
+    <script src="environment-service.js?v=20261203-ux5-v5"></script>
     <script src="data-service.js?v=20261125-stale-guard-v1"></script>
     <script src="access-ui.js?v=20261028-access-v1"></script>
     <script src="local-cache.js?v=20261125-required-sheets-v2"></script>
     <script src="busy-indicator.js?v=20261202-ux4-v2"></script>
-    <script src="cloud-service.js?v=20261202-pflege-v2"></script>
+    <script src="cloud-service.js?v=20261203-ux5-v5"></script>
     <script src="apps-script/SheetDates.js?v=20261202-pflege-v2"></script>
     <script src="apps-script/ContractService.js?v=20261202-pflege-v2"></script>
     <script src="apps-script/PaymentRules.js?v=20261117-p6-2-payment-rules-v1"></script>
@@ -145,7 +162,7 @@
     <script src="consumption-charts.js?v=20261106-heizoel-v3"></script>
     <script src="form-feedback.js?v=20261202-p68a-ux2"></script>
     <script src="search-select.js?v=20261202-ux3-v2"></script>
-    <script src="ui-service.js?v=20261202-ux4-v2"></script>
+    <script src="ui-service.js?v=20261203-ux5-v5"></script>
     <script src="contract-ui.js?v=20261202-pflege-v2"></script>
     <script src="contract-create-ui.js?v=20261202-pflege-v2"></script>
     <script src="payment-ui.js?v=20261202-ux4-v2"></script>
@@ -163,16 +180,30 @@
         }
     }
 
-    function setStatus(statusEl, text, color, onclick = null) {
+    // Verbindungsstatus als Punkt mit kurzem Text (UX-5). kind: ok | busy | warn | error.
+    // Mit onclick wird die Zeile zum Knopf („hier tippen …“).
+    function setStatus(statusEl, text, kind, onclick = null) {
         if (!statusEl) return;
         statusEl.textContent = text;
-        statusEl.style.color = color;
-        statusEl.style.cursor = onclick ? "pointer" : "";
-        statusEl.onclick = onclick ? () => {
+        statusEl.className = 'sync-status sync-status-' + kind + (onclick ? ' sync-status-action' : '');
+        if (typeof statusEl.setAttribute === 'function') {
+            if (onclick) { statusEl.setAttribute('role', 'button'); statusEl.setAttribute('tabindex', '0'); }
+            else { statusEl.setAttribute('role', 'status'); statusEl.removeAttribute('tabindex'); }
+        }
+        const run = onclick ? () => {
             statusEl.onclick = null;
-            statusEl.style.cursor = "";
+            statusEl.onkeydown = null;
+            setStatus(statusEl, 'Lädt …', 'busy');
             onclick();
         } : null;
+        statusEl.onclick = run;
+        statusEl.onkeydown = run ? event => {
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); run(); }
+        } : null;
+    }
+
+    function nowTime() {
+        return new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
     }
 
     async function initApp() {
@@ -183,7 +214,7 @@
         console.log("System: Starte Initialisierung (Stufe 1)...");
 
         if (!CONFIG.API_CONFIGURED) {
-            setStatus(statusEl, "⚠️ Keine Umgebung konfiguriert – bitte runtime-config.js anlegen", "darkorange");
+            setStatus(statusEl, "Keine Umgebung eingerichtet – bitte runtime-config.js anlegen", "warn");
             return;
         }
 
@@ -195,7 +226,7 @@
             if (snapshot && dataService.applySnapshot(snapshot)) {
                 uiService.renderAll();
                 renderVisibleDataViews();
-                setStatus(statusEl, "🕘 Stand von " + localCache.formatSavedAt(snapshot) + " – wird aktualisiert …", "darkorange");
+                setStatus(statusEl, "Stand von " + localCache.formatSavedAt(snapshot) + " – wird aktualisiert …", "busy");
             } else {
                 snapshot = null;
             }
@@ -221,7 +252,7 @@
                     dataService.setActiveTenants(fastData);
                 } else {
                     dataService.setDashboardData(fastData);
-                    setStatus(statusEl, "✅ UI bereit. Lade Hintergrunddaten...", "orange");
+                    setStatus(statusEl, "Lädt die übrigen Daten …", "busy");
                 }
                 uiService.renderAll();
                 return fastData;
@@ -253,7 +284,7 @@
                 savedStammdaten = snapshot.stammdaten;
                 renderVisibleDataViews();
                 if (typeof uiService.prefetchConsumptionData === 'function') uiService.prefetchConsumptionData();
-                setStatus(statusEl, "✅ System vollständig geladen (" + new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) + ", keine Änderungen)", "green");
+                setStatus(statusEl, "Aktuell · Stand " + nowTime(), "ok");
             } else if (fullData && typeof fullData === 'object' && !Array.isArray(fullData)
                 && fullData.unchanged !== true && Object.keys(fullData).length > 0) {
                 dataService.setInitialData(fullData);
@@ -263,7 +294,7 @@
                 renderVisibleDataViews();
                 // Verbrauchsdaten leise vorladen (nur ohne oder mit veraltetem gespeichertem Stand).
                 if (typeof uiService.prefetchConsumptionData === 'function') uiService.prefetchConsumptionData();
-                setStatus(statusEl, "✅ System vollständig geladen (" + new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) + ")", "green");
+                setStatus(statusEl, "Aktuell · Stand " + nowTime(), "ok");
             } else {
                 const error = new Error('Leere oder ungültige Hintergrunddaten empfangen.');
                 error.code = 'FULL_DATA_EMPTY';
@@ -279,14 +310,13 @@
 
             if (fastError) {
                 // Stammdaten sind aktuell, nur die Mieterliste auf der Startseite fehlt oder ist alt.
-                setStatus(statusEl, statusEl.textContent + " ⚠️ Mieterliste nicht aktualisiert – hier tippen zum erneuten Laden", "darkorange", initApp);
+                setStatus(statusEl, statusEl.textContent + " – Mieterliste nicht aktualisiert. Hier tippen zum erneuten Laden", "warn", initApp);
             }
 
             // Hinweis, solange das Backend nicht durch einen Zugangsschlüssel geschützt ist (Übergangsmodus)
             capabilitiesRequest.then(capabilities => {
                 if (capabilities && capabilities.access_protected === false && statusEl) {
-                    statusEl.textContent += " ⚠️ Backend ohne Zugangsschlüssel";
-                    statusEl.style.color = "darkorange";
+                    setStatus(statusEl, statusEl.textContent + " – Backend ohne Zugangsschlüssel", "warn");
                 }
             }).catch(() => {});
         } catch (error) {
@@ -300,14 +330,14 @@
                     renderVisibleDataViews();
                 }
                 if (typeof localCache !== 'undefined') localCache.clear();
-                setStatus(statusEl, "🔒 Zugangsschlüssel erforderlich – hier tippen zum Eingeben", "red", initApp);
+                setStatus(statusEl, "Zugangsschlüssel erforderlich. Hier tippen zum Eingeben", "error", initApp);
                 return;
             }
 
             if (dataService.state.dataStale) {
                 // Lokaler Stand bleibt sichtbar; Schreibvorgänge bleiben bis zur Aktualisierung gesperrt.
-                setStatus(statusEl, "⚠️ Stand von " + localCache.formatSavedAt({ savedAt: dataService.state.cachedAt }) +
-                    " – Aktualisierung fehlgeschlagen, hier tippen zum erneuten Laden", "darkorange", initApp);
+                setStatus(statusEl, "Stand von " + localCache.formatSavedAt({ savedAt: dataService.state.cachedAt }) +
+                    " – Aktualisierung fehlgeschlagen. Hier tippen zum erneuten Laden", "warn", initApp);
                 return;
             }
 
@@ -320,29 +350,32 @@
                 }
             }
             if (error && error.code === 'CONFIGURATION_ERROR') {
-                setStatus(statusEl, "⚠️ Backend-Umgebung ist nicht konfiguriert", "darkorange");
+                setStatus(statusEl, "Backend-Umgebung ist nicht eingerichtet", "warn");
             } else if (error && error.code === 'FULL_DATA_EMPTY') {
-                setStatus(statusEl, "❌ Zahlungsdaten konnten nicht vollständig geladen werden", "red");
+                setStatus(statusEl, "Zahlungsdaten konnten nicht vollständig geladen werden. Hier tippen zum erneuten Laden", "error", initApp);
             } else {
-                setStatus(statusEl, "❌ Fehler beim Laden der Daten", "red");
+                setStatus(statusEl, "Daten konnten nicht geladen werden. Hier tippen zum erneuten Laden", "error", initApp);
             }
         }
     }
 
-    // Ladezeit-Diagnose: zeigt nur Anfrageart, Dauer und Datenmenge, keine Inhalte.
+    // Info-Bereich (ⓘ): Darstellung, Umgebung und Ladezeiten. Ladezeiten zeigen nur Anfrageart,
+    // Dauer und Datenmenge, keine Inhalte. Im Alltag zugeklappt (UX-5).
     function renderRequestDiagnostics() {
-        const root = document.getElementById('request-diagnostics');
-        if (!root || typeof cloudService === 'undefined') return;
-        const log = cloudService.getRequestLog();
+        const panel = document.getElementById('info-panel');
+        if (!panel || typeof cloudService === 'undefined') return;
         const visible = cloudService.isDiagnosticsVisible();
         const toggle = document.getElementById('diagnostics-toggle');
         if (toggle) {
             toggle.setAttribute('aria-expanded', String(visible));
             toggle.classList.toggle('is-active', visible);
         }
-        root.hidden = !visible || log.length === 0;
-        if (root.hidden) return;
-        document.getElementById('request-diagnostics-summary').textContent = 'Ladezeiten: ' + cloudService.requestSummary();
+        panel.hidden = !visible;
+        if (!visible) return;
+        const log = cloudService.getRequestLog();
+        document.getElementById('request-diagnostics-summary').textContent = log.length
+            ? 'Zuletzt je Anfrage: ' + cloudService.requestSummary()
+            : 'Noch keine Anfragen aufgezeichnet.';
         const list = document.getElementById('request-diagnostics-list');
         list.replaceChildren(...log.slice().reverse().map(entry => {
             const item = document.createElement('li');
@@ -353,9 +386,24 @@
             return item;
         }));
     }
+
+    // Schalter „Große Schrift“: wirkt sofort, gilt nur auf diesem Gerät.
+    function setLargeText(enabled) {
+        document.documentElement.classList.toggle('large-text', enabled);
+        try { localStorage.setItem('hv_large_text', enabled ? '1' : '0'); } catch (e) { /* ignorieren */ }
+        if (typeof pageDialog !== 'undefined') {
+            pageDialog.notify(enabled ? 'Große Schrift ist eingeschaltet.' : 'Große Schrift ist ausgeschaltet.', { kind: 'success' });
+        }
+    }
+
     document.addEventListener('hv-request-timing', renderRequestDiagnostics);
     document.addEventListener('DOMContentLoaded', () => {
         renderRequestDiagnostics();
+        const largeText = document.getElementById('large-text-toggle');
+        if (largeText) {
+            largeText.checked = document.documentElement.classList.contains('large-text');
+            largeText.addEventListener('change', () => setLargeText(largeText.checked));
+        }
         document.getElementById('diagnostics-toggle')?.addEventListener('click', () => {
             cloudService.setDiagnosticsVisible(!cloudService.isDiagnosticsVisible());
             renderRequestDiagnostics();
@@ -363,15 +411,18 @@
         document.getElementById('request-diagnostics-clear')?.addEventListener('click', () => {
             cloudService.clearRequestLog();
             renderRequestDiagnostics();
+            if (typeof pageDialog !== 'undefined') pageDialog.notify('Das Protokoll wurde geleert.', { kind: 'success' });
         });
         document.getElementById('local-cache-clear')?.addEventListener('click', async event => {
             const button = event.currentTarget;
             if (typeof localCache === 'undefined') return;
             const ok = await localCache.clear({ all: true });
             const info = document.getElementById('local-cache-info');
-            if (info) info.textContent = ok
+            const text = ok
                 ? 'Lokale Daten gelöscht. Der nächste Start lädt wieder vollständig vom Server.'
                 : 'Lokale Daten konnten nicht gelöscht werden.';
+            if (info) info.textContent = text;
+            if (typeof pageDialog !== 'undefined') pageDialog.notify(text, { kind: ok ? 'success' : 'error' });
             button.disabled = ok;
         });
     });

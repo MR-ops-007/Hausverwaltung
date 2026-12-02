@@ -178,25 +178,16 @@ const cloudService = {
         } catch (e) { /* ignorieren */ }
     },
 
-    // Sichtbarkeit der Ladezeit-Anzeige: auf TEST standardmäßig offen, sonst hinter dem
-    // Info-Symbol. Die Wahl wird je Umgebung auf dem Gerät gemerkt.
-    DIAGNOSTICS_VISIBLE_STORAGE: 'hv_diagnostics_visible',
-
-    getDiagnosticsStorage() {
-        const environment = CONFIG && CONFIG.ENVIRONMENT;
-        return environment ? `${this.DIAGNOSTICS_VISIBLE_STORAGE}:${environment}` : this.DIAGNOSTICS_VISIBLE_STORAGE;
-    },
+    // Sichtbarkeit des Info-Bereichs (Ladezeiten, Umgebung, Darstellung): seit UX-5 nach jedem
+    // Start zu und nicht gespeichert, damit ein versehentlich geöffneter Bereich nicht stehen bleibt.
+    diagnosticsVisible: false,
 
     isDiagnosticsVisible() {
-        let stored = null;
-        try { stored = localStorage.getItem(this.getDiagnosticsStorage()); } catch (e) { stored = null; }
-        if (stored === '1') return true;
-        if (stored === '0') return false;
-        return Boolean(CONFIG && CONFIG.ENVIRONMENT === 'test');
+        return this.diagnosticsVisible === true;
     },
 
     setDiagnosticsVisible(visible) {
-        try { localStorage.setItem(this.getDiagnosticsStorage(), visible ? '1' : '0'); } catch (e) { /* ignorieren */ }
+        this.diagnosticsVisible = Boolean(visible);
     },
 
     clearRequestLog() {

@@ -5,52 +5,77 @@ body {
     -webkit-tap-highlight-color: transparent;
 }
 
+/* UX-5: Kopfbereich. Im Alltag nur Titel, Info-Knopf und Verbindungsstatus. */
+.app-container { max-width: 1180px; margin: 0 auto; padding: 20px; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+.app-header { border-bottom: 2px solid #e2e8f0; margin-bottom: 16px; padding-bottom: 12px; }
+.app-header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.app-header h1 { margin: 0; }
+@media (max-width: 430px) { .app-header h1 { font-size: 1.3rem !important; } .info-toggle { padding: 0 10px !important; } }
+.info-toggle {
+    flex: none;
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 48px; min-width: 48px; padding: 0 14px !important;
+    border: 2px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;
+    font-size: 1rem !important; font-weight: 700 !important; border-radius: 999px !important;
+}
+.info-toggle span { font-size: 1.25rem; line-height: 1; }
+.info-toggle.is-active { background: #e2e8f0; color: #0f172a; border-color: #94a3b8; }
+
+/* Nicht-PROD: großes gelbes Band, damit niemand versehentlich Testdaten für echt hält. */
 .environment-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    margin-top: 12px;
-    padding: 10px 12px;
-    border: 1px solid #cbd5e1;
-    border-left: 6px solid #475569;
-    border-radius: 8px;
-    background: #f8fafc;
-    color: #1e293b;
+    margin-top: 12px; padding: 12px 14px;
+    border: 2px solid #ca8a04; border-radius: 10px;
+    background: #fef08a; color: #422006;
+    font-size: 1.05rem; text-align: center;
 }
-.environment-banner-test {
-    border-color: #fecaca;
-    border-left-color: #dc2626;
-    background: #fff1f2;
-    color: #991b1b;
+.environment-banner[hidden] { display: none; }
+
+/* Verbindungsstatus als Punkt mit Text */
+.sync-status { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; color: #334155; font-size: 1rem; line-height: 1.4; }
+.sync-status::before { content: ""; flex: none; width: 12px; height: 12px; margin-top: .35em; border-radius: 50%; background: #94a3b8; }
+.sync-status-ok::before { background: #16a34a; }
+.sync-status-busy::before { background: #f59e0b; }
+.sync-status-warn { color: #92400e; }
+.sync-status-warn::before { background: #f59e0b; }
+.sync-status-error { color: #991b1b; font-weight: 700; }
+.sync-status-error::before { background: #dc2626; }
+.sync-status-action { min-height: 48px; padding: 6px 12px; border: 2px solid currentColor; border-radius: 10px; background: #fff; cursor: pointer; }
+
+/* Info-Bereich (ⓘ) */
+.info-panel { margin-top: 12px; padding: 4px 16px 14px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; }
+.info-panel[hidden] { display: none; }
+.info-panel-section { padding: 10px 0; border-bottom: 1px solid #e2e8f0; }
+.info-panel-section:last-child { border-bottom: 0; }
+.info-panel h2 { margin: 4px 0 8px; font-size: 1.05rem; color: #0f172a; }
+.info-panel-note { margin: 4px 0; color: #475569; font-size: .95rem; line-height: 1.45; overflow-wrap: anywhere; }
+.info-switch { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 1.1rem; font-weight: 700; color: #0f172a; cursor: pointer; }
+.info-switch input { width: 28px; height: 28px; margin: 0; padding: 0 !important; accent-color: #2563eb; }
+.info-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.info-panel-actions button {
+    min-height: 48px; padding: 0 14px; border: 1px solid #94a3b8; background: #f8fafc; color: #1e293b; cursor: pointer;
+    font-size: 1rem !important; font-weight: 700 !important; border-radius: 10px !important;
 }
-.environment-banner-production {
-    border-color: #bbf7d0;
-    border-left-color: #15803d;
-    background: #f0fdf4;
-    color: #166534;
+.environment-switch-label { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; font-weight: 700; color: #334155; }
+.environment-switch-label:has(select[hidden]) { display: none; }
+.environment-switch-label select { max-width: 320px; }
+
+/* Navigation: große Knöpfe, aktiver Bereich deutlich (UX-5) */
+.main-nav { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+.main-nav button { flex: 1 1 auto; min-height: 52px; padding: 8px 16px; cursor: pointer; font-size: 1.1rem !important; border-radius: 12px !important; }
+.main-nav button[aria-current="page"] { box-shadow: inset 0 -4px 0 #1e3a8a; }
+@media (max-width: 400px) {
+    .main-nav { display: grid; grid-template-columns: 1fr 1fr; }
+    .main-nav button { font-size: 1rem !important; padding: 8px; }
+    .app-container { padding: 14px; padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
 }
-.environment-banner strong,
-.environment-banner span { display: block; }
-.environment-banner span { margin-top: 2px; font-size: 0.82rem; font-weight: 600; }
-.environment-switch-label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.8rem;
-    font-weight: 700;
-    white-space: nowrap;
-}
-.environment-switch-label select {
-    min-width: 170px;
-    font-size: 0.95rem !important;
-    padding: 6px 8px !important;
-    border-radius: 6px !important;
-}
-@media (max-width: 560px) {
-    .environment-banner { align-items: stretch; flex-direction: column; }
-    .environment-switch-label { justify-content: space-between; }
-    .environment-switch-label select { min-width: 0; flex: 1; }
+
+/* Große Schrift: alle Größen hängen an rem, darum genügt die Grundgröße. */
+html.large-text { font-size: 118.75%; }
+
+/* Sichtbarer Fokusrahmen für Tastatur und Schaltersteuerung */
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible,
+summary:focus-visible, [role="button"]:focus-visible, a:focus-visible {
+    outline: 3px solid #f59e0b !important; outline-offset: 2px;
 }
 
 .contract-fields {
@@ -149,12 +174,9 @@ button {
     font-size: 1.3rem !important;
     font-weight: 800 !important;
     border-radius: 18px !important;
-    transition: transform 0.1s;
 }
 
-button:active {
-    transform: scale(0.96);
-}
+/* UX-5: Beim Drücken verschiebt sich nichts mehr (kein Verkleinern); Rückmeldung über Helligkeit. */
 
 /* Sofortige Rückmeldung beim Antippen (iOS: touchstart-Listener in busy-indicator.js) */
 button, [role="button"], [onclick] {
@@ -1069,32 +1091,9 @@ input[type="text"] {
     .rent-increase-item button.is-busy::before { animation: none; }
 }
 
-/* Ladezeit-Diagnose: unaufdringliche Zeile unter dem Verbindungsstatus */
-.request-diagnostics {
-    margin-top: 4px;
-    font-size: 0.78em;
-    color: #64748b;
-}
-.request-diagnostics summary {
-    cursor: pointer;
-    overflow-wrap: anywhere;
-}
-.request-diagnostics ol {
-    margin: 6px 0;
-    padding-left: 18px;
-    max-height: 220px;
-    overflow: auto;
-}
-.request-diagnostics li { margin: 2px 0; overflow-wrap: anywhere; }
-.request-diagnostics-note { margin: 6px 0 0; }
-.request-diagnostics button {
-    padding: 4px 10px;
-    font-size: 0.95em;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    background: #f8fafc;
-    cursor: pointer;
-}
+/* Ladezeiten im Info-Bereich */
+.request-diagnostics ol { margin: 6px 0; padding-left: 20px; max-height: 220px; overflow: auto; color: #475569; font-size: .9rem; }
+.request-diagnostics li { margin: 3px 0; overflow-wrap: anywhere; }
 
 /* Verbrauch: Ladeanzeige beim ersten Öffnen ohne gespeicherten Stand */
 .consumption-loading {
@@ -1118,32 +1117,6 @@ input[type="text"] {
 }
 @media (prefers-reduced-motion: reduce) {
     .consumption-loading-spinner { animation: none; }
-}
-
-/* Info-Symbol für Ladezeiten und lokale Daten */
-.sync-status-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.diagnostics-toggle {
-    flex: none;
-    width: 26px;
-    height: 26px;
-    margin-top: 5px;
-    padding: 0 !important;
-    border: 1px solid #cbd5e1;
-    border-radius: 50% !important;
-    background: #f8fafc;
-    color: #64748b;
-    font-size: 15px !important;
-    font-weight: 600 !important;
-    line-height: 1;
-    cursor: pointer;
-}
-.diagnostics-toggle.is-active {
-    background: #e2e8f0;
-    color: #1e293b;
 }
 
 /* UX-1: Fehlerhafte Felder sichtbar markieren (contractUiService.markInvalid) */
@@ -1274,3 +1247,13 @@ input[type="checkbox"].field-invalid { outline: 2px solid #dc2626; outline-offse
     background: transparent; color: inherit; cursor: pointer;
 }
 .page-notify-close:active { transform: none; }
+
+/* UX-5: iPad (hoch und quer). Monatszellen lesbarer; Statuswörter trennen mit Bindestrich
+   („Teil-bezahlt“) statt mitten im Wort ohne Zeichen. */
+.payment-cell strong { overflow-wrap: normal; word-break: normal; -webkit-hyphens: auto; hyphens: auto; }
+@media (min-width: 701px) and (max-width: 1180px) {
+    .payment-cell { font-size: .8rem !important; min-height: 70px; }
+    .payment-cell strong { font-size: .8rem; }
+    .payment-cell span { font-size: .76rem; }
+    .payment-table thead th { font-size: .9rem; }
+}
