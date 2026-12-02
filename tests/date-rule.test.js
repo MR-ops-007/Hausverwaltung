@@ -55,6 +55,8 @@ describe('Betriebsannahme Europe/Berlin', () => {
     expect(manifest.timeZone).toBe('Europe/Berlin');
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     expect(pkg.scripts.test).toMatch(/^TZ=Europe\/Berlin /);
+    // Ab 4.8.25: die Datumsregel hängt nicht mehr von der Laufzeit-Zeitzone ab; ein zweiter Lauf prüft das.
+    expect(pkg.scripts.test).toContain('TZ=America/New_York vitest run tests/sheet-dates-zone.test.js');
     expect(new Date(2026, 6, 1).getTimezoneOffset()).toBe(-120); // dieser Lauf: Sommerzeit Berlin
     expect(new Date(2026, 0, 1).getTimezoneOffset()).toBe(-60);
   });
