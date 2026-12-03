@@ -78,6 +78,12 @@ Das Cockpit (P6.8d) ist optional und wird erst nach Erklärung des Konzepts umge
 Stand 2026-12-02: P6.8a (Backend 4.8.24, „Miete ändern“, Korrektur, Stornieren, tägliche Übernahme)
 liegt als PR vor; P6.8b (Saldo) bis P6.8d folgen.
 
+### 5. UX-Konzept für die ganze App (Entwurf)
+
+**Ziel:** Jeder Klick antwortet sichtbar, keine Browser-Dialoge, eine Aufgabe pro Ansicht, groß
+und deutlich (ein Nutzer ist über 80). Entwurf mit Befunden, Grundsätzen, neuem Aufbau und Paketen
+UX-4 bis UX-7: `docs/ux-konzept.md`. Umsetzung erst nach Freigabe durch den Product Owner.
+
 ## Weitere offene Pakete
 
 Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festgelegt.
