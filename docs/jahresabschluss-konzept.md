@@ -59,7 +59,7 @@ Alle Beträge werden in **ganzen Cent** gerechnet; Ausgleich heißt Saldo = 0 Ce
    auffindbares Original fällt ebenfalls heraus und setzt das Merkmal `storno_ohne_original`.
    Diese Netto-Funktion kommt einmal zentral in `PaymentRules.js` und wird nicht in der Oberfläche
    nachgebaut.
-2. **Kautionen ausschließen** (`isDeposit`), sie haben ihre eigene Anzeige.
+2. **Kautionen und `NK-Abrechnung` ausschließen** (`isDeposit` bzw. 4.6), sie haben ihre eigene Anzeige.
 3. **Soll** = Summe der Monats-Soll im Jahr aus der bestehenden Soll-Historie
    (`rentDueForMonth`); Monate vor Mietbeginn oder nach Mietende zählen 0.
 4. **Gezahlt** = verbleibende `Miete` und `Nachzahlung`, deren Mietmonat im Jahr liegt, **plus**
@@ -85,7 +85,30 @@ im Januar 2027 mit Mietmonat `2026-12` ändert also den Abschluss 2026.
 - JA-1 macht den Mietmonat für neue Erstattungen im Dialog zur Pflicht.
 - **Rückzahlungen aus der Nebenkostenabrechnung** sind der häufigste Fall einer Erstattung, aber
   keine Rückgabe zu viel gezahlter Miete. Das Soll enthält keine Nebenkosten-Abrechnungsergebnisse;
-  würden sie mitgezählt, entstünde im Jahressaldo ein scheinbarer Rückstand. Siehe O3.
+  würden sie mitgezählt, entstünde im Jahressaldo ein scheinbarer Rückstand. Deshalb gibt es eine
+  **eigene Zahlungsart `NK-Abrechnung`** (O3, entschieden), siehe 4.6.
+
+### 4.6 Zahlungsart `NK-Abrechnung` (O3)
+
+- Für das Ergebnis einer Nebenkostenabrechnung: **Rückzahlung an den Mieter negativ**,
+  **Nachzahlung des Mieters positiv**. Anders als bei den übrigen Arten sind beide Vorzeichen
+  erlaubt, 0 nicht.
+- Zählt wie die Kaution **weder im Jahressaldo noch im Mietstatus** der Monate. Der Mietmonat ist
+  optional und dient nur der Anzeige („NK-Abrechnung 2025“); empfohlen ist der letzte Monat des
+  Abrechnungsjahres.
+- `Erstattung` bleibt ausschließlich für zu viel gezahlte Miete.
+- Storno funktioniert wie bei allen Arten über `storno_von`; ein Storno gegen `NK-Abrechnung`
+  fällt ebenfalls aus Saldo und Mietstatus heraus.
+- Anzeige im Zahlungsverlauf des Vertrags als eigene Zeile mit Wort und Symbol, nicht in den
+  Monatszellen. Die Bedeutung steht im Dialog als Kurzhilfe: „NK-Abrechnung = Ergebnis der
+  Nebenkostenabrechnung (Rückzahlung negativ, Nachzahlung positiv); ändert nicht den Mietstatus.“
+- Technisch: neue Art in `apps-script/PaymentRules.js` (`arts`, Ausschluss analog `isDeposit`)
+  und in der Prüfung von `apps-script/Payments.gs` (zulässige Arten, Vorzeichenregel,
+  Fehlermeldung). Das ist eine Backend-Änderung mit neuer Version; Backend vor Frontend.
+- **Bestand:** NK-Rückzahlungen, die bisher als `Erstattung` erfasst sind, werden einmal von Hand
+  umgestellt – Storno der alten Zeile und Neuerfassung als `NK-Abrechnung`, kein Überschreiben.
+  Zum Finden genügt im Blatt `Zahlungen` ein Filter auf Art `Erstattung`; eine eigene
+  Migrationsfunktion ist bei der geringen Zahl nicht nötig.
 
 ### 4.4 Unsicherheitsmerkmale
 
@@ -337,8 +360,8 @@ Technisch für `abrechnung`:
 
 | Ebene | Was geprüft wird | Ort |
 | --- | --- | --- |
-| Netto-Funktion | Storno-Paare für Miete, Nachzahlung, Erstattung und stehen gelassenes Guthaben heben sich auf; Storno einer Erstattung ändert den Saldo nicht; Storno ohne Original → Merkmal; Kaution und Kautionsstorno bleiben außen vor | `tests/payment-rules.test.js` |
-| Jahressaldo | Vollzahlung, Überzahlung, Unterzahlung, Mieterwechsel im Jahr, Mietänderung im Jahr, Dezembermiete im Januar, stehen gelassenes Guthaben, Erstattung im Januar mit Mietmonat Dezember (zählt zum Vorjahr), Erstattung ohne Mietmonat (nicht zugeordnet), Cent-Rundung (z. B. 3 × 33,33), beendeter Vertrag mit/ohne Aktivität | `tests/payment-rules.test.js` |
+| Netto-Funktion | Storno-Paare für Miete, Nachzahlung, Erstattung und stehen gelassenes Guthaben heben sich auf; Storno einer Erstattung ändert den Saldo nicht; Storno ohne Original → Merkmal; Kaution, `NK-Abrechnung` und deren Stornos bleiben außen vor | `tests/payment-rules.test.js` |
+| Jahressaldo | Vollzahlung, Überzahlung, Unterzahlung, Mieterwechsel im Jahr, Mietänderung im Jahr, Dezembermiete im Januar, stehen gelassenes Guthaben, Erstattung im Januar mit Mietmonat Dezember (zählt zum Vorjahr), Erstattung ohne Mietmonat (nicht zugeordnet), Cent-Rundung (z. B. 3 × 33,33), beendeter Vertrag mit/ohne Aktivität, NK-Rückzahlung ändert weder Saldo noch Monatsstatus | `tests/payment-rules.test.js` |
 | Signatur und Zustände | Offen / In Klärung / Erledigt / Veraltet / Ausgeglichen; letzte Zeile gewinnt; Veraltet auch bei gleichem Betrag, aber geändertem Unsicherheitsmerkmal | `tests/payment-ui.test.js` |
 | Hinweiszeitraum | kein Hinweis vor dem 15. Januar; Hinweis für 2026 bleibt im Jahr 2028 sichtbar, solange ein Fall offen ist | `tests/payment-ui.test.js` |
 | Backend | Rollen (`admin`, `abrechnung` ja; `erfassen` `FORBIDDEN`); `VERZICHT` durch `abrechnung` `FORBIDDEN`; `abrechnung` darf keine `ZAHLUNG`; unbekannte Rolle bleibt ausgesperrt; Schema fehlt; aktuelles Jahr abgewiesen; Wiederholung mit gleicher ID; ID-Konflikt; `vorgaenger_id`-Konflikt; Retry mit neuer ID nach Konflikt gelingt; Notizpflicht | neuer Test im Stil von `tests/rent-increase-reviews.test.js`, `tests/access.test.js` |
@@ -351,6 +374,7 @@ Technisch für `abrechnung`:
 
 | Paket | Inhalt | Größe |
 | --- | --- | --- |
+| **JA-0 Zahlungsart `NK-Abrechnung`** | Neue Art in Regeln, Backend-Prüfung und Zahlungsdialog, Anzeige im Verlauf, Tests (beide Vorzeichen, Storno, kein Einfluss auf Mietstatus); neue Backend-Version; danach Bestand von Hand umstellen | klein |
 | **JA-1 Rechnung + Anzeige** | Netto-Funktion mit Storno-Paaren, `jahresSaldo` in Cent, Unsicherheitsmerkmale, Abschnitt „Jahresabschluss“ nur lesend, Hinweis ab 15. Januar, Mietmonat-Pflicht für neue Erstattungen; kein Backend | klein–mittel |
 | **JA-2 Backend + Rolle** | Blatt, Einrichtungsfunktion, Schreibweg mit Konflikt- und Rechteprüfung, Lesefeld, Capabilities, Rolle `abrechnung` mit Rechteliste je Rolle, Tests, Doku; neue Backend-Version | mittel |
 | **JA-3 Entscheidung festhalten** | Aufgabenansicht, Konfliktdialog mit neuer ID, Verlauf, Infozeile im Folgejahr, Zahlungsknöpfe für `abrechnung` ausblenden | klein–mittel |
@@ -401,13 +425,10 @@ Einspielung wie bisher: Backend vor Frontend; jede PROD-Bereitstellung nur nach 
 | O1 Zählerstände für `abrechnung` | Nein – sonst bräuchte es keine Unterscheidung zwischen `erfassen` und `abrechnung`. | 9 |
 | O2 Erstattungen ohne Mietmonat im Altbestand | Das Einfachere: nur Hinweis am Vertrag, keine eigene Nachtrageliste. Erstattungen sind ein Randfall, außer Rückzahlungen aus Nebenkostenabrechnungen. | 4.3 |
 
-### 13.4 Noch offen
+### 13.4 Entscheidung zu O3 (2026-12-03)
 
-- **O3 Rückzahlungen aus der Nebenkostenabrechnung:** Heute gibt es nur die Art `Erstattung`;
-  eine NK-Rückzahlung ist davon nicht zu unterscheiden. Zählt sie im Jahressaldo mit, zeigt die
-  App einen scheinbaren Rückstand, obwohl die Miete vollständig bezahlt ist. Vorschlag für JA-1:
-  eine eigene Zahlungsart **„NK-Abrechnung“** (Rückzahlung negativ, Nachzahlung des Mieters
-  positiv), die wie die Kaution aus dem Jahressaldo **und** aus dem Mietstatus herausfällt; die
-  Art `Erstattung` bleibt für zu viel gezahlte Miete. Bestehende NK-Rückzahlungen mit Art
-  `Erstattung` müssten einmal umgestellt werden (per Storno und Neuerfassung, nicht durch
-  Überschreiben). Alternative: NK-Abrechnungen vorerst gar nicht über die App erfassen.
+| Frage | Antwort | Wo eingearbeitet |
+| --- | --- | --- |
+| O3 Rückzahlungen aus der Nebenkostenabrechnung | Eigene Zahlungsart `NK-Abrechnung`, die weder im Jahressaldo noch im Mietstatus zählt; `Erstattung` bleibt für zu viel gezahlte Miete; Bestand per Storno und Neuerfassung umstellen. | 4.3, 4.6, 11, 12 (JA-0) |
+
+Damit sind alle Produktfragen dieses Konzepts beantwortet.
