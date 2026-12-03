@@ -18,9 +18,13 @@ const environmentService = {
 
         const environment = CONFIG.ENVIRONMENT;
         const profile = this.profiles()[environment] || {};
-        banner.hidden = false;
+        const name = profile.label || CONFIG.ENVIRONMENT_LABEL || environment;
+        // UX-5: Im Alltag (PROD) kein Band; jede andere Umgebung trägt ein deutliches gelbes Band.
+        banner.hidden = environment === 'production';
         banner.className = `environment-banner environment-banner-${environment}`;
-        label.textContent = profile.label || CONFIG.ENVIRONMENT_LABEL || environment;
+        label.textContent = `${name} – keine echten Daten`;
+        const info = document.getElementById('environment-info');
+        if (info) info.textContent = `Umgebung: ${name}`;
         meta.textContent = this.backendVersion
             ? `Backend ${this.backendVersion}`
             : (CONFIG.API_CONFIGURED ? 'Backend wird geprüft' : 'Keine API konfiguriert');

@@ -43,13 +43,20 @@ function loadEnvironmentService({ environment = 'test', confirmResult = true } =
 }
 
 describe('Umgebungsanzeige und Laufzeitwechsel', () => {
-  it('zeigt die aktive TEST-Umgebung sichtbar und rot markiert an', () => {
+  it('zeigt die aktive TEST-Umgebung als deutliches Band an', () => {
     const { service, elements } = loadEnvironmentService();
     service.render();
+    expect(elements.get('environment-banner').hidden).toBe(false);
     expect(elements.get('environment-banner').className).toBe('environment-banner environment-banner-test');
-    expect(elements.get('environment-banner-label').textContent).toBe('TEST · Entenhausen');
+    expect(elements.get('environment-banner-label').textContent).toBe('TEST · Entenhausen – keine echten Daten');
     expect(elements.get('environment-switch').options).toHaveLength(2);
     expect(elements.get('environment-switch').value).toBe('test');
+  });
+
+  it('zeigt auf PRODUKTION kein Band (UX-5)', () => {
+    const { service, elements } = loadEnvironmentService({ environment: 'production' });
+    service.render();
+    expect(elements.get('environment-banner').hidden).toBe(true);
   });
 
   it('fordert vor dem Wechsel auf PROD eine Bestätigung und lädt danach neu', async () => {
@@ -66,7 +73,7 @@ describe('Umgebungsanzeige und Laufzeitwechsel', () => {
     expect(location.reload).not.toHaveBeenCalled();
   });
 
-  it('zeigt die geprüfte Backend-Version im Banner', () => {
+  it('zeigt die geprüfte Backend-Version im Info-Bereich', () => {
     const { service, elements } = loadEnvironmentService();
     service.setBackendVersion('4.8.5');
     expect(elements.get('environment-banner-meta').textContent).toBe('Backend 4.8.5');

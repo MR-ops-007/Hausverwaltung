@@ -1617,23 +1617,21 @@ const uiService = {
 
   setNavigationState(activeView) {
     const contractsSection = document.getElementById('contracts-section');
-    const contractsButton = document.getElementById('nav-contracts');
     if (contractsSection && activeView !== 'contracts') contractsSection.style.display = 'none';
-    if (contractsButton) contractsButton.className = activeView === 'contracts' ? 'tab-btn-active' : 'tab-btn-inactive';
     const paymentsSection = document.getElementById('payments-section');
-    const paymentsButton = document.getElementById('nav-payments');
     if (paymentsSection && activeView !== 'payments') paymentsSection.style.display = 'none';
-    if (paymentsButton) paymentsButton.className = activeView === 'payments' ? 'tab-btn-active' : 'tab-btn-inactive';
-    const meterButton = document.getElementById('nav-meter-entry');
-    const dashboardButton = document.getElementById('nav-consumption-dashboard');
-
-    if (meterButton) {
-      meterButton.className = activeView === 'meter' ? 'tab-btn-active' : 'tab-btn-inactive';
-    }
-
-    if (dashboardButton) {
-      dashboardButton.className = activeView === 'consumption' ? 'tab-btn-active' : 'tab-btn-inactive';
-    }
+    // Aktiver Bereich: Farbe und für Bildschirmleser aria-current (UX-5).
+    [['nav-contracts', 'contracts'], ['nav-payments', 'payments'],
+      ['nav-meter-entry', 'meter'], ['nav-consumption-dashboard', 'consumption']].forEach(([id, view]) => {
+      const button = document.getElementById(id);
+      if (!button) return;
+      const active = activeView === view;
+      button.className = active ? 'tab-btn-active' : 'tab-btn-inactive';
+      if (typeof button.setAttribute === 'function') {
+        if (active) button.setAttribute('aria-current', 'page');
+        else if (typeof button.removeAttribute === 'function') button.removeAttribute('aria-current');
+      }
+    });
   },
 
   showMeterEntryView() {
