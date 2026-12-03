@@ -945,7 +945,10 @@ const paymentUiService = {
   },
 
   getYears() {
-    const years = new Set([String(new Date().getFullYear())]);
+    // Das Folgejahr steht immer zur Auswahl: Vorauszahlungen und geplante Mietänderungen
+    // zum Jahreswechsel müssen schon im Dezember erfasst und geprüft werden können.
+    const currentYear = new Date().getFullYear();
+    const years = new Set([String(currentYear), String(currentYear + 1)]);
     const observedYears = [];
     (dataService.state.vertraege || []).forEach(contract => {
       [contract.start_datum, contract.end_datum].forEach(value => {
