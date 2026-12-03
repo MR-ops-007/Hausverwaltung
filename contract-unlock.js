@@ -41,6 +41,7 @@ const contractUnlock = {
   /** Rolle aus den Fähigkeiten des Backends: nur mit Vertragsrechten erscheint das Schloss. */
   setAllowed(allowed) {
     this.allowed = allowed === true;
+    this.known = true;
     this.render();
   },
 

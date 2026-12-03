@@ -39,6 +39,10 @@ function setup({ vertraege, personen, einheiten } = {}) {
     applyDeadlineType: (...args) => realContractUi.applyDeadlineType(...args),
     deadlineProblem: (...args) => realContractUi.deadlineProblem(...args),
     render: () => { calls.renders++; },
+    // UX-6a/6b: Schlüssel aus der Freischaltung je Gerät; nach dem Speichern zurück zur Vertragsseite.
+    writeKey: () => (calls.key === undefined ? 'geheim' : calls.key),
+    notUnlockedMessage: () => calls.messages.push(['info', 'Nicht gespeichert: Vertragsänderungen sind auf diesem Gerät nicht freigeschaltet.']),
+    finishTask: (text, kind = 'success') => { calls.renders++; calls.messages.push([kind, text]); },
     tenantLabel: contract => `Mieter ${contract.hauptperson_id}`,
     startLabel: contract => String(contract.start_datum).split('-').reverse().join('.')
   };
@@ -200,13 +204,22 @@ describe('Vertragsanlage: Speichern', () => {
     expect(ui.draft).toBeNull();
   });
 
-  it('ohne Zugangsschlüssel wird nichts gesendet', async () => {
+  it('ohne Freischaltung wird nichts gesendet', async () => {
     const { ui, calls, fields } = setup();
-    fill(fields, { ...baseValues, einheit_id: 'TEST_WE_07', token: '' });
+    calls.key = '';
+    fill(fields, { ...baseValues, einheit_id: 'TEST_WE_07' });
     await ui.save();
     expect(calls.saved).toHaveLength(0);
-    expect(calls.messages.at(-1)).toEqual(['error', expect.stringMatching(/Zugangsschlüssel/)]);
-    expect(calls.invalid.map(problem => problem.element)).toEqual([fields['contract-create-token']]);
+    expect(calls.messages.at(-1)).toEqual(['info', expect.stringMatching(/nicht freigeschaltet/)]);
+    expect(ui.busy).toBe(false);
+  });
+
+  it('hat kein Schlüsselfeld und ist eine eigene Ansicht statt eines aufklappbaren Bereichs (UX-6b)', () => {
+    const { ui } = setup();
+    const html = ui.renderSection('TEST', 'TEST_WE_07');
+    expect(html).not.toMatch(/token|Zugangsschlüssel/i);
+    expect(html).not.toContain('<details');
+    expect(html).toContain('id="contract-create-form"');
   });
 
   it('nach einem Netzfehler bleiben die IDs für die Wiederholung gleich; bei ID-Konflikt werden sie neu vergeben', async () => {

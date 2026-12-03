@@ -235,8 +235,8 @@ const contractCreateUiService = {
         <label>Nachname<input id="contract-create-${role}-name" type="text" maxlength="100" autocomplete="off"></label>
       </div>`;
     return `
-      <details id="contract-create" class="contract-create">
-        <summary>Neuen Vertrag anlegen (Neuvermietung oder Mieterwechsel)</summary>
+      <div id="contract-create" class="contract-create">
+        <p class="contract-field-note">Hat die gewählte Einheit einen laufenden Vertrag, wird ein Mieterwechsel gespeichert (der bisherige Vertrag endet am Vortag des Mietbeginns); sonst eine Neuvermietung.</p>
         <form id="contract-create-form" novalidate onsubmit="event.preventDefault(); contractCreateUiService.save()">
           <div class="contract-fields">
             <label>Einheit<select id="contract-create-einheit" onchange="contractCreateUiService.updateDynamicParts()">${units.map(unit =>
@@ -276,11 +276,10 @@ const contractCreateUiService = {
             <label>Verbraucherpreisindex im Bezugsmonat<input id="contract-create-index_basis_wert" type="number" min="0" step="0.01"></label>
           </div>
           <p>Gesamtmiete: <strong id="contract-create-total">Unvollständig</strong></p>
-          ${contractUiService.hasDeviceUnlock && contractUiService.hasDeviceUnlock() ? '' : '<label>Zugangsschlüssel für Vertragsänderungen<input id="contract-create-token" type="password" autocomplete="off" data-contract-token></label>'}
           <p class="contract-field-note">Die bisherige Kaution wird nicht übernommen; die gezahlte Kaution ergibt sich aus den Zahlungen.</p>
           <button class="contract-button-primary" type="submit">Vertrag anlegen</button>
         </form>
-      </details>`;
+      </div>`;
   },
 
   /** Element zu einem Feldnamen aus einem Fehler (ContractService oder Backend). */
@@ -338,14 +337,9 @@ const contractCreateUiService = {
         : [];
       const deadline = contractUiService.deadlineProblem((this.field('zahlungsziel_typ') || {}).value || 'WERKTAG', this.field('zahlungsziel_wert'));
       if (deadline) problems.push(deadline);
-      const deviceUnlock = contractUiService.hasDeviceUnlock && contractUiService.hasDeviceUnlock();
-      if (!deviceUnlock && !((this.field('token') || {}).value || '')) {
-        problems.push({ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um den Vertrag anzulegen.',
-          message: 'Bitte den Zugangsschlüssel für Vertragsänderungen eingeben (unten im Formular).' });
-      }
       if (problems.length) { contractUiService.reportInvalid(problems); return; }
       const { mode, payload } = this.buildRequest(this.readValues(), this.ensureDraftIds());
-      const pendingKey = deviceUnlock ? contractUiService.writeKey('contract') : this.field('token').value;
+      const pendingKey = contractUiService.writeKey();
       const token = typeof pendingKey === 'string' ? pendingKey : await pendingKey;
       if (!token) { contractUiService.notUnlockedMessage(); return; }
       this.busy = true;
@@ -354,12 +348,11 @@ const contractCreateUiService = {
       const newId = this.applyResult(result, payload);
       this.resetDraft();
       contractUiService.selectedId = newId;
-      contractUiService.render();
-      contractUiService.message(result.bereits_vorhanden
+      contractUiService.finishTask(result.bereits_vorhanden
         ? '✓ Dieser Vertrag war bereits gespeichert.'
         : mode === 'MIETERWECHSEL'
           ? '✓ Mieterwechsel gespeichert. Der bisherige Vertrag bleibt als Historie erhalten.'
-          : '✓ Neuvermietung gespeichert.', 'success');
+          : '✓ Neuvermietung gespeichert.');
     } catch (error) {
       if (contractUiService.keyRejected && contractUiService.keyRejected(error)) return;
       // Vergebene IDs: beim nächsten Versuch neue vergeben (nach dem Neuladen der Daten).

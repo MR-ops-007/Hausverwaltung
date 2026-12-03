@@ -5,7 +5,9 @@ import { tenantChangeFixture } from '../tools/mock-rental-fixtures.mjs';
 
 const shared = readFileSync(new URL('../apps-script/ContractService.js', import.meta.url), 'utf8');
 // contract-ui.js nutzt formFeedback (form-feedback.js) im selben globalen Scope wie im Browser.
-const contractUiSource = () => readFileSync(new URL('../form-feedback.js', import.meta.url), 'utf8') + ';\n'
+// UX-6a/6b: Der Schlüssel kommt aus der Freischaltung je Gerät (contract-unlock.js); hier ein freigeschaltetes Gerät.
+const unlockedDevice = "var contractUnlock = { key: 'test-only', get() { return this.key; }, async unlock() { return ''; }, forget() { this.key = ''; } };\n";
+const contractUiSource = () => unlockedDevice + readFileSync(new URL('../form-feedback.js', import.meta.url), 'utf8') + ';\n'
   + readFileSync(new URL('../contract-ui.js', import.meta.url), 'utf8');
 const service = new Function(`${shared}; return contractService;`)();
 const now = new Date('2026-10-21T12:00:00Z');
@@ -961,7 +963,6 @@ describe('contract view', () => {
     const dataService = { state: { vertraege: [first, second], einheiten: [unit], mietanpassungen: [],
       view_aktive_mieter: [{ vertrag_id: first.vertrag_id, soll_gesamt: 800 }] } };
     const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, { value: first[key] ?? '' }]));
-    fields['contract-token'] = { value: 'test-only' };
     fields['contract-message'] = { textContent: '' };
     fields['contract-vertrag_hinweis'].value = 'Neuer Hinweis';
     const ui = new Function('dataService', 'contractService', 'cloudService', 'document', `${source};return contractUiService;`)(
@@ -981,7 +982,7 @@ describe('contract view', () => {
     expect(dataService.state.view_aktive_mieter[0].soll_gesamt).toBe(820);
     expect(dataService.state.mietanpassungen).toHaveLength(1);
     expect(ui.busy).toBe(false);
-    expect(fields['contract-message'].textContent).toMatch(/Gespeichert/);
+    expect(fields['contract-message'].textContent).toMatch(/Vertragsdaten gespeichert/);
     expect(fields['contract-message'].className).toContain('contract-status-success');
   });
   it('reports a failed save as an error message', async () => {
@@ -989,7 +990,6 @@ describe('contract view', () => {
     const first = { ...current, erhoehungs_typ: 'Normal' };
     const dataService = { state: { vertraege: [first], einheiten: [unit], mietanpassungen: [], view_aktive_mieter: [] } };
     const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, { value: first[key] ?? '' }]));
-    fields['contract-token'] = { value: 'falsch' };
     fields['contract-message'] = { textContent: '' };
     fields['contract-vertrag_hinweis'].value = 'Neuer Hinweis';
     const saveContract = vi.fn().mockRejectedValue(new Error('Vertrags-Schreibzugriff nicht freigeschaltet.'));
@@ -1032,7 +1032,6 @@ describe('contract view', () => {
     const first = { ...current, erhoehungs_typ: 'Normal' };
     const dataService = { state: { vertraege: [first], einheiten: [unit], mietanpassungen: [], view_aktive_mieter: [] } };
     const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, { value: first[key] ?? '' }]));
-    fields['contract-token'] = { value: '' };
     fields['contract-message'] = { textContent: '' };
     const ui = new Function('dataService', 'contractService', 'cloudService', 'document', `${source};return contractUiService;`)(
       dataService, service, { saveContract }, { getElementById: id => fields[id] });
@@ -1063,8 +1062,7 @@ describe('contract view', () => {
       const saveContract = vi.fn();
       const details = { open: false };
       const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, element('contract-' + key, contract[key] ?? '')]));
-      Object.entries(values).filter(([key]) => key !== 'token').forEach(([key, value]) => { fields['contract-' + key].value = value; });
-      fields['contract-token'] = element('contract-token', values.token ?? '', details);
+      Object.entries(values).forEach(([key, value]) => { fields['contract-' + key].value = value; });
       fields['contract-message'] = { textContent: '', setAttribute() {} };
       const document = {
         getElementById: id => fields[id] || null,
@@ -1077,35 +1075,32 @@ describe('contract view', () => {
       return { ui, fields, details, saveContract };
     };
 
-    it('fehlender Zugangsschlüssel: Feld am Speichern-Knopf markieren, nichts senden', async () => {
+    it('Freischalten abgebrochen: nichts senden und sagen, warum', async () => {
       const contract = { ...current, erhoehungs_typ: 'Normal' };
       const { ui, fields, saveContract } = setup(contract, { vertrag_hinweis: 'Neu' });
+      ui.writeKey = () => Promise.resolve('');
       await ui.save(false);
       expect(saveContract).not.toHaveBeenCalled();
-      expect(fields['contract-token'].classes.has('field-invalid')).toBe(true);
-      expect(fields['contract-token'].attributes['aria-invalid']).toBe('true');
-      expect(fields['contract-token'].inserted.textContent).toMatch(/Zugangsschlüssel/);
-      expect(fields['contract-token'].focused).toBe(true);
-      expect(fields['contract-message'].textContent).toMatch(/über dem Speichern-Knopf/);
+      expect(fields['contract-message'].textContent).toBe('Nicht gespeichert: Vertragsänderungen sind auf diesem Gerät nicht freigeschaltet.');
+      expect(ui.busy).toBe(false);
     });
 
     it('fehlender Erhöhungstyp wird am Feld markiert und erklärt', async () => {
       const contract = { ...current, erhoehungs_typ: '' };
-      const { ui, fields, saveContract } = setup(contract, { vertrag_hinweis: 'Neu', token: 'x' });
+      const { ui, fields, saveContract } = setup(contract, { vertrag_hinweis: 'Neu' });
       await ui.save(false);
       expect(saveContract).not.toHaveBeenCalled();
       expect(fields['contract-erhoehungs_typ'].classes.has('field-invalid')).toBe(true);
-      expect(fields['contract-token'].classes.has('field-invalid')).toBe(false);
       expect(fields['contract-message'].textContent).toMatch(/Erhöhungstyp wählen \(Normal, Staffel oder Index\)/);
     });
 
     it('mehrere Probleme: alle markieren, erstes Feld fokussieren', async () => {
-      const contract = { ...current, erhoehungs_typ: '' };
+      const contract = { ...current, erhoehungs_typ: '', mietmodell: '' };
       const { ui, fields } = setup(contract, { vertrag_hinweis: 'Neu' });
       await ui.save(false);
       expect(fields['contract-erhoehungs_typ'].classes.has('field-invalid')).toBe(true);
-      expect(fields['contract-token'].classes.has('field-invalid')).toBe(true);
-      expect(fields['contract-erhoehungs_typ'].focused).toBe(true);
+      expect(fields['contract-mietmodell'].classes.has('field-invalid')).toBe(true);
+      expect(fields['contract-mietmodell'].focused).toBe(true);
       expect(fields['contract-message'].textContent).toBe('Bitte die markierten Felder prüfen.');
     });
 
@@ -1122,7 +1117,7 @@ describe('contract view', () => {
 
     it('ungültiger Werktag wird beim Speichern am Feld markiert, nichts gesendet', async () => {
       const contract = { ...current, erhoehungs_typ: 'Normal' };
-      const { ui, fields, saveContract } = setup(contract, { zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: '31', token: 'x' });
+      const { ui, fields, saveContract } = setup(contract, { zahlungsziel_typ: 'WERKTAG', zahlungsziel_wert: '31' });
       await ui.save(false);
       expect(saveContract).not.toHaveBeenCalled();
       expect(fields['contract-zahlungsziel_wert'].classes.has('field-invalid')).toBe(true);
@@ -1141,7 +1136,7 @@ describe('contract view', () => {
 
     it('unlesbare Eingabe im Zahlenfeld: „Bitte eine Zahl eingeben“ statt „fehlt“, nichts senden', async () => {
       const contract = { ...current, erhoehungs_typ: 'Normal' };
-      const { ui, fields, saveContract } = setup(contract, { nk_betriebskosten: '', token: 'x' });
+      const { ui, fields, saveContract } = setup(contract, { nk_betriebskosten: '' });
       fields['contract-nk_betriebskosten'].validity = { badInput: true };
       await ui.save(false);
       expect(saveContract).not.toHaveBeenCalled();
@@ -1151,7 +1146,7 @@ describe('contract view', () => {
 
     it('ausgeblendete Indexbasis mit unlesbarer Eingabe blockiert einen Normal-Vertrag nicht', async () => {
       const contract = { ...current, erhoehungs_typ: 'Normal' };
-      const { ui, fields, saveContract } = setup(contract, { erhoehungs_typ: 'Normal', vertrag_hinweis: 'Neu', token: 'x' });
+      const { ui, fields, saveContract } = setup(contract, { erhoehungs_typ: 'Normal', vertrag_hinweis: 'Neu' });
       fields['contract-index_basis_wert'].validity = { badInput: true };
       await ui.save(false);
       expect(saveContract).toHaveBeenCalledTimes(1);
@@ -1160,7 +1155,7 @@ describe('contract view', () => {
 
     it('bei Erhöhungstyp Index wird eine unlesbare Indexbasis markiert', async () => {
       const contract = { ...current, erhoehungs_typ: 'Index' };
-      const { ui, fields, saveContract } = setup(contract, { erhoehungs_typ: 'Index', vertrag_hinweis: 'Neu', token: 'x' });
+      const { ui, fields, saveContract } = setup(contract, { erhoehungs_typ: 'Index', vertrag_hinweis: 'Neu' });
       fields['contract-index_basis_wert'].validity = { badInput: true };
       await ui.save(false);
       expect(saveContract).not.toHaveBeenCalled();
@@ -1203,28 +1198,54 @@ describe('contract view', () => {
     const ui = new Function('dataService', 'contractService', 'uiService', 'document', `${source};return contractUiService;`)(
       dataService, service, { escapeHtml: escape, isTrueValue: Boolean, formatDashboardNumber: String }, { getElementById });
     ui.render();
-    const html = fields['contracts-output'].innerHTML;
-    expect(html).toContain(`href="${input.erklaerung_url}"`);
-    expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).toContain('&lt;script&gt;bad&lt;/script&gt;');
-    expect(html).toContain('contract-soll_nebenkosten');
-    expect(html).toContain('Mietvertrag öffnen');
-    expect(html).toContain('Sondervereinbarungen öffnen');
-    expect(html).toContain('Erhöhungstyp');
-    expect(html).toContain('Zugang der Erklärung');
-    expect(html).toContain('Erklärung (HTTPS-Link)');
-    expect(html).toContain('Änderungsverlauf');
-    expect(html).not.toContain('Aenderungsverlauf');
-    expect(html).not.toContain('Aenderungen');
-    expect(html).not.toContain('oeffnen');
-    expect(html).toContain('Mieteingang spätestens am');
-    expect(html).toContain('Werktag (1–23)');
-    expect(html).toMatch(/<button type="button" class="contract-status-close" aria-label="Meldung schließen"[^>]*>✕<\/button>/);
-    expect(html).toContain('Mieterhöhungsübersicht');
-    expect(html).toContain('Keine rechtliche Bewertung');
-    expect(html).toContain('Vertrag anzeigen');
-    expect(html).toContain('600 → 660 EUR');
-    expect(html).toContain('noch nicht freigeschaltet');
+    // UX-6b: Vertragsseite = Karte mit Aufgaben-Knöpfen; Formulare und Verlauf sind eigene Ansichten.
+    const card = fields['contracts-output'].innerHTML;
+    expect(card).toContain(`href="${input.erklaerung_url}"`);
+    expect(card).toContain('rel="noopener noreferrer"');
+    expect(card).toContain('&lt;script&gt;bad&lt;/script&gt;');
+    expect(card).not.toContain('<script>bad');
+    expect(card).toContain('Mietvertrag öffnen');
+    expect(card).toContain('Sondervereinbarungen öffnen');
+    expect(card).toContain('Miete heute');
+    expect(card).toContain('Nächste Änderung');
+    expect(card).toContain('bis zum 3. Werktag des Monats');
+    expect(card).toMatch(/<button type="button" class="contract-status-close" aria-label="Meldung schließen"[^>]*>✕<\/button>/);
+    expect(card).toContain('Mieterhöhungsübersicht');
+    expect(card).toContain('Keine rechtliche Bewertung');
+    expect(card).toContain('Vertrag anzeigen');
+    expect(card).toContain('noch nicht freigeschaltet');
+    ['rent', 'index', 'edit', 'tenant', 'history'].forEach(task => expect(card).toContain(`data-task="${task}"`));
+    expect(card).toContain('Änderungsverlauf (1)');
+    expect(card).not.toContain('id="contract-form"');
+    expect(card).not.toContain('Aenderungsverlauf');
+    expect(card).not.toContain('oeffnen');
+
+    ui.view = 'edit';
+    ui.render();
+    const edit = fields['contracts-output'].innerHTML;
+    expect(edit).toContain('id="contract-task-title"');
+    expect(edit).toContain('· Vertragsdaten bearbeiten</h3>');
+    expect(edit).toContain('‹ Zurück');
+    expect(edit).toContain('contract-soll_nebenkosten');
+    expect(edit).toContain('Erhöhungstyp');
+    expect(edit).toContain('Mieteingang spätestens am');
+    expect(edit).toContain('Werktag (1–23)');
+    expect(edit).toContain('value="&lt;script&gt;bad&lt;/script&gt;"');
+    expect(edit).not.toContain('Mieterhöhungsübersicht');
+
+    ui.view = 'index';
+    ui.render();
+    const index = fields['contracts-output'].innerHTML;
+    expect(index).toContain('Zugang der Erklärung');
+    expect(index).toContain('Erklärung (HTTPS-Link)');
+    expect(index).toContain('Dokumentierte Anpassung übernehmen');
+
+    ui.view = 'history';
+    ui.render();
+    const history = fields['contracts-output'].innerHTML;
+    expect(history).toContain('· Änderungsverlauf</h3>');
+    expect(history).toContain('600 → 660 EUR');
+    expect(history).not.toContain('Aenderungen');
   });
   it('shows rent-increase reminders only for currently active contracts', () => {
     const source = contractUiSource();
@@ -1280,7 +1301,6 @@ describe('contract view', () => {
     const dataService = { state: { vertraege: [current], einheiten: [unit], mietanpassungen: [], mieterhoehungspruefungen: [] } };
     const fields = {
       'contract-message': { textContent: '', className: '', setAttribute() {} },
-      'contract-token': { value: 'admin-token' },
       ['rent-increase-resurface-' + current.vertrag_id]: { value: '2027-05-15' },
       ['rent-increase-note-' + current.vertrag_id]: { value: 'Unterlagen geprüft' }
     };
@@ -1549,10 +1569,9 @@ describe('UX-2: Fehler mit Feldbezug und verständliche Meldungen', () => {
     const element = id => ({ id, value: '', classList: { add: () => marks.push(id), remove() {} }, setAttribute() {}, removeAttribute() {},
       addEventListener() {}, insertAdjacentElement() {}, closest: () => null, focus() {}, scrollIntoView() {} });
     const fields = Object.fromEntries(service.editable.map(key => ['contract-' + key, { ...element('contract-' + key), value: first[key] ?? '' }]));
-    fields['contract-token'] = { ...element('contract-token'), value: 'falsch' };
     fields['contract-message'] = { textContent: '', setAttribute() {} };
     fields['contract-vertrag_hinweis'].value = 'Neuer Hinweis';
-    const failure = Object.assign(new Error('Der Zugangsschlüssel für Vertragsänderungen ist falsch. Bitte prüfen und erneut speichern.'), { field: 'token' });
+    const failure = Object.assign(new Error('Der Link zum Mietvertrag muss mit https:// beginnen.'), { field: 'vertragsdokument_url' });
     const saveContract = vi.fn().mockRejectedValue(failure);
     const document = { getElementById: id => fields[id] || null, createElement: () => ({ textContent: '', remove() {} }) };
     const ui = new Function('dataService', 'contractService', 'cloudService', 'document', `${source};return contractUiService;`)(
@@ -1560,8 +1579,8 @@ describe('UX-2: Fehler mit Feldbezug und verständliche Meldungen', () => {
     ui.selectedId = first.vertrag_id;
     ui.loadedSnapshot = service.snapshot(first);
     await ui.save(false);
-    expect(marks).toEqual(['contract-token']);
-    expect(fields['contract-message'].textContent).toMatch(/Zugangsschlüssel/);
+    expect(marks).toEqual(['contract-vertragsdokument_url']);
+    expect(fields['contract-message'].textContent).toMatch(/https:\/\//);
   });
 
   it('cloudService übernimmt Code und Feld aus der Backend-Antwort', () => {
