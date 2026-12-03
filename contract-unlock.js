@@ -1,5 +1,5 @@
 /**
- * UX-6a: „Bearbeiten freischalten“ für Vertragsänderungen, einmal je Gerät.
+ * UX-6a: „Vertragsänderungen freischalten“, einmal je Gerät.
  *
  * Der Zugangsschlüssel für Vertragsänderungen wird – wie der Geräteschlüssel – je Umgebung auf
  * diesem Gerät gespeichert. Damit entfallen die Schlüsselfelder an den Vertragsformularen.
@@ -55,9 +55,9 @@ const contractUnlock = {
   async unlock({ reason = '' } = {}) {
     if (typeof pageDialog === 'undefined' || !pageDialog) return '';
     const entered = await pageDialog.ask(
-      (reason ? `${reason} ` : '') + 'Nach einmaligem Freischalten fragt dieses Gerät nicht mehr nach dem Schlüssel.',
+      (reason ? `${reason} ` : '') + 'Gilt nur für Vertragsdaten, Mietänderungen, Mieterwechsel und Neuvermietungen. Nach einmaligem Freischalten fragt dieses Gerät nicht mehr nach dem Schlüssel.',
       {
-        title: 'Bearbeiten freischalten',
+        title: 'Vertragsänderungen freischalten',
         label: 'Zugangsschlüssel für Vertragsänderungen',
         yes: 'Freischalten',
         no: 'Abbrechen',
@@ -72,19 +72,19 @@ const contractUnlock = {
       return '';
     }
     this.render();
-    this.notify('Bearbeiten ist auf diesem Gerät freigeschaltet.', 'success');
+    this.notify('Vertragsänderungen sind auf diesem Gerät freigeschaltet.', 'success');
     return key;
   },
 
   async lock() {
     if (typeof pageDialog !== 'undefined' && pageDialog && !(await pageDialog.confirm(
       'Danach fragt die App beim nächsten Speichern einer Vertragsänderung wieder nach dem Schlüssel.',
-      { title: 'Bearbeiten sperren?', yes: 'Ja, sperren', no: 'Abbrechen' }))) {
+      { title: 'Vertragsänderungen sperren?', yes: 'Ja, sperren', no: 'Abbrechen' }))) {
       return false;
     }
     this.clear();
     this.render();
-    this.notify('Bearbeiten ist auf diesem Gerät gesperrt.', 'success');
+    this.notify('Vertragsänderungen sind auf diesem Gerät gesperrt.', 'success');
     return true;
   },
 
@@ -113,11 +113,11 @@ const contractUnlock = {
     if (chip) {
       chip.hidden = !this.allowed;
       chip.className = `unlock-status ${unlocked ? 'is-unlocked' : 'is-locked'}`;
-      chip.textContent = unlocked ? '🔓 Bearbeiten freigeschaltet' : '🔒 Bearbeiten gesperrt';
+      chip.textContent = unlocked ? '🔓 Vertragsänderungen freigeschaltet' : '🔒 Vertragsänderungen gesperrt';
       if (typeof chip.setAttribute === 'function') {
         chip.setAttribute('aria-label', unlocked
-          ? 'Bearbeiten ist freigeschaltet. Tippen zum Sperren.'
-          : 'Bearbeiten ist gesperrt. Tippen zum Freischalten.');
+          ? 'Vertragsänderungen sind freigeschaltet. Tippen zum Sperren.'
+          : 'Vertragsänderungen sind gesperrt. Tippen zum Freischalten.');
       }
     }
     const section = document.getElementById('unlock-section');
@@ -125,10 +125,10 @@ const contractUnlock = {
     const text = document.getElementById('unlock-info');
     if (text) {
       text.textContent = unlocked
-        ? 'Vertragsänderungen sind auf diesem Gerät freigeschaltet.'
-        : 'Vertragsänderungen sind gesperrt. Beim ersten Speichern fragt die App einmal nach dem Schlüssel.';
+        ? 'Vertragsänderungen sind auf diesem Gerät freigeschaltet. Gilt nur für Vertragsdaten, Mietänderungen, Mieterwechsel und Neuvermietungen. Zahlungen, Kosten und alles andere gehen ohne Freischaltung.'
+        : 'Vertragsänderungen sind gesperrt. Beim ersten Speichern fragt die App einmal nach dem Schlüssel. Gilt nur für Vertragsdaten, Mietänderungen, Mieterwechsel und Neuvermietungen. Zahlungen, Kosten und alles andere gehen ohne Freischaltung.';
     }
     const button = document.getElementById('unlock-toggle');
-    if (button) button.textContent = unlocked ? 'Bearbeiten sperren' : 'Bearbeiten freischalten';
+    if (button) button.textContent = unlocked ? 'Vertragsänderungen sperren' : 'Vertragsänderungen freischalten';
   }
 };

@@ -578,7 +578,7 @@ const contractUiService = {
   },
 
   notUnlockedMessage() {
-    this.message('Nicht gespeichert: Bearbeiten ist auf diesem Gerät nicht freigeschaltet.', 'info');
+    this.message('Nicht gespeichert: Vertragsänderungen sind auf diesem Gerät nicht freigeschaltet.', 'info');
   },
 
   tokenInput(id, hidden) {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-// UX-6a: „Bearbeiten freischalten“ einmal je Gerät statt Schlüsselfeld an jedem Vertragsformular.
+// UX-6a: „Vertragsänderungen freischalten“ einmal je Gerät statt Schlüsselfeld an jedem Vertragsformular.
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const unlockSource = read('contract-unlock.js');
 const shared = read('apps-script/ContractService.js');
@@ -45,9 +45,9 @@ describe('Freischaltung je Gerät (contract-unlock.js)', () => {
     expect(await unlock.unlock({ reason: 'Zum Speichern bitte einmal freischalten.' })).toBe('geheim');
     expect(storage.store['hv_contract_unlock:test']).toBe('geheim');
     expect(storage.store['hv_contract_unlock:production']).toBeUndefined();
-    expect(dialog.asks[0].options).toMatchObject({ title: 'Bearbeiten freischalten', secret: true, yes: 'Freischalten' });
-    expect(dialog.asks[0].text).toMatch(/^Zum Speichern bitte einmal freischalten\. Nach einmaligem Freischalten/);
-    expect(dialog.notes.at(-1)).toEqual({ text: 'Bearbeiten ist auf diesem Gerät freigeschaltet.', kind: 'success' });
+    expect(dialog.asks[0].options).toMatchObject({ title: 'Vertragsänderungen freischalten', secret: true, yes: 'Freischalten' });
+    expect(dialog.asks[0].text).toMatch(/^Zum Speichern bitte einmal freischalten\. Gilt nur für Vertragsdaten, Mietänderungen, Mieterwechsel und Neuvermietungen\. Nach einmaligem Freischalten/);
+    expect(dialog.notes.at(-1)).toEqual({ text: 'Vertragsänderungen sind auf diesem Gerät freigeschaltet.', kind: 'success' });
     expect(unlock.isUnlocked()).toBe(true);
   });
 
@@ -62,9 +62,9 @@ describe('Freischaltung je Gerät (contract-unlock.js)', () => {
     const storage = fakeStorage({ 'hv_contract_unlock:test': 'geheim' });
     const { unlock, dialog } = loadUnlock({ storage });
     expect(await unlock.toggle()).toBe(true);
-    expect(dialog.confirms[0].options).toMatchObject({ title: 'Bearbeiten sperren?', yes: 'Ja, sperren' });
+    expect(dialog.confirms[0].options).toMatchObject({ title: 'Vertragsänderungen sperren?', yes: 'Ja, sperren' });
     expect(unlock.isUnlocked()).toBe(false);
-    expect(dialog.notes.at(-1)).toEqual({ text: 'Bearbeiten ist auf diesem Gerät gesperrt.', kind: 'success' });
+    expect(dialog.notes.at(-1)).toEqual({ text: 'Vertragsänderungen sind auf diesem Gerät gesperrt.', kind: 'success' });
   });
 
   it('bleibt freigeschaltet, wenn das Sperren abgebrochen wird', async () => {
@@ -83,13 +83,14 @@ describe('Freischaltung je Gerät (contract-unlock.js)', () => {
     expect(elements['unlock-section'].hidden).toBe(true);
     unlock.setAllowed(true);
     expect(elements['unlock-status'].hidden).toBe(false);
-    expect(elements['unlock-status'].textContent).toBe('🔒 Bearbeiten gesperrt');
-    expect(elements['unlock-toggle'].textContent).toBe('Bearbeiten freischalten');
+    expect(elements['unlock-status'].textContent).toBe('🔒 Vertragsänderungen gesperrt');
+    expect(elements['unlock-toggle'].textContent).toBe('Vertragsänderungen freischalten');
     storage.setItem('hv_contract_unlock:test', 'geheim');
     unlock.render();
-    expect(elements['unlock-status'].textContent).toBe('🔓 Bearbeiten freigeschaltet');
+    expect(elements['unlock-status'].textContent).toBe('🔓 Vertragsänderungen freigeschaltet');
     expect(elements['unlock-status'].className).toContain('is-unlocked');
-    expect(elements['unlock-toggle'].textContent).toBe('Bearbeiten sperren');
+    expect(elements['unlock-toggle'].textContent).toBe('Vertragsänderungen sperren');
+    expect(elements['unlock-info'].textContent).toMatch(/Zahlungen, Kosten und alles andere gehen ohne Freischaltung/);
   });
 
   it('nennt nirgends das Wort „Token“', () => {
@@ -150,7 +151,7 @@ describe('Vertragsformulare mit Freischaltung', () => {
     const { ui, save, fields } = setup({ askAnswer: null });
     await ui.save(false);
     expect(save).not.toHaveBeenCalled();
-    expect(fields['contract-message'].textContent).toBe('Nicht gespeichert: Bearbeiten ist auf diesem Gerät nicht freigeschaltet.');
+    expect(fields['contract-message'].textContent).toBe('Nicht gespeichert: Vertragsänderungen sind auf diesem Gerät nicht freigeschaltet.');
     expect(ui.busy).toBe(false);
   });
 
