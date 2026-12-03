@@ -163,6 +163,8 @@ summary:focus-visible, [role="button"]:focus-visible, a:focus-visible {
 .contract-card-facts > div { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
 .contract-card-facts dt { font-size: 0.85rem; color: #475569; }
 .contract-card-facts dd { margin: 0; color: #0f172a; font-size: 1rem; line-height: 1.4; }
+.contract-card-facts-small { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 10px 16px; }
+.contract-card-facts-small dd { font-size: 0.95rem; }
 .contract-card-detail { display: block; font-size: 0.85rem; color: #475569; }
 .contract-tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; margin: 0 0 24px; }
 #contracts-output button.contract-task-button {
@@ -187,6 +189,10 @@ summary:focus-visible, [role="button"]:focus-visible, a:focus-visible {
 }
 #contracts-output button.contract-back:hover, #contracts-output button.contract-back:active { background: #eff6ff; }
 .contract-task #contract-index-agreement h4 { margin: 8px 0 0; }
+@media (max-width: 430px) {
+    /* Handy: „Zurück“ über dem Titel, damit der Titel die volle Breite hat. */
+    .contract-task-head { flex-direction: column; gap: 8px; }
+}
 .rent-history details { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: white; }
 .rent-history summary { cursor: pointer; font-weight: 600; line-height: 1.5; }
 

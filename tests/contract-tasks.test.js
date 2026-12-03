@@ -47,7 +47,9 @@ describe('Vertragsseite (UX-6b)', () => {
       { anpassung_id: 'A1', vertrag_id: 'V1', art: 'MIETAENDERUNG', status: 'GEPLANT', wirksam_ab: '2099-01-01',
         nachher_json: JSON.stringify({ soll_gesamt: 850 }) },
       { anpassung_id: 'A0', vertrag_id: 'V1', art: 'NEBENKOSTEN', status: 'WIRKSAM', wirksam_ab: '2025-01-01',
-        nachher_json: JSON.stringify({ soll_gesamt: 800 }) },
+        vorher_json: JSON.stringify({ soll_gesamt: 780 }), nachher_json: JSON.stringify({ soll_gesamt: 800 }) },
+      { anpassung_id: 'AS', vertrag_id: 'V1', art: 'STAMMDATEN', status: 'WIRKSAM', wirksam_ab: '2026-06-01',
+        vorher_json: JSON.stringify({ soll_gesamt: 800 }), nachher_json: JSON.stringify({ soll_gesamt: 800 }) },
       { anpassung_id: 'AX', vertrag_id: 'V1', art: 'MIETAENDERUNG', status: 'STORNIERT', wirksam_ab: '2098-01-01' }
     ] });
     ui.render();
@@ -57,12 +59,13 @@ describe('Vertragsseite (UX-6b)', () => {
     expect(card).toContain('800 EUR');
     expect(card).toContain('Mietänderung ab 01.01.2099 · Gesamtmiete 850 EUR');
     expect(card).toContain('Nebenkostenanpassung ab 01.01.2025');
+    expect(card).not.toContain('Vertragsdaten ab 01.06.2026');
     expect(card).not.toContain('2098');
     expect(card).toContain('bis zum 3. Werktag des Monats');
     expect(card).toContain('data-task="rent"');
     expect(card).toContain('data-task="edit"');
     expect(card).toContain('data-task="tenant"');
-    expect(card).toContain('Änderungsverlauf (3)');
+    expect(card).toContain('Änderungsverlauf (4)');
     expect(card).not.toContain('data-task="index"');
     expect(card).not.toContain('id="contract-form"');
     expect(card).not.toContain('id="rent-change-form"');

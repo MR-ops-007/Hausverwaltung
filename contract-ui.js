@@ -743,7 +743,8 @@ const contractUiService = {
     const day = row => contractService.dayKey(row.wirksam_ab) || contractService.dayKey(row.erfasst_am);
     const planned = rows.filter(row => contractService.historyStatus(row) === 'GEPLANT')
       .sort((a, b) => day(a).localeCompare(day(b)))[0] || null;
-    const effective = rows.filter(row => contractService.historyStatus(row) === 'WIRKSAM')
+    // „Letzte Mietänderung“: nur Einträge, die einen Betrag geändert haben (keine reinen Vertragsdaten).
+    const effective = rows.filter(row => contractService.historyStatus(row) === 'WIRKSAM' && contractService.rentRowChangesAmount(row))
       .sort((a, b) => day(b).localeCompare(day(a)) || String(b.erfasst_am || '').localeCompare(String(a.erfasst_am || '')))[0] || null;
     const describe = row => {
       if (!row) return '';
@@ -812,12 +813,14 @@ const contractUiService = {
         <dl class="contract-card-facts">
           ${fact('Miete heute', `<strong>${this.escape(this.euro(contract.soll_gesamt))}</strong> <span class="contract-card-detail">${this.escape(this.euro(contract.soll_kaltmiete))} kalt + ${this.escape(this.euro(contract.soll_nebenkosten))} Nebenkosten</span>`)}
           ${fact('Nächste Änderung', changes.planned ? `<strong>${this.escape(changes.planned)}</strong>` : 'keine geplant')}
-          ${fact('Zuletzt geändert', changes.effective ? this.escape(changes.effective) : 'keine Änderung dokumentiert')}
+          ${fact('Letzte Mietänderung', changes.effective ? this.escape(changes.effective) : 'keine dokumentiert')}
+          ${fact('Besonderheiten', contractService.blank(contract.vertrag_hinweis) ? '' : this.escape(contract.vertrag_hinweis))}
+        </dl>
+        <dl class="contract-card-facts contract-card-facts-small">
           ${fact('Mieteingang', this.escape(this.deadlineText(contract)))}
           ${fact('Mietmodell', this.escape(contract.mietmodell || 'nicht hinterlegt'))}
           ${fact('Erhöhung', this.escape(contract.erhoehungs_typ || 'nicht hinterlegt'))}
           ${fact('Kaution', kaution)}
-          ${fact('Besonderheiten', contractService.blank(contract.vertrag_hinweis) ? '' : this.escape(contract.vertrag_hinweis))}
         </dl>
         ${documents ? `<div class="contract-documents">${documents}</div>` : ''}
       </article>
