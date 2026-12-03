@@ -507,8 +507,9 @@ const contractUiService = {
   },
 
   show() {
-    ['object-selector-section', 'unit-list-section', 'consumption-dashboard-section', 'payments-section'].forEach(id => {
-      document.getElementById(id).style.display = 'none';
+    ['object-selector-section', 'unit-list-section', 'consumption-dashboard-section', 'payments-section', 'start-section'].forEach(id => {
+      const element = document.getElementById(id);
+      if (element) element.style.display = 'none';
     });
     document.getElementById('contracts-section').style.display = 'block';
     uiService.setNavigationState('contracts');

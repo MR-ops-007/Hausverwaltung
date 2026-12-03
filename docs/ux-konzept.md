@@ -287,7 +287,7 @@ umgestellte Bereich im Browser durchgeklickt.
 | **UX-4 Keine Browser-Dialoge** ✅ | Baustein `pageDialog` (`notify`, `confirm`, `ask`, `choose`); alle 21 Aufrufe umgestellt; Test gegen `alert/confirm/prompt` | erledigt (mittel), PR #85; echter Konflikt und defekte Warteschlange noch auf TEST zu prüfen |
 | **UX-5 Kopf und Lesbarkeit** | Kopfbereich entschlacken (4.6), Klickflächen (Grundsatz 4), Schalter „Große Schrift“ im ⓘ-Bereich, Ansicht für iPad (768/1024 px), Leitplanken 4.8 | klein–mittel, nur Frontend |
 | **UX-6 Vertragsseite neu** | Vertragskarte + Aufgabenansichten (4.3), Verlauf als eigene Ansicht, Vertragsschlüssel einmal je Gerät (4.7); Face ID als eigener kleiner Schritt danach | mittel–groß, nur Frontend. UX-6a (Freischaltung) und UX-6b (Karte, Aufgabenansichten, Verlauf) umgesetzt; Face ID offen |
-| **UX-7 Startseite** | „Was ist zu tun?“ (4.2) und neue Navigation (4.1) | mittel, Frontend; evtl. ein Lese-View im Backend |
+| **UX-7 Startseite** | „Was ist zu tun?“ (4.2) und neue Navigation (4.1) | mittel, Frontend; evtl. ein Lese-View im Backend. **UX-7a** (nur Frontend): vier Knöpfe, Verbrauch als Unterpunkt von Zähler, Startseite mit offenen Mieten, Datenfehlern, Offline-Einträgen, geplanten Änderungen (30 Tage), möglichen Mieterhöhungen und Leerstand. Offen für UX-7b: Karte „Zähler fällig“ (braucht eine Fälligkeitsregel) und „Ausblenden bis …“ geräteübergreifend (braucht Backend) |
 | danach | Roadmap-Pakete aus Abschnitt 6 im neuen Rahmen | – |
 
 Reihenfolge bestätigt: UX-5 → UX-6 → UX-7, danach P6.8b/c.

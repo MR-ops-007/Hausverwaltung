@@ -59,14 +59,59 @@ body {
 .environment-switch-label:has(select[hidden]) { display: none; }
 .environment-switch-label select { max-width: 320px; }
 
-/* Navigation: große Knöpfe, aktiver Bereich deutlich (UX-5) */
-.main-nav { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
-.main-nav button { flex: 1 1 auto; min-height: 52px; padding: 8px 16px; cursor: pointer; font-size: 1.1rem !important; border-radius: 12px !important; }
+/* Navigation: vier große Knöpfe, aktiver Bereich deutlich (UX-5, UX-7a).
+   Desktop und iPad oben, iPhone unten fest (docs/ux-konzept.md 4.1). */
+.main-nav { display: flex; gap: 8px; margin-bottom: 20px; }
+.main-nav button { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 8px 12px; cursor: pointer; font-size: 1.1rem !important; border-radius: 12px !important;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.main-nav button[hidden] { display: none; }
 .main-nav button[aria-current="page"] { box-shadow: inset 0 -4px 0 #1e3a8a; }
+.nav-icon { font-size: 1.2em; line-height: 1; }
+.sub-nav { display: flex; gap: 8px; margin: -8px 0 18px; }
+.sub-nav[hidden] { display: none; }
+.sub-nav button { flex: 0 1 auto; min-height: 48px; padding: 6px 16px; cursor: pointer; font-size: 1rem !important; border-radius: 10px !important; }
+@media (max-width: 767px) {
+    .main-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; margin: 0; gap: 4px;
+        padding: 6px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+        background: #ffffff; border-top: 1px solid #cbd5e1; box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.08); }
+    .main-nav button { flex-direction: column; gap: 2px; min-height: 58px; padding: 4px 2px; font-size: 0.95rem !important; border-radius: 10px !important; }
+    .main-nav button[aria-current="page"] { box-shadow: inset 0 -4px 0 #1e3a8a; }
+    body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+    .sub-nav { margin-top: 0; }
+    .sub-nav button { flex: 1 1 0; }
+}
 @media (max-width: 400px) {
-    .main-nav { display: grid; grid-template-columns: 1fr 1fr; }
-    .main-nav button { font-size: 1rem !important; padding: 8px; }
     .app-container { padding: 14px; padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+}
+
+/* Startseite „Was ist zu tun?“ (UX-7a) */
+.start-heading { margin: 0 0 14px; font-size: 1.4rem; color: #0f172a; }
+.start-area { margin: 0 0 22px; }
+.start-area h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 1.15rem; color: #1e293b; }
+.start-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.8em; padding: 0 6px; border-radius: 999px;
+    background: #e2e8f0; color: #1e293b; font-size: 0.9rem; }
+.start-area-now .start-count { background: #b91c1c; color: #ffffff; }
+.start-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.start-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px;
+    background: #ffffff; border: 1px solid #cbd5e1; border-left: 6px solid #64748b; border-radius: 12px; }
+.start-area-now .start-card { border-left-color: #b91c1c; }
+.start-area-soon .start-card { border-left-color: #b45309; }
+.start-area-info .start-card { border-left-color: #2563eb; }
+.start-card-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.start-card-kind { color: #475569; font-size: 0.95rem; font-weight: 700; }
+.start-card-title { color: #0f172a; font-size: 1.1rem; line-height: 1.35; }
+.start-card-detail { color: #334155; font-size: 1rem; line-height: 1.4; overflow-wrap: anywhere; }
+.start-card-action { flex: 0 0 auto; min-height: 48px; min-width: 120px; padding: 8px 16px; cursor: pointer; border: none; border-radius: 10px;
+    background: #2563eb; color: #ffffff; font-size: 1.05rem; font-weight: 700; }
+.start-card-action:disabled { background: #94a3b8; cursor: progress; }
+.start-more { min-height: 48px; margin-top: 10px; padding: 6px 16px; cursor: pointer; border: 2px solid #2563eb; border-radius: 10px;
+    background: #ffffff; color: #1d4ed8; font-size: 1rem; font-weight: 700; }
+.start-empty { display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 12px; background: #f0fdf4; border: 1px solid #86efac; color: #14532d; }
+.start-empty strong { font-size: 1.2rem; }
+.start-loading { color: #475569; }
+@media (max-width: 520px) {
+    .start-card { flex-direction: column; align-items: stretch; }
+    .start-card-action { width: 100%; }
 }
 
 /* Große Schrift: alle Größen hängen an rem, darum genügt die Grundgröße. */

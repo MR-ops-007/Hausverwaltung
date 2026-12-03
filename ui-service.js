@@ -1620,12 +1620,19 @@ const uiService = {
     if (contractsSection && activeView !== 'contracts') contractsSection.style.display = 'none';
     const paymentsSection = document.getElementById('payments-section');
     if (paymentsSection && activeView !== 'payments') paymentsSection.style.display = 'none';
+    const startSection = document.getElementById('start-section');
+    if (startSection && activeView !== 'start') startSection.style.display = 'none';
+    // UX-7a: „Zähler“ umfasst Ablesen und Verbrauch; der Unterpunkt erscheint nur dort.
+    const meterArea = activeView === 'meter' || activeView === 'consumption';
+    const subnav = document.getElementById('meter-subnav');
+    if (subnav) subnav.hidden = !meterArea;
     // Aktiver Bereich: Farbe und für Bildschirmleser aria-current (UX-5).
-    [['nav-contracts', 'contracts'], ['nav-payments', 'payments'],
-      ['nav-meter-entry', 'meter'], ['nav-consumption-dashboard', 'consumption']].forEach(([id, view]) => {
+    [['nav-start', ['start']], ['nav-contracts', ['contracts']], ['nav-payments', ['payments']],
+      ['nav-meter-entry', ['meter', 'consumption']],
+      ['subnav-meter-entry', ['meter']], ['nav-consumption-dashboard', ['consumption']]].forEach(([id, views]) => {
       const button = document.getElementById(id);
       if (!button) return;
-      const active = activeView === view;
+      const active = views.includes(activeView);
       button.className = active ? 'tab-btn-active' : 'tab-btn-inactive';
       if (typeof button.setAttribute === 'function') {
         if (active) button.setAttribute('aria-current', 'page');
