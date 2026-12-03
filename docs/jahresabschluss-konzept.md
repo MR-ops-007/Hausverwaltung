@@ -80,8 +80,12 @@ im Januar 2027 mit Mietmonat `2026-12` ändert also den Abschluss 2026.
 - Erstattung **ohne** Mietmonat (Altbestand; die heutige Rückfallregel nimmt dann den
   Eingangsmonat): wird **keinem Jahr automatisch zugeordnet**. Sie erscheint als Merkmal
   `erstattung_ohne_bezug` im Jahr ihres Eingangs und am Vertrag als Hinweis „Erstattung ohne
-  Mietmonat – bitte zuordnen“.
+  Mietmonat – bitte zuordnen“. Eine eigene Liste zum Nachtragen gibt es nicht (O2, einfachste
+  Lösung; Erstattungen sind ein Randfall).
 - JA-1 macht den Mietmonat für neue Erstattungen im Dialog zur Pflicht.
+- **Rückzahlungen aus der Nebenkostenabrechnung** sind der häufigste Fall einer Erstattung, aber
+  keine Rückgabe zu viel gezahlter Miete. Das Soll enthält keine Nebenkosten-Abrechnungsergebnisse;
+  würden sie mitgezählt, entstünde im Jahressaldo ein scheinbarer Rückstand. Siehe O3.
 
 ### 4.4 Unsicherheitsmerkmale
 
@@ -303,7 +307,7 @@ Mieteingänge selbst bleiben offline erfassbar wie bisher.
 | Entscheidung „Verzicht / ausbuchen“ | ja | nein | nein |
 | Mieteingänge lesen | ja | ja | ja |
 | Mieteingänge erfassen, stornieren | ja | **nein** (F6) | ja |
-| Zähler erfassen | ja | nein (Vorschlag) | ja |
+| Zähler erfassen | ja | nein (O1) | ja |
 | Verträge, Miete, Index, Mieterwechsel, Mieterhöhungsprüfung | ja | nein | nur Mieterhöhungsprüfung |
 
 Technisch für `abrechnung`:
@@ -390,8 +394,20 @@ Einspielung wie bisher: Backend vor Frontend; jede PROD-Bereitstellung nur nach 
 | `soll_unsicher: ja` ist zu grob für die Signatur | Einzelne Merkmale mit betroffenen Monaten, Teil der Signatur (4.4, 6.3, 7.1). |
 | Jahresrechnung nicht aus `summarizeMonth().paid` ableiten | Explizite Netto-Rechnung über Soll je Monat, Miet-/Nachzahlungen, Guthaben, Erstattungen, Storno-Paare, ohne Kaution, in Cent, mit Merkmalen (4.2). |
 
-### 13.3 Noch offen
+### 13.3 Nachfragen
 
-- **O1:** Zählerstände für `abrechnung` – Vorschlag nein (9). Bitte bestätigen.
-- **O2:** Erstattungen ohne Mietmonat im Altbestand: Soll JA-1 eine einmalige Liste zum
-  Nachtragen anzeigen, oder genügt der Hinweis am Vertrag (4.3)?
+| Frage | Antwort (2026-12-03) | Wo eingearbeitet |
+| --- | --- | --- |
+| O1 Zählerstände für `abrechnung` | Nein – sonst bräuchte es keine Unterscheidung zwischen `erfassen` und `abrechnung`. | 9 |
+| O2 Erstattungen ohne Mietmonat im Altbestand | Das Einfachere: nur Hinweis am Vertrag, keine eigene Nachtrageliste. Erstattungen sind ein Randfall, außer Rückzahlungen aus Nebenkostenabrechnungen. | 4.3 |
+
+### 13.4 Noch offen
+
+- **O3 Rückzahlungen aus der Nebenkostenabrechnung:** Heute gibt es nur die Art `Erstattung`;
+  eine NK-Rückzahlung ist davon nicht zu unterscheiden. Zählt sie im Jahressaldo mit, zeigt die
+  App einen scheinbaren Rückstand, obwohl die Miete vollständig bezahlt ist. Vorschlag für JA-1:
+  eine eigene Zahlungsart **„NK-Abrechnung“** (Rückzahlung negativ, Nachzahlung des Mieters
+  positiv), die wie die Kaution aus dem Jahressaldo **und** aus dem Mietstatus herausfällt; die
+  Art `Erstattung` bleibt für zu viel gezahlte Miete. Bestehende NK-Rückzahlungen mit Art
+  `Erstattung` müssten einmal umgestellt werden (per Storno und Neuerfassung, nicht durch
+  Überschreiben). Alternative: NK-Abrechnungen vorerst gar nicht über die App erfassen.
