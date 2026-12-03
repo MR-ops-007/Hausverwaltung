@@ -3,8 +3,12 @@ const contractUiService = {
   busy: false,
   renderVersion: 0,
   indexRequests: {},
-  /** Zugangsschlüssel nur im Speicher dieser Seite (kein localStorage); bleibt bei Objekt-/Vertragswechsel erhalten. */
-  writeToken: '',
+  /** UX-6b: 'card' = Vertragsseite, sonst die offene Aufgabe (siehe TASKS). */
+  view: 'card',
+  cardScroll: 0,
+  taskPushed: false,
+  taskSnapshot: null,
+  pendingMessage: null,
   escape(value) { return uiService.escapeHtml(value); },
   current() { return dataService.state.vertraege.find(row => String(row.vertrag_id) === this.selectedId); },
   unit(contract) { return dataService.state.einheiten.find(row => String(row.einheit_id) === String(contract.einheit_id)); },
@@ -85,10 +89,6 @@ const contractUiService = {
     if (!isIndex && this.field('zahlungsziel_typ')) {
       const deadline = this.deadlineProblem(this.field('zahlungsziel_typ').value, this.field('zahlungsziel_wert'));
       if (deadline) problems.push(deadline);
-    }
-    if (!this.hasDeviceUnlock() && !this.tokenField(isIndex ? 'index' : 'contract').value) {
-      problems.push({ element: this.tokenField(isIndex ? 'index' : 'contract'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
-        message: 'Bitte den Zugangsschlüssel direkt über dem Speichern-Knopf eingeben.' });
     }
     return problems;
   },
@@ -187,8 +187,9 @@ const contractUiService = {
   openContract(id) {
     if (!id) return;
     this.selectedId = String(id);
+    this.view = 'card';
     this.render();
-    const editor = document.getElementById('contract-editor');
+    const editor = document.getElementById('contract-card') || document.getElementById('contract-editor');
     if (editor && typeof editor.scrollIntoView === 'function') editor.scrollIntoView({ block: 'start' });
   },
 
@@ -215,13 +216,14 @@ const contractUiService = {
 
   selectContractFromOverview(id) {
     this.selectedId = String(id || '');
+    this.view = 'card';
     this.render();
     this.focusContractEditor();
   },
 
   focusContractEditor() {
     const focus = () => {
-      const anchor = document.getElementById('contract-editor');
+      const anchor = document.getElementById('contract-card') || document.getElementById('contract-editor');
       if (!anchor) return;
       if (typeof anchor.scrollIntoView === 'function') {
         anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -510,6 +512,10 @@ const contractUiService = {
     });
     document.getElementById('contracts-section').style.display = 'block';
     uiService.setNavigationState('contracts');
+    // Über die Navigation kommt man immer auf die Vertragsseite, nie mitten in eine Aufgabe.
+    this.view = 'card';
+    this.taskPushed = false;
+    this.taskSnapshot = null;
     this.render();
   },
 
@@ -542,35 +548,20 @@ const contractUiService = {
     if (typeof element.focus === 'function') element.focus({ preventScroll: true });
   },
 
-  /** Schlüsselfeld je Speicherbereich: contract (Vertragsdaten), index (Indexanpassung), rent (Miete ändern). */
-  tokenField(scope) {
-    const ids = { contract: 'contract-token', index: 'contract-index-token', rent: 'rent-token' };
-    return document.getElementById(ids[scope] || ids.contract);
-  },
-
-  tokenValue(scope) {
-    const element = this.tokenField(scope);
-    return (element && element.value) || '';
-  },
-
-  /** UX-6a: Freischaltung je Gerät vorhanden (contract-unlock.js)? Dann gibt es keine Schlüsselfelder. */
-  hasDeviceUnlock() {
-    return typeof contractUnlock !== 'undefined' && Boolean(contractUnlock);
-  },
-
   /**
-   * Schlüssel für einen Speichervorgang; '' = Nutzer hat das Freischalten abgebrochen.
+   * Schlüssel für einen Speichervorgang (UX-6a, contract-unlock.js); '' = Freischalten abgebrochen.
    * Ist schon freigeschaltet, kommt der Schlüssel sofort (ohne Warten), sonst als Promise
    * nach der Rückfrage in der Seite.
    */
-  writeKey(scope) {
-    if (!this.hasDeviceUnlock()) return this.tokenValue(scope);
+  writeKey() {
+    if (typeof contractUnlock === 'undefined' || !contractUnlock) return '';
     return contractUnlock.get() || contractUnlock.unlock({ reason: 'Zum Speichern bitte einmal freischalten.' });
   },
 
   /** Backend lehnt den gespeicherten Schlüssel ab: Freischaltung löschen, Eingaben bleiben. */
   keyRejected(error) {
-    if (!this.hasDeviceUnlock() || !error || (error.field !== 'token' && error.code !== 'CONTRACT_WRITE_FORBIDDEN')) return false;
+    if (typeof contractUnlock === 'undefined' || !contractUnlock || !error
+      || (error.field !== 'token' && error.code !== 'CONTRACT_WRITE_FORBIDDEN')) return false;
     contractUnlock.forget();
     this.message('Nicht gespeichert: Die Freischaltung auf diesem Gerät ist nicht mehr gültig. '
       + 'Bitte noch einmal speichern und dabei neu freischalten. Ihre Eingaben bleiben stehen.', 'error');
@@ -581,54 +572,220 @@ const contractUiService = {
     this.message('Nicht gespeichert: Vertragsänderungen sind auf diesem Gerät nicht freigeschaltet.', 'info');
   },
 
-  tokenInput(id, hidden) {
-    if (this.hasDeviceUnlock()) return '';
-    return `<label class="contract-token" ${hidden ? 'hidden' : ''}>Zugangsschlüssel für Vertragsänderungen<input id="${id}" type="password" autocomplete="off" data-contract-token></label>`;
+  // ------------------------------------------------------------ Vertragsseite und Aufgabenansichten (UX-6b)
+
+  /** Aufgaben der Vertragsseite: Knopftext, kurze Erklärung, ob sie Vertragsrechte braucht. */
+  TASKS: {
+    rent: { label: 'Miete oder Nebenkosten ändern', hint: 'Neue Beträge ab einem Datum oder Korrektur eines Tippfehlers', write: true },
+    index: { label: 'Indexanpassung', hint: 'Miete nach dem Verbraucherpreisindex anpassen', write: true },
+    edit: { label: 'Vertragsdaten bearbeiten', hint: 'Mietmodell, Zahlungsziel, Dokumente, Besonderheiten', write: true },
+    tenant: { label: 'Mieterwechsel / Neuvermietung', hint: 'Neuen Vertrag für diese oder eine andere Wohnung anlegen', write: true },
+    history: { label: 'Änderungsverlauf', hint: 'Alle dokumentierten Änderungen dieses Vertrags', write: false }
   },
 
-  /** Schlüssel in alle Felder übernehmen und Eingaben merken (nur bis zum Neuladen der Seite). */
-  attachTokenFields() {
-    if (typeof document.querySelectorAll !== 'function') return;
-    Array.prototype.forEach.call(document.querySelectorAll('[data-contract-token]'), element => {
-      if (this.writeToken && !element.value) element.value = this.writeToken;
-      element.addEventListener('input', () => { this.writeToken = element.value; });
-    });
+  /** Vertragsrechte laut Backend (Rolle admin)? Solange unbekannt, bleibt alles sichtbar; das Backend prüft ohnehin. */
+  canWrite() {
+    return !(typeof contractUnlock !== 'undefined' && contractUnlock && contractUnlock.known === true && contractUnlock.allowed !== true);
   },
 
-  renderInner() {
-    this.renderVersion++;
-    const output = document.getElementById('contracts-output');
-    const contracts = (dataService.state.vertraege || []).filter(row => row.vertrag_id !== '' && row.vertrag_id != null && row.einheit_id);
-    if (!contracts.length) {
-      output.innerHTML = '<p>Vertragsdaten noch nicht geladen. Bitte nach dem Laden erneut öffnen.</p>';
+  /** Darf diese Aufgabe für den Vertrag erscheinen? Ohne Vertragsrechte fehlen die Schreib-Aufgaben. */
+  taskAvailable(task, contract) {
+    const definition = this.TASKS[task];
+    if (!definition || !contract) return false;
+    if (task === 'index' && contract.erhoehungs_typ !== 'Index') return false;
+    return !definition.write || this.canWrite();
+  },
+
+  hasHistoryApi() {
+    return typeof window !== 'undefined' && window && window.history && typeof window.history.pushState === 'function';
+  },
+
+  sectionVisible() {
+    const section = document.getElementById('contracts-section');
+    return Boolean(section && section.style && section.style.display === 'block');
+  },
+
+  /** Einmalig: Browser-Zurück und Wischgeste führen aus einer Aufgabenansicht zur Vertragsseite. */
+  bindHistory() {
+    if (this.historyBound || typeof window === 'undefined' || !window || typeof window.addEventListener !== 'function') return;
+    this.historyBound = true;
+    window.addEventListener('popstate', event => this.onPopState(event));
+  },
+
+  scrollTop() {
+    return typeof window !== 'undefined' && window && typeof window.scrollY === 'number' ? window.scrollY : 0;
+  },
+
+  scrollToY(y) {
+    if (typeof window !== 'undefined' && window && typeof window.scrollTo === 'function') window.scrollTo(0, y);
+  },
+
+  /** Aufgabenansicht öffnen: Position der Vertragsseite merken, oben beginnen, Titel fokussieren. */
+  openTask(task) {
+    const contract = this.current();
+    if (this.busy || !this.taskAvailable(task, contract)) return;
+    if (this.view === 'card') this.cardScroll = this.scrollTop();
+    this.view = task;
+    this.bindHistory();
+    if (this.hasHistoryApi()) {
+      window.history.pushState({ contractTask: task, vertrag_id: this.selectedId }, '', '#vertrag-' + task);
+      this.taskPushed = true;
+    }
+    this.render();
+    this.enterTask();
+  },
+
+  /** Nach dem Aufbau einer Aufgabenansicht: an den Anfang, Fokus auf den Titel, Stand merken. */
+  enterTask() {
+    const section = document.getElementById('contracts-section');
+    if (section && typeof section.scrollIntoView === 'function') section.scrollIntoView({ block: 'start' });
+    const title = document.getElementById('contract-task-title');
+    if (title && typeof title.focus === 'function') title.focus({ preventScroll: true });
+    this.taskSnapshot = this.formState();
+  },
+
+  /** Alle Eingaben der offenen Aufgabenansicht als Text (für „ungespeicherte Änderungen“). */
+  formState() {
+    if (typeof document.querySelectorAll !== 'function') return '';
+    const fields = document.querySelectorAll('#contract-task input, #contract-task select, #contract-task textarea');
+    return Array.prototype.map.call(fields, field => `${field.id || field.name}=${field.type === 'checkbox' || field.type === 'radio' ? field.checked : field.value}`).join('\n');
+  },
+
+  isDirty() {
+    return this.view !== 'card' && this.taskSnapshot !== null && this.taskSnapshot !== undefined && this.formState() !== this.taskSnapshot;
+  },
+
+  async confirmDiscard() {
+    if (typeof pageDialog === 'undefined' || !pageDialog) return true;
+    return pageDialog.confirm('Ihre Eingaben in dieser Ansicht sind noch nicht gespeichert und gehen verloren.', {
+      title: 'Änderungen verwerfen?', yes: 'Verwerfen', no: 'Weiter bearbeiten', danger: true });
+  },
+
+  /** „Zurück“ in der Aufgabenansicht: bei ungespeicherten Eingaben erst nachfragen. */
+  async back() {
+    if (this.view === 'card') return;
+    if (this.isDirty() && !(await this.confirmDiscard())) return;
+    this.leaveTask();
+  },
+
+  /** Nach erfolgreichem Speichern: zurück zur Vertragsseite, dort die Erfolgsmeldung. */
+  finishTask(text, kind = 'success') {
+    this.leaveTask({ text, kind });
+  },
+
+  leaveTask(message = null) {
+    this.pendingMessage = message;
+    if (this.taskPushed && this.hasHistoryApi() && typeof window.history.back === 'function') {
+      this.taskPushed = false;
+      this.leaving = true;
+      window.history.back();
       return;
     }
-    const contract = this.current() || contracts.find(row => this.objectId(row) === 'Ra-HS-29') || contracts[0];
-    this.selectedId = String(contract.vertrag_id);
-    const tenant = this.tenantLabel(contract);
-    const objectId = this.objectId(contract);
-    const objectIds = [...new Set(contracts.map(row => this.objectId(row)))];
-    const objectContracts = contracts.filter(row => this.objectId(row) === objectId);
-    const unitIds = [...new Set(objectContracts.map(row => String(row.einheit_id)))];
-    const unitContracts = objectContracts.filter(row => String(row.einheit_id) === String(contract.einheit_id));
-    const input = (name, label, type = 'text') => `<label>${label}<input id="contract-${name}" type="${type}" ${type === 'number' ? 'step="0.01" min="0"' : ''} value="${this.escape(contract[name] === undefined ? '' : contract[name])}"></label>`;
-    const select = (name, label, options) => `<label>${label}<select id="contract-${name}">${[''].concat(options).map(option => `<option value="${this.escape(option)}" ${contract[name] === option ? 'selected' : ''}>${this.escape(option || 'Nicht hinterlegt')}</option>`).join('')}</select></label>`;
+    this.showCard();
+  },
+
+  showCard() {
+    this.view = 'card';
+    this.taskSnapshot = null;
+    this.leaving = false;
+    this.render();
+    this.scrollToY(this.cardScroll || 0);
+    const message = this.pendingMessage;
+    this.pendingMessage = null;
+    if (message && message.text) this.message(message.text, message.kind);
+  },
+
+  /** Browser-Zurück/-Vor. Ungespeicherte Eingaben: Eintrag wiederherstellen und in der Seite fragen. */
+  onPopState(event) {
+    if (!this.sectionVisible()) return;
+    const task = event && event.state && event.state.contractTask;
+    if (this.view !== 'card' && !task) {
+      if (!this.leaving && this.isDirty()) {
+        const open = this.view;
+        window.history.pushState({ contractTask: open, vertrag_id: this.selectedId }, '', '#vertrag-' + open);
+        this.taskPushed = true;
+        this.confirmDiscard().then(discard => { if (discard) this.leaveTask(); });
+        return;
+      }
+      this.taskPushed = false;
+      this.showCard();
+      return;
+    }
+    if (task && this.view === 'card' && String(event.state.vertrag_id) === String(this.selectedId) && this.taskAvailable(task, this.current())) {
+      this.cardScroll = this.scrollTop();
+      this.view = task;
+      this.taskPushed = true;
+      this.render();
+      this.enterTask();
+    }
+  },
+
+  /**
+   * Neu laden nach frischen Daten (index.html): In einer Aufgabenansicht mit Eingaben nichts
+   * neu aufbauen, damit nichts verloren geht.
+   */
+  refresh() {
+    if (this.isDirty()) return;
+    this.render();
+    if (this.view !== 'card') this.taskSnapshot = this.formState();
+  },
+
+  /** „bis zum 3. Werktag des Monats“ / „bis zum 15. des Monats“. */
+  deadlineText(contract) {
+    const type = contract.zahlungsziel_typ || 'WERKTAG';
+    const value = contract.zahlungsziel_wert || (type === 'WERKTAG' ? 3 : 1);
+    return type === 'KALENDERTAG' ? `bis zum ${value}. des Monats` : `bis zum ${value}. Werktag des Monats`;
+  },
+
+  /** Nächste geplante und zuletzt wirksame Änderung für die Vertragskarte. */
+  changeSummary(history) {
+    const rows = (history || []).filter(row => contractService.historyStatus(row) !== 'STORNIERT');
+    const day = row => contractService.dayKey(row.wirksam_ab) || contractService.dayKey(row.erfasst_am);
+    const planned = rows.filter(row => contractService.historyStatus(row) === 'GEPLANT')
+      .sort((a, b) => day(a).localeCompare(day(b)))[0] || null;
+    // „Letzte Mietänderung“: nur Einträge, die einen Betrag geändert haben (keine reinen Vertragsdaten).
+    const effective = rows.filter(row => contractService.historyStatus(row) === 'WIRKSAM' && contractService.rentRowChangesAmount(row))
+      .sort((a, b) => day(b).localeCompare(day(a)) || String(b.erfasst_am || '').localeCompare(String(a.erfasst_am || '')))[0] || null;
+    const describe = row => {
+      if (!row) return '';
+      const after = contractService.parseSnapshot(row.nachher_json) || {};
+      const amount = after.soll_gesamt !== undefined && after.soll_gesamt !== '' ? ` · Gesamtmiete ${this.euro(after.soll_gesamt)}` : '';
+      return `${contractService.rentArtLabel(row.art)} ab ${contractService.german(day(row))}${amount}`;
+    };
+    return { planned: describe(planned), effective: describe(effective) };
+  },
+
+  periodLabel(contract) {
+    const end = contractService.dayKey(contract.end_datum);
+    return `Vertrag ab ${this.startLabel(contract)}${end ? ' bis ' + contractService.german(end) : ''}`;
+  },
+
+  renderCard(ctx) {
+    const { contract, contracts, objectId, objectIds, objectContracts, unitIds, unitContracts, history, schemaReady, tenant } = ctx;
     const link = (name, label) => {
       try {
         const url = contractService.documentUrl(contract[name]);
         return url ? `<a href="${this.escape(url)}" target="_blank" rel="noopener noreferrer">${label}</a>` : '';
       } catch (error) { return `<span>${label}: ungültiger Link</span>`; }
     };
-    const history = (dataService.state.mietanpassungen || []).filter(row => String(row.vertrag_id) === this.selectedId);
-    const schemaReady = contractService.fields.every(field => Object.prototype.hasOwnProperty.call(contract, field));
-    const standardSeries = typeof vpiService !== 'undefined' ? vpiService.seriesLabel : 'VPI Deutschland 2020=100';
-    const deadlineType = contract.zahlungsziel_typ || 'WERKTAG';
-    const deadlineValue = contract.zahlungsziel_wert || (deadlineType === 'WERKTAG' ? 3 : 1);
-    this.loadedSnapshot = contractService.snapshot(contract);
-    const rentIncreaseOverview = this.renderRentIncreaseOverview(objectContracts);
-    output.innerHTML = `
+    const changes = this.changeSummary(history);
+    const active = contractService.isCurrentlyActive(contract);
+    const fact = (label, value) => value === '' || value === undefined || value === null ? ''
+      : `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+    const kaution = contractService.blank(contract.kaution_soll) ? '' : this.escape(this.euro(contract.kaution_soll));
+    const documents = [link('vertragsdokument_url', 'Mietvertrag öffnen'), link('sondervereinbarungen_url', 'Sondervereinbarungen öffnen')].filter(Boolean).join(' ');
+    const tasks = Object.keys(this.TASKS).filter(task => this.taskAvailable(task, contract)).map(task => {
+      const definition = this.TASKS[task];
+      const count = task === 'history' && history.length ? ` (${history.length})` : '';
+      const hint = task === 'rent' && contract.erhoehungs_typ === 'Index'
+        ? 'Neue Nebenkosten ab einem Datum oder Korrektur eines Tippfehlers' : definition.hint;
+      return `<button type="button" class="contract-task-button" data-task="${task}" onclick="contractUiService.openTask(this.dataset.task)">
+          <span class="contract-task-label">${this.escape(definition.label + count)}</span>
+          <span class="contract-task-hint">${this.escape(hint)}</span>
+        </button>`;
+    }).join('');
+    return `
       ${this.renderRentIncreaseGlobalReminder(contracts)}
-      ${rentIncreaseOverview}
       <div id="contract-editor" class="contract-fields contract-editor-anchor" tabindex="-1">
         ${typeof searchSelect !== 'undefined' ? `<div class="contract-search">${searchSelect.render({
           id: 'contract-search', label: 'Vertrag suchen',
@@ -648,12 +805,67 @@ const contractUiService = {
           `<option value="${this.escape(row.vertrag_id)}" ${String(row.vertrag_id) === this.selectedId ? 'selected' : ''}>${this.escape(this.tenantLabel(row))} · ab ${this.escape(this.startLabel(row))}</option>`
         ).join('')}</select></label>
       </div>
-      ${typeof contractCreateUiService !== 'undefined' ? contractCreateUiService.renderSection(objectId, contract.einheit_id) : ''}
       ${!this.unit(contract) ? '<p role="status">Dieser Vertrag verweist auf eine nicht mehr vorhandene Einheit. Bitte die Zuordnung in den Stammdaten klären.</p>' : ''}
-      <p><strong>${this.escape(tenant)}</strong> · ${contractService.isCurrentlyActive(contract) ? 'Aktiv' : 'Inaktiv'}</p>
-      <div class="contract-documents">${link('vertragsdokument_url', 'Mietvertrag öffnen')} ${link('sondervereinbarungen_url', 'Sondervereinbarungen öffnen')}</div>
+      <article id="contract-card" class="contract-card" aria-labelledby="contract-card-title">
+        <div class="contract-card-head">
+          <h3 id="contract-card-title">${this.escape(tenant)}</h3>
+          <span class="contract-card-state ${active ? 'is-active' : 'is-inactive'}">${active ? 'Läuft' : 'Beendet oder künftig'}</span>
+        </div>
+        <p class="contract-card-sub">${this.escape(this.objectLabel(objectId))} · ${this.escape(this.unitLabel(contract))} · ${this.escape(this.periodLabel(contract))}</p>
+        <dl class="contract-card-facts">
+          ${fact('Miete heute', `<strong>${this.escape(this.euro(contract.soll_gesamt))}</strong> <span class="contract-card-detail">${this.escape(this.euro(contract.soll_kaltmiete))} kalt + ${this.escape(this.euro(contract.soll_nebenkosten))} Nebenkosten</span>`)}
+          ${fact('Nächste Änderung', changes.planned ? `<strong>${this.escape(changes.planned)}</strong>` : 'keine geplant')}
+          ${fact('Letzte Mietänderung', changes.effective ? this.escape(changes.effective) : 'keine dokumentiert')}
+          ${fact('Besonderheiten', contractService.blank(contract.vertrag_hinweis) ? '' : this.escape(contract.vertrag_hinweis))}
+        </dl>
+        <dl class="contract-card-facts contract-card-facts-small">
+          ${fact('Mieteingang', this.escape(this.deadlineText(contract)))}
+          ${fact('Mietmodell', this.escape(contract.mietmodell || 'nicht hinterlegt'))}
+          ${fact('Erhöhung', this.escape(contract.erhoehungs_typ || 'nicht hinterlegt'))}
+          ${fact('Kaution', kaution)}
+        </dl>
+        ${documents ? `<div class="contract-documents">${documents}</div>` : ''}
+      </article>
       ${!schemaReady ? '<p class="contract-notice">Speichern ist noch nicht freigeschaltet: Die Vertrags-Erweiterung muss zuerst im Backend eingerichtet werden. Die Indexvorschau kannst du bereits ausprobieren.</p>' : ''}
-      <form id="contract-form" novalidate onsubmit="event.preventDefault(); contractUiService.save(false)">
+      <div class="contract-tasks" role="group" aria-label="Aufgaben zu diesem Vertrag">${tasks}</div>
+      ${ctx.rentIncreaseOverview}`;
+  },
+
+  /** Kopf jeder Aufgabenansicht: Zurück, Kontext im Titel, Mieter und Vertragsperiode darunter. */
+  renderTaskHead(ctx) {
+    const { contract, objectId, tenant } = ctx;
+    return `<div class="contract-task-head">
+        <button type="button" class="contract-back" onclick="contractUiService.back()" aria-label="Zurück zur Vertragsseite">‹ Zurück</button>
+        <div>
+          <h3 id="contract-task-title" tabindex="-1">${this.escape(this.objectLabel(objectId))} · ${this.escape(this.unitLabel(contract))} · ${this.escape(this.TASKS[this.view].label)}</h3>
+          <p class="contract-task-context">${this.escape(tenant)} · ${this.escape(this.periodLabel(contract))}</p>
+        </div>
+      </div>`;
+  },
+
+  renderTask(ctx) {
+    const { contract, objectId, history, schemaReady } = ctx;
+    let body = '';
+    if (this.view === 'edit') body = this.renderEditForm(ctx);
+    else if (this.view === 'index') body = this.renderIndexAdjustment(contract, schemaReady);
+    else if (this.view === 'rent') body = this.renderRentChangeSection(contract, schemaReady);
+    else if (this.view === 'tenant') body = typeof contractCreateUiService !== 'undefined' ? contractCreateUiService.renderSection(objectId, contract.einheit_id) : '';
+    else if (this.view === 'history') body = this.renderRentHistory(history);
+    return `<section id="contract-task" class="contract-task contract-task-${this.view}" aria-labelledby="contract-task-title">
+        ${this.renderTaskHead(ctx)}
+        ${!schemaReady && this.view !== 'history' && this.view !== 'tenant' ? '<p class="contract-notice">Speichern ist noch nicht freigeschaltet: Die Vertrags-Erweiterung muss zuerst im Backend eingerichtet werden.</p>' : ''}
+        ${body}
+      </section>`;
+  },
+
+  renderEditForm(ctx) {
+    const { contract, schemaReady } = ctx;
+    const input = (name, label, type = 'text') => `<label>${label}<input id="contract-${name}" type="${type}" ${type === 'number' ? 'step="0.01" min="0"' : ''} value="${this.escape(contract[name] === undefined ? '' : contract[name])}"></label>`;
+    const select = (name, label, options) => `<label>${label}<select id="contract-${name}">${[''].concat(options).map(option => `<option value="${this.escape(option)}" ${contract[name] === option ? 'selected' : ''}>${this.escape(option || 'Nicht hinterlegt')}</option>`).join('')}</select></label>`;
+    const standardSeries = typeof vpiService !== 'undefined' ? vpiService.seriesLabel : 'VPI Deutschland 2020=100';
+    const deadlineType = contract.zahlungsziel_typ || 'WERKTAG';
+    const deadlineValue = contract.zahlungsziel_wert || (deadlineType === 'WERKTAG' ? 3 : 1);
+    return `<form id="contract-form" novalidate onsubmit="event.preventDefault(); contractUiService.save(false)">
         <div class="contract-fields">
           ${select('mietmodell', 'Mietmodell', ['Pauschal', 'Warmmiete', 'Kalt+NK'])}
           ${select('erhoehungs_typ', 'Erhöhungstyp', ['Normal', 'Staffel', 'Index'])}
@@ -671,7 +883,7 @@ const contractUiService = {
           ${input('vertrag_hinweis', 'Vertragliche Besonderheiten')}
         </div>
         <section id="contract-index-agreement" ${contract.erhoehungs_typ !== 'Index' ? 'hidden' : ''}>
-          <h3>Indexvereinbarung</h3>
+          <h4>Indexvereinbarung</h4>
           <p class="contract-field-note">Letzte Anpassung: ${contract.letzte_anpassung ? this.escape(this.startLabel({ start_datum: contract.letzte_anpassung })) : 'Keine dokumentiert'}</p>
           <div class="contract-fields">
             ${input('index_basis_monat', 'Bezugsmonat der bisherigen Miete', 'month')}
@@ -683,12 +895,17 @@ const contractUiService = {
           <p id="contract-index-basis-source" class="contract-field-note" aria-live="polite"></p>
         </section>
         <p>Gesamtmiete: <strong id="contract-total">${uiService.formatDashboardNumber(contract.soll_gesamt)} EUR</strong><span id="contract-nk-hint"></span></p>
-        ${this.tokenInput('contract-token', !schemaReady)}
         <button class="contract-button-primary" type="submit" ${!schemaReady ? 'disabled aria-describedby="contract-save-reason"' : ''}>Vertragsdaten speichern</button>
         ${!schemaReady ? '<p id="contract-save-reason" class="contract-field-note">Noch nicht eingerichtet – deshalb ist dieser Button deaktiviert.</p>' : ''}
-      </form>
-      <section id="contract-index-adjustment" class="contract-index" ${contract.erhoehungs_typ !== 'Index' ? 'hidden' : ''}>
-        <h3>Indexanpassung</h3>
+      </form>`;
+  },
+
+  renderIndexAdjustment(contract, schemaReady) {
+    const basis = contractService.blank(contract.index_basis_wert)
+      ? '<p class="contract-notice">Für diesen Vertrag ist noch keine Indexbasis hinterlegt. Bitte zuerst unter „Vertragsdaten bearbeiten“ die Indexvereinbarung eintragen.</p>'
+      : `<p class="contract-field-note">Bisherige Indexbasis: ${this.escape(contract.index_basis_monat || '–')} · Indexstand ${this.escape(contract.index_basis_wert)} · ${this.escape(contract.index_reihe || '')}</p>`;
+    return `<section id="contract-index-adjustment" class="contract-index">
+        ${basis}
         <div class="contract-fields">
           <label>Neuer Indexmonat<input id="contract-index_neu_monat" type="month"></label>
           <label>Neuer Indexstand<input id="contract-index_neu_wert" type="number" min="0" step="0.01"></label>
@@ -703,59 +920,91 @@ const contractUiService = {
         <label class="contract-checkbox"><input id="contract-textform_bestaetigt" type="checkbox"> Die Erklärung mit Indexänderung und Mietbetrag wurde dem Mieter in Textform zugestellt.</label>
         <label class="contract-checkbox"><input id="contract-bestaetigt" type="checkbox"> Ich bestätige die Übernahme der neuen Miete ab dem angegebenen Wirksamkeitsdatum.</label>
         <p class="contract-field-note">Das Anhaken allein ändert keine Miete. Erst der folgende Button übernimmt und dokumentiert die Anpassung.</p>
-        ${this.tokenInput('contract-index-token', !schemaReady)}
         <button class="contract-button-primary" type="button" onclick="contractUiService.save(true)" ${!schemaReady ? 'disabled' : ''}>Dokumentierte Anpassung übernehmen</button>
-      </section>
-      ${this.renderRentChangeSection(contract, schemaReady)}
+      </section>`;
+  },
+
+  renderInner() {
+    this.renderVersion++;
+    const output = document.getElementById('contracts-output');
+    const contracts = (dataService.state.vertraege || []).filter(row => row.vertrag_id !== '' && row.vertrag_id != null && row.einheit_id);
+    if (!contracts.length) {
+      output.innerHTML = '<p>Vertragsdaten noch nicht geladen. Bitte nach dem Laden erneut öffnen.</p>';
+      return;
+    }
+    const contract = this.current() || contracts.find(row => this.objectId(row) === 'Ra-HS-29') || contracts[0];
+    this.selectedId = String(contract.vertrag_id);
+    if (!this.view || (this.view !== 'card' && !this.taskAvailable(this.view, contract))) this.view = 'card';
+    const objectId = this.objectId(contract);
+    const objectContracts = contracts.filter(row => this.objectId(row) === objectId);
+    const ctx = {
+      contract, contracts, objectId,
+      tenant: this.tenantLabel(contract),
+      objectIds: [...new Set(contracts.map(row => this.objectId(row)))],
+      objectContracts,
+      unitIds: [...new Set(objectContracts.map(row => String(row.einheit_id)))],
+      unitContracts: objectContracts.filter(row => String(row.einheit_id) === String(contract.einheit_id)),
+      history: (dataService.state.mietanpassungen || []).filter(row => String(row.vertrag_id) === this.selectedId),
+      schemaReady: contractService.fields.every(field => Object.prototype.hasOwnProperty.call(contract, field)),
+      rentIncreaseOverview: ''
+    };
+    this.loadedSnapshot = contractService.snapshot(contract);
+    if (this.view === 'card') ctx.rentIncreaseOverview = this.renderRentIncreaseOverview(objectContracts);
+    output.innerHTML = `
+      ${this.view === 'card' ? this.renderCard(ctx) : this.renderTask(ctx)}
       <div class="contract-status-box">
         <p id="contract-message" class="contract-status" role="status" onclick="this.textContent=''"></p>
         <button type="button" class="contract-status-close" aria-label="Meldung schließen" onclick="document.getElementById('contract-message').textContent=''">✕</button>
-      </div>
-      ${this.renderRentHistory(history)}`;
+      </div>`;
+    if (this.view === 'card' && typeof searchSelect !== 'undefined') searchSelect.attach('contract-search');
+    if (this.view === 'edit') this.afterEditRender(contract);
+    if (this.view === 'index') this.afterIndexRender();
+    if (this.view === 'rent') this.afterRentChangeRender();
+    if (this.view === 'tenant' && typeof contractCreateUiService !== 'undefined') contractCreateUiService.afterRender();
+  },
+
+  afterEditRender(contract) {
     ['soll_kaltmiete', 'soll_nebenkosten', 'nk_betriebskosten', 'nk_heizung_warmwasser'].forEach(name => {
       this.field(name).addEventListener('input', () => this.updateTotals());
     });
     this.updateTotals();
     this.field('erhoehungs_typ').addEventListener('change', () => this.updateIndexVisibility());
-    if (typeof searchSelect !== 'undefined') searchSelect.attach('contract-search');
     this.field('zahlungsziel_typ').addEventListener('change', () => this.updateDeadlineField());
-    ['basis', 'neu'].forEach(kind => {
-      const monthField = kind === 'basis' ? 'index_basis_monat' : 'index_neu_monat';
-      const valueField = kind === 'basis' ? 'index_basis_wert' : 'index_neu_wert';
-      this.field(monthField).addEventListener('change', () => {
-        this.field(valueField).value = '';
-        this.loadIndexValue(kind, true);
-      });
-      this.field(valueField).addEventListener('input', () => {
-        this.indexRequests[kind] = (this.indexRequests[kind] || 0) + 1;
-        document.getElementById('contract-index-' + kind + '-source').textContent = 'Manuell eingetragener Wert – bitte gegen die Quelle prüfen.';
-      });
+    this.field('index_basis_monat').addEventListener('change', () => {
+      this.field('index_basis_wert').value = '';
+      this.loadIndexValue('basis', true);
+    });
+    this.field('index_basis_wert').addEventListener('input', () => {
+      this.indexRequests.basis = (this.indexRequests.basis || 0) + 1;
+      document.getElementById('contract-index-basis-source').textContent = 'Manuell eingetragener Wert – bitte gegen die Quelle prüfen.';
     });
     if (contract.index_basis_wert !== '' && contract.index_basis_wert != null) {
       this.field('index_basis_monat').readOnly = true;
       this.field('index_basis_wert').readOnly = true;
     }
     if (contract.erhoehungs_typ === 'Index') this.initializeIndexBasis();
-    this.afterRentChangeRender();
-    this.attachTokenFields();
-    const indexToken = this.tokenField('index');
-    if (indexToken && typeof indexToken.addEventListener === 'function') {
-      indexToken.addEventListener('keydown', event => {
-        if (event.key === 'Enter') { event.preventDefault(); this.save(true); }
-      });
-    }
-    if (typeof contractCreateUiService !== 'undefined') contractCreateUiService.afterRender();
+  },
+
+  afterIndexRender() {
+    this.field('index_neu_monat').addEventListener('change', () => {
+      this.field('index_neu_wert').value = '';
+      this.loadIndexValue('neu', true);
+    });
+    this.field('index_neu_wert').addEventListener('input', () => {
+      this.indexRequests.neu = (this.indexRequests.neu || 0) + 1;
+      document.getElementById('contract-index-neu-source').textContent = 'Manuell eingetragener Wert – bitte gegen die Quelle prüfen.';
+    });
   },
 
   updateIndexVisibility() {
     const hidden = this.field('erhoehungs_typ').value !== 'Index';
-    document.getElementById('contract-index-agreement').hidden = hidden;
-    document.getElementById('contract-index-adjustment').hidden = hidden;
+    const agreement = document.getElementById('contract-index-agreement');
+    if (agreement) agreement.hidden = hidden;
     if (!hidden) this.initializeIndexBasis();
   },
 
   initializeIndexBasis() {
-    if (typeof vpiService === 'undefined') return;
+    if (typeof vpiService === 'undefined' || !this.field('index_reihe')) return;
     if (!this.field('index_reihe').value) this.field('index_reihe').value = vpiService.seriesLabel;
     if (!this.field('index_basis_monat').value && !this.field('index_basis_wert').value && !this.current().letzte_anpassung && this.current().start_datum) {
       try { this.field('index_basis_monat').value = contractService.iso(contractService.date(this.current().start_datum)).slice(0, 7); }
@@ -778,7 +1027,8 @@ const contractUiService = {
     const stillCurrent = () => this.renderVersion === version && this.indexRequests[kind] === request &&
       this.field(monthField).value === month && this.field(valueField).value === originalValue;
     try {
-      if (this.field('index_reihe').value !== vpiService.seriesLabel) throw new Error('Automatischer Abruf ist nur für VPI Deutschland 2020=100 verfügbar.');
+      const series = this.field('index_reihe') ? this.field('index_reihe').value : this.current().index_reihe;
+      if (series && series !== vpiService.seriesLabel) throw new Error('Automatischer Abruf ist nur für VPI Deutschland 2020=100 verfügbar.');
       if (kind === 'basis' && this.current().index_basis_wert !== '' && this.current().index_basis_wert != null) {
         throw new Error('Die gespeicherte Indexbasis bleibt erhalten. Eine Änderung benötigt eine dokumentierte Anpassung.');
       }
@@ -786,6 +1036,8 @@ const contractUiService = {
       const result = await vpiService.load(month);
       if (!stillCurrent()) return;
       this.field(valueField).value = String(result.value);
+      // Automatisch nachgeladener Wert ist keine Eingabe: zählt nicht als „ungespeichert“.
+      if (!replace && this.view !== 'card' && this.taskSnapshot !== null) this.taskSnapshot = this.formState();
       status.innerHTML = `Quelle: <a href="${this.escape(result.source)}" target="_blank" rel="noopener noreferrer">Bundesbank · Destatis-Daten · ${this.escape(result.month)}</a>`;
     } catch (error) {
       if (stillCurrent()) status.textContent = error.name === 'AbortError' ? 'Indexabruf hat zu lange gedauert. Bitte erneut versuchen.' : error.message;
@@ -815,8 +1067,10 @@ const contractUiService = {
   preview() {
     try {
       const draft = { ...this.current() };
+      // Die Indexanpassung ist eine eigene Ansicht: Werte der Vereinbarung kommen dann aus dem Vertrag.
       ['erhoehungs_typ', 'soll_kaltmiete', 'soll_nebenkosten', 'index_basis_monat', 'index_basis_wert', 'index_reihe'].forEach(key => {
-        draft[key] = this.field(key).value;
+        const element = this.field(key);
+        if (element) draft[key] = element.value;
       });
       const input = { ...this.indexInput(), index_reihe: draft.index_reihe };
       const result = contractService.previewIndex(draft, input, this.unit(this.current()));
@@ -849,13 +1103,9 @@ const contractUiService = {
       if (!this.reportInvalid(this.saveProblems(isIndex))) return;
       if (isIndex) contractService.prepareIndex(current, data, this.unit(current));
       else contractService.preparePatch(current, data);
-      const pendingKey = this.writeKey(isIndex ? 'index' : 'contract');
+      const pendingKey = this.writeKey();
       const token = typeof pendingKey === 'string' ? pendingKey : await pendingKey;
-      if (!token) {
-        if (!this.hasDeviceUnlock()) throw new Error('Schreibfreigabe fehlt.');
-        this.notUnlockedMessage();
-        return;
-      }
+      if (!token) { this.notUnlockedMessage(); return; }
       this.busy = true;
       this.message('Wird gespeichert ...', 'info');
       const result = await cloudService.saveContract({ typ: isIndex ? 'INDEX_ANWENDEN' : 'VERTRAG_AKTUALISIEREN',
@@ -866,11 +1116,13 @@ const contractUiService = {
         if (String(row.vertrag_id) === String(current.vertrag_id)) row.soll_gesamt = result.vertrag.soll_gesamt;
       });
       dataService.state.mietanpassungen.push(result.anpassung);
-      this.render();
-      this.message(result.view_warning ? '✓ Gespeichert. Mieteransicht konnte noch nicht aktualisiert werden.' : '✓ Gespeichert und im Verlauf dokumentiert.', 'success');
+      const done = isIndex ? 'Indexanpassung' : 'Vertragsdaten';
+      this.finishTask(result.view_warning
+        ? `✓ ${done} gespeichert. Mieteransicht konnte noch nicht aktualisiert werden.`
+        : `✓ ${done} gespeichert und im Verlauf dokumentiert.`);
     } catch (error) {
       if (this.keyRejected(error)) return;
-      const fieldShown = formFeedback.fromError(error, field => field === 'token' ? this.tokenField(isIndex ? 'index' : 'contract') : this.fieldForError(field));
+      const fieldShown = formFeedback.fromError(error, field => this.fieldForError(field));
       this.message(error.message, 'error', { fieldShown });
     }
     finally { this.busy = false; }
@@ -883,13 +1135,13 @@ const contractUiService = {
     const field = (name, label) => `<label>${label}<input id="contract-${name}" type="text" inputmode="decimal" readonly aria-describedby="contract-rent-readonly-note" value="${this.escape(contract[name] === undefined ? '' : contract[name])}"></label>`;
     return `${field('soll_kaltmiete', 'Nettokaltmiete (EUR)')}
           ${field('soll_nebenkosten', 'Nebenkosten gesamt (EUR)')}
-          <p id="contract-rent-readonly-note" class="contract-field-note">Nettokaltmiete und Nebenkosten ändern sich nur über „Miete ändern“ weiter unten, mit Datum „gilt ab“ oder als Korrektur.</p>`;
+          <p id="contract-rent-readonly-note" class="contract-field-note">Nettokaltmiete und Nebenkosten ändern sich nur über „Miete oder Nebenkosten ändern“ auf der Vertragsseite, mit Datum „gilt ab“ oder als Korrektur.</p>`;
   },
 
   rentField(name) { return document.getElementById('rent-' + name); },
 
-  /** Feld zu einem Fehler aus „Miete ändern“: Zugangsschlüssel des Bereichs, sonst rent-*. */
-  rentFieldForError(field) { return field === 'token' ? this.tokenField('rent') : this.rentField(field); },
+  /** Feld zu einem Fehler aus „Miete ändern“ (rent-*). */
+  rentFieldForError(field) { return this.rentField(field); },
 
   rentChangeMode() {
     const checked = typeof document.querySelector === 'function' ? document.querySelector('input[name="rent-change-mode"]:checked') : null;
@@ -902,8 +1154,9 @@ const contractUiService = {
     const stage = contractService.currentRentStage(contract, dataService.state.mietanpassungen || []);
     const stageLabel = stage ? 'seit ' + contractService.german(stage.date) : 'seit Mietbeginn';
     const value = name => this.escape(contract[name] === undefined ? '' : contract[name]);
-    return `<section id="contract-rent-change" class="contract-rent-change" aria-labelledby="contract-rent-change-title">
-        <h3 id="contract-rent-change-title">Miete oder Nebenkosten ändern</h3>
+    // Indexmiete: Die Kaltmiete ändert sich nur über die Indexanpassung (Backend prüft das ebenso).
+    const indexRent = contract.erhoehungs_typ === 'Index';
+    return `<section id="contract-rent-change" class="contract-rent-change">
         <form id="rent-change-form" novalidate onsubmit="event.preventDefault(); contractUiService.saveRentChange()">
           <fieldset class="rent-change-mode">
             <legend>Art der Änderung</legend>
@@ -912,7 +1165,7 @@ const contractUiService = {
           </fieldset>
           <p id="rent-change-mode-note" class="contract-field-note"></p>
           <div class="contract-fields">
-            <label>Nettokaltmiete (EUR)<input id="rent-soll_kaltmiete" type="number" min="0" step="0.01" value="${value('soll_kaltmiete')}"></label>
+            <label>Nettokaltmiete (EUR)<input id="rent-soll_kaltmiete" type="number" min="0" step="0.01" value="${value('soll_kaltmiete')}"${indexRent ? ' data-index-locked aria-describedby="rent-kalt-index-note"' : ''}>${indexRent ? '<span id="rent-kalt-index-note" class="contract-field-note" data-rent-mode="NEU">Bei einer Indexmiete ändert sich die Nettokaltmiete nur über „Indexanpassung“. Hier lassen sich die Nebenkosten ändern.</span>' : ''}</label>
             <label>Nebenkosten gesamt (EUR)<input id="rent-soll_nebenkosten" type="number" min="0" step="0.01" value="${value('soll_nebenkosten')}"></label>
             <label data-rent-mode="NEU">Gilt ab<input id="rent-wirksam_ab" type="date" value="${this.escape(contractService.nextMonthStart())}"></label>
             <label data-rent-mode="NEU">Erhöhungsschreiben (HTTPS-Link, optional)<input id="rent-erklaerung_url" type="url" placeholder="https://"></label>
@@ -922,7 +1175,6 @@ const contractUiService = {
           <p class="contract-field-note">Geltende Miete ${this.escape(stageLabel)}: ${this.escape(this.euro(contract.soll_kaltmiete))} kalt + ${this.escape(this.euro(contract.soll_nebenkosten))} Nebenkosten.</p>
           <p id="rent-change-preview" class="rent-change-preview" aria-live="polite"></p>
           <label id="rent-rueckwirkend-row" class="contract-checkbox" hidden><input id="rent-rueckwirkend_bestaetigt" type="checkbox"> Ich habe die Auswirkung auf die vergangenen Monate geprüft und bestätige die rückwirkende Änderung.</label>
-          ${this.tokenInput('rent-token', !schemaReady)}
           <button class="contract-button-primary" type="submit" ${!schemaReady ? 'disabled' : ''}>Änderung speichern</button>
         </form>
       </section>`;
@@ -938,8 +1190,20 @@ const contractUiService = {
     this.updateRentChangeMode();
   },
 
+  /** Indexmiete: Kaltmiete bei „Neue Miete ab“ gesperrt und auf dem geltenden Wert; Korrektur bleibt möglich. */
+  isIndexRentLocked(mode = this.rentChangeMode()) {
+    const contract = this.current();
+    return Boolean(contract && contract.erhoehungs_typ === 'Index' && mode !== 'KORREKTUR');
+  },
+
   updateRentChangeMode() {
     const mode = this.rentChangeMode();
+    const cold = this.rentField('soll_kaltmiete');
+    if (cold && this.current() && this.current().erhoehungs_typ === 'Index') {
+      const locked = this.isIndexRentLocked(mode);
+      cold.readOnly = locked;
+      if (locked) cold.value = String(this.current().soll_kaltmiete ?? '');
+    }
     if (typeof document.querySelectorAll === 'function') {
       document.querySelectorAll('[data-rent-mode]').forEach(element => { element.hidden = element.dataset.rentMode !== mode; });
     }
@@ -961,6 +1225,7 @@ const contractUiService = {
     const value = name => (this.rentField(name) || {}).value || '';
     const mode = this.rentChangeMode();
     const input = { aktion: mode, soll_kaltmiete: value('soll_kaltmiete'), soll_nebenkosten: value('soll_nebenkosten'), grund: value('grund') };
+    if (this.isIndexRentLocked(mode)) input.soll_kaltmiete = String(this.current().soll_kaltmiete ?? '');
     if (mode !== 'KORREKTUR') {
       input.wirksam_ab = value('wirksam_ab');
       input.erklaerung_url = value('erklaerung_url');
@@ -1048,21 +1313,15 @@ const contractUiService = {
       this.updateRentChangePreview();
       if (data.aktion === 'KORREKTUR') contractService.prepareRentCorrection(current, data, dataService.state.mietanpassungen || []);
       else contractService.prepareRentChange(current, data, dataService.state.mietanpassungen || []);
-      const pendingKey = this.writeKey('rent');
+      const pendingKey = this.writeKey();
       const token = typeof pendingKey === 'string' ? pendingKey : await pendingKey;
-      if (!token) {
-        if (this.hasDeviceUnlock()) { this.notUnlockedMessage(); return; }
-        this.reportInvalid([{ element: this.tokenField('rent'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
-          message: 'Bitte den Zugangsschlüssel direkt über „Änderung speichern“ eingeben.' }]);
-        return;
-      }
+      if (!token) { this.notUnlockedMessage(); return; }
       this.busy = true;
       this.message('Wird gespeichert ...', 'info');
       const result = await cloudService.saveRentChange({ typ: 'MIETE_AENDERN', vertrag_id: current.vertrag_id,
         erwarteter_stand: this.loadedSnapshot, data, token });
       this.applyRentChangeResult(current.vertrag_id, result);
-      this.render();
-      this.message((result.message ? '✓ ' + result.message : '✓ Gespeichert.') + (result.view_warning ? ' Mieteransicht konnte noch nicht aktualisiert werden.' : ''), 'success');
+      this.finishTask((result.message ? '✓ ' + result.message : '✓ Gespeichert.') + (result.view_warning ? ' Mieteransicht konnte noch nicht aktualisiert werden.' : ''));
     } catch (error) {
       if (this.keyRejected(error)) return;
       const fieldShown = formFeedback.fromError(error, resolve);
@@ -1092,14 +1351,9 @@ const contractUiService = {
     const current = this.current();
     const row = (dataService.state.mietanpassungen || []).find(item => String(item.anpassung_id) === String(id));
     if (!row) return;
-    const pendingKey = this.writeKey('rent');
+    const pendingKey = this.writeKey();
     const token = typeof pendingKey === 'string' ? pendingKey : await pendingKey;
-    if (!token) {
-      if (this.hasDeviceUnlock()) { this.notUnlockedMessage(); return; }
-      this.reportInvalid([{ element: this.tokenField('rent'), text: 'Zugangsschlüssel eingeben, um zu stornieren.',
-        message: 'Bitte den Zugangsschlüssel im Bereich „Miete oder Nebenkosten ändern“ eingeben.' }]);
-      return;
-    }
+    if (!token) { this.notUnlockedMessage(); return; }
     try {
       this.busy = true;
       this.message('Wird storniert ...', 'info');
@@ -1117,7 +1371,7 @@ const contractUiService = {
 
   /** Verlauf: Status, „gilt ab“, Nachweis; geplante Änderungen mit „Stornieren“. */
   renderRentHistory(history) {
-    if (!history.length) return '<section><h3>Änderungsverlauf</h3><p>Noch keine dokumentierten Änderungen.</p></section>';
+    if (!history.length) return '<section class="rent-history"><p>Noch keine dokumentierten Änderungen.</p></section>';
     const today = contractService.iso(contractService.date(new Date()));
     const statusLabels = { GEPLANT: 'geplant', WIRKSAM: 'wirksam', STORNIERT: 'storniert' };
     const sorted = history.slice().sort((a, b) => String(b.erfasst_am || '').localeCompare(String(a.erfasst_am || '')));
@@ -1141,7 +1395,7 @@ const contractUiService = {
       const reasonNote = art !== 'KORREKTUR' && String(row.grund || '').trim() ? `<p>Grund: ${this.escape(row.grund)}</p>` : '';
       const corrected = art === 'KORREKTUR' ? `<p>Grund: ${this.escape(row.grund || '–')} · gilt wie die korrigierte Stufe ${row.wirksam_ab ? 'ab ' + this.escape(sheetDates.display(row.wirksam_ab, 'date')) : 'seit Mietbeginn'}</p>` : '';
       const dueNote = due ? '<p class="contract-notice">Der Stichtag ist erreicht, die Änderung wurde aber noch nicht übernommen. Die tägliche Übernahme holt das nach; bitte sonst den Administrator informieren.</p>' : '';
-      const cancel = status === 'GEPLANT'
+      const cancel = status === 'GEPLANT' && this.canWrite()
         ? `<div class="rent-cancel">
             <button type="button" class="contract-button-tertiary rent-cancel-ask" onclick="contractUiService.toggleRentCancel(this, true)">Stornieren</button>
             <div class="rent-cancel-confirm" role="group" aria-label="Stornieren bestätigen" hidden>
@@ -1152,6 +1406,6 @@ const contractUiService = {
           </div>` : '';
       return `<details${status === 'GEPLANT' ? ' open' : ''}><summary>${this.escape(contractService.rentArtLabel(art))} · ${art === 'KORREKTUR' ? 'erfasst ' + this.escape(sheetDates.display(row.erfasst_am, 'timestamp')) : 'gilt ab ' + this.escape(date)} ${badges}</summary><p>Nettokaltmiete: ${this.escape(before.soll_kaltmiete)} → ${this.escape(after.soll_kaltmiete)} EUR</p><p>Nebenkosten: ${this.escape(before.soll_nebenkosten)} → ${this.escape(after.soll_nebenkosten)} EUR · Gesamt: ${this.escape(after.soll_gesamt)} EUR</p>${corrected}${reasonNote}${link}${dueNote}${cancel}</details>`;
     });
-    return `<section><h3>Änderungsverlauf</h3>${items.join('')}</section>`;
+    return `<section class="rent-history">${items.join('')}</section>`;
   }
 };

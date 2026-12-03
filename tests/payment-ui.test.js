@@ -48,6 +48,22 @@ describe('paymentUiService Standardjahr', () => {
     }
   });
 
+  it('bietet immer das Folgejahr an (Vorauszahlungen, Änderungen zum Jahreswechsel), öffnet aber im aktuellen', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-03T12:00:00Z'));
+    try {
+      const service = loadPaymentService(baseState({
+        vertraege: [{ vertrag_id: 'V1', einheit_id: 'O1_WE_01', hauptperson_id: 'P1', aktiv: true, soll_gesamt: 650,
+          start_datum: '2025-01-01', end_datum: '' }]
+      }));
+      const years = service.getYears();
+      expect(years).toEqual(['2027', '2026', '2025']);
+      expect(service.defaultYear(years)).toBe('2026');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('nimmt das neueste Jahr, falls das aktuelle nicht in der Liste steht', () => {
     const service = loadPaymentService(baseState());
     expect(service.defaultYear(['2024', '2023'])).toBe('2024');

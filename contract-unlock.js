@@ -41,7 +41,12 @@ const contractUnlock = {
   /** Rolle aus den Fähigkeiten des Backends: nur mit Vertragsrechten erscheint das Schloss. */
   setAllowed(allowed) {
     this.allowed = allowed === true;
+    this.known = true;
     this.render();
+    // Rechte kommen oft erst nach den Stammdaten: sichtbare Vertragsseite neu zeichnen, damit
+    // keine Knöpfe stehen bleiben, die dieses Gerät nicht benutzen darf (offene Eingaben bleiben).
+    if (typeof contractUiService !== 'undefined' && contractUiService && typeof contractUiService.sectionVisible === 'function'
+      && contractUiService.sectionVisible()) contractUiService.refresh();
   },
 
   notify(text, kind) {

@@ -227,11 +227,11 @@ Aufgabenansicht höchstens einer bis zwei.
 | Wofür gilt sie? | Nur Vertragsänderungen (alles mit Vertragsschlüssel). Zahlungen und Zähler brauchen nur den Geräteschlüssel. |
 | Wie lange? | Dauerhaft auf diesem Gerät, bis „Sperren“ gewählt wird oder das Backend den Schlüssel ablehnt. Mit Face ID (Stufe 2) wird zusätzlich vor jeder Vertragsänderung nach Face ID gefragt, höchstens alle 10 min. |
 | Objektwechsel, App im Hintergrund? | Ändert nichts (ein Schlüssel für alle Häuser). Mit Face ID: nach Rückkehr aus dem Hintergrund nach mehr als 10 min neu fragen. |
-| Sichtbar? | Im Kopf ein kleines Schloss mit Text „Bearbeiten freigeschaltet“ bzw. „Bearbeiten gesperrt“; Tipp darauf öffnet Freischalten/Sperren. |
-| Sperren? | Eigener Knopf „Bearbeiten sperren“ im ⓘ-Bereich und hinter dem Schloss. |
+| Sichtbar? | Im Kopf ein kleines Schloss mit Text „Vertragsänderungen freigeschaltet“ bzw. „Vertragsänderungen gesperrt“ (umgesetzt in UX-6a); Tipp darauf öffnet Freischalten/Sperren. |
+| Sperren? | Eigener Knopf „Vertragsänderungen sperren“ im ⓘ-Bereich und hinter dem Schloss. |
 | Falscher oder abgelaufener Schlüssel? | Die gespeicherte Freischaltung wird gelöscht, die Eingaben im Formular bleiben, Meldung „Die Freischaltung ist nicht mehr gültig. Bitte neu freischalten.“ mit Knopf. |
 
-Das Wort „Token“ erscheint nirgends in der Oberfläche; es heißt „Bearbeiten freischalten“.
+Das Wort „Token“ erscheint nirgends in der Oberfläche; es heißt „Vertragsänderungen freischalten“. Der Name sagt bewusst, wofür die Freischaltung gilt: Zahlungen, Kosten und Zähler brauchen sie nicht.
 
 ### 4.8 Technische Leitplanken für Handy und iPad
 
@@ -286,7 +286,7 @@ umgestellte Bereich im Browser durchgeklickt.
 | --- | --- | --- |
 | **UX-4 Keine Browser-Dialoge** ✅ | Baustein `pageDialog` (`notify`, `confirm`, `ask`, `choose`); alle 21 Aufrufe umgestellt; Test gegen `alert/confirm/prompt` | erledigt (mittel), PR #85; echter Konflikt und defekte Warteschlange noch auf TEST zu prüfen |
 | **UX-5 Kopf und Lesbarkeit** | Kopfbereich entschlacken (4.6), Klickflächen (Grundsatz 4), Schalter „Große Schrift“ im ⓘ-Bereich, Ansicht für iPad (768/1024 px), Leitplanken 4.8 | klein–mittel, nur Frontend |
-| **UX-6 Vertragsseite neu** | Vertragskarte + Aufgabenansichten (4.3), Verlauf als eigene Ansicht, Vertragsschlüssel einmal je Gerät (4.7); Face ID als eigener kleiner Schritt danach | mittel–groß, nur Frontend |
+| **UX-6 Vertragsseite neu** | Vertragskarte + Aufgabenansichten (4.3), Verlauf als eigene Ansicht, Vertragsschlüssel einmal je Gerät (4.7); Face ID als eigener kleiner Schritt danach | mittel–groß, nur Frontend. UX-6a (Freischaltung) und UX-6b (Karte, Aufgabenansichten, Verlauf) umgesetzt; Face ID offen |
 | **UX-7 Startseite** | „Was ist zu tun?“ (4.2) und neue Navigation (4.1) | mittel, Frontend; evtl. ein Lese-View im Backend |
 | danach | Roadmap-Pakete aus Abschnitt 6 im neuen Rahmen | – |
 

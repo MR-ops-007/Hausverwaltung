@@ -126,9 +126,9 @@ describe('Vertragsformulare mit Freischaltung', () => {
     return { ui, save, storage, dialog, fields, unlock };
   }
 
-  it('zeigt keine Schlüsselfelder mehr an den Formularen', () => {
-    const { ui } = setup();
-    expect(ui.tokenInput('contract-token', false)).toBe('');
+  it('zeigt keine Schlüsselfelder mehr an den Formularen (UX-6b: alter Pfad entfernt)', () => {
+    const source = read('contract-ui.js') + read('contract-create-ui.js');
+    expect(source).not.toMatch(/tokenInput|tokenField|data-contract-token|contract-token|rent-token/);
   });
 
   it('speichert mit dem gespeicherten Schlüssel, ohne nachzufragen', async () => {
@@ -136,7 +136,7 @@ describe('Vertragsformulare mit Freischaltung', () => {
     await ui.save(false);
     expect(dialog.asks).toEqual([]);
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ typ: 'VERTRAG_AKTUALISIEREN', token: 'geheim' }));
-    expect(fields['contract-message'].textContent).toMatch(/Gespeichert/);
+    expect(fields['contract-message'].textContent).toMatch(/Vertragsdaten gespeichert/);
   });
 
   it('fragt beim ersten Speichern einmal nach und speichert danach direkt', async () => {

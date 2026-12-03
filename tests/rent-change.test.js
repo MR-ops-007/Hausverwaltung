@@ -529,17 +529,14 @@ describe('Frontend „Miete ändern“', () => {
     expect(read('contract-ui.js')).toContain('Miete oder Nebenkosten ändern');
   });
 
-  it('Schlüsselfeld steht in jedem Speicherbereich; Enter speichert den eigenen Bereich', () => {
+  it('kein Schlüsselfeld mehr in den Speicherbereichen; der Schlüssel kommt aus der Freischaltung (UX-6b)', () => {
     const source = read('contract-ui.js');
     const rentForm = source.slice(source.indexOf('<form id="rent-change-form"'), source.indexOf('</form>', source.indexOf('<form id="rent-change-form"')));
-    expect(rentForm).toContain("this.tokenInput('rent-token'");
+    expect(rentForm).not.toMatch(/token/i);
     const contractForm = source.slice(source.indexOf('<form id="contract-form"'), source.indexOf('</form>', source.indexOf('<form id="contract-form"')));
-    expect(contractForm).toContain("this.tokenInput('contract-token'");
-    expect(contractForm).not.toContain('rent-token');
-    expect(source).toMatch(/tokenInput\('contract-index-token'[^\n]*\n\s*<button[^>]*contractUiService\.save\(true\)/);
-    expect(source).toMatch(/indexToken\.addEventListener\('keydown'[\s\S]{0,120}this\.save\(true\)/);
+    expect(contractForm).not.toMatch(/token/i);
+    expect(source.match(/const pendingKey = this\.writeKey\(\);/g)).toHaveLength(3);
     expect(source).not.toContain('Administratorzugang');
-    expect(read('contract-create-ui.js')).toMatch(/id="contract-create-token"[^>]*data-contract-token/);
   });
 
   function viewHarness() {
@@ -572,20 +569,6 @@ describe('Frontend „Miete ändern“', () => {
     expect(ui.captureView()).toBeNull();
   });
 
-  it('Zugangsschlüssel bleibt beim Neuaufbau erhalten und gilt für alle Bereiche', () => {
-    const { ui, els, make } = viewHarness();
-    els['contract-token'] = Object.assign(make('contract-token'), { token: true });
-    els['rent-token'] = Object.assign(make('rent-token'), { token: true });
-    ui.attachTokenFields();
-    els['rent-token'].value = 'geheim';
-    els['rent-token'].listeners.input.forEach(fn => fn());
-    expect(ui.writeToken).toBe('geheim');
-    els['contract-token'] = Object.assign(make('contract-token'), { token: true });
-    els['rent-token'] = Object.assign(make('rent-token'), { token: true });
-    ui.attachTokenFields();
-    expect(ui.tokenValue('rent')).toBe('geheim');
-    expect(ui.tokenValue('contract')).toBe('geheim');
-  });
 
   it('Fehlermeldung mit Feldbezug verschwindet nach 10 s, Escape schließt jede Meldung', () => {
     vi.useFakeTimers();
@@ -628,11 +611,12 @@ describe('Frontend „Miete ändern“', () => {
     const button = { closest: () => box };
     const row = { anpassung_id: 'A1', vertrag_id: 'V1', status: 'GEPLANT', wirksam_ab: '2099-01-01' };
     const saveRentChange = vi.fn().mockResolvedValue({ message: 'Storniert.', mietanpassungen: [] });
-    const els = { 'rent-token': { value: 'geheim' }, 'contract-message': { textContent: '', setAttribute() {} } };
+    const els = { 'contract-message': { textContent: '', setAttribute() {} } };
     const document = { getElementById: id => els[id] || null };
-    const ui = new Function('dataService', 'contractService', 'uiService', 'document', 'cloudService', 'confirm',
+    const contractUnlock = { get: () => 'geheim', unlock: vi.fn(), forget: vi.fn() };
+    const ui = new Function('dataService', 'contractService', 'uiService', 'document', 'cloudService', 'confirm', 'contractUnlock',
       `${read('form-feedback.js')};${read('contract-ui.js')};return contractUiService;`)(
-      { state: { vertraege: [{ ...base }], mietanpassungen: [row] } }, service, {}, document, { saveRentChange }, () => false);
+      { state: { vertraege: [{ ...base }], mietanpassungen: [row] } }, service, {}, document, { saveRentChange }, () => false, contractUnlock);
     ui.selectedId = 'V1';
     ui.render = vi.fn();
     ui.applyRentChangeResult = vi.fn();

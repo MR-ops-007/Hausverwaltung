@@ -77,7 +77,7 @@ describe('GitHub-Pages-Build', () => {
 
     expect(fullDataIndex).toBeGreaterThan(-1);
     expect(refreshCallIndex).toBeGreaterThan(fullDataIndex);
-    expect(helper).toContain('contractUiService.render()');
+    expect(helper).toContain('contractUiService.refresh()');
     expect(helper).toContain('paymentUiService.render()');
     expect(index).toContain('FULL_DATA_EMPTY');
     expect(index).toContain('dataService.state.fullDataError = true');
