@@ -82,7 +82,7 @@ Vorschlag (vier große Knöpfe, unten fixiert auf dem iPhone, oben am Desktop):
 | Knopf | Inhalt |
 | --- | --- |
 | **Start** | „Was ist zu tun?“ (siehe 4.2) |
-| **Zähler** | Ablesen und Verbrauch (Verbrauch wird ein Unterpunkt: „Verlauf ansehen“) |
+| **Zähler** | Ablesen und Verbrauch (Verbrauch wird ein Unterpunkt: „Verbrauch anzeigen“) |
 | **Mieter** | Mieter und Verträge eines Hauses (siehe 4.3) |
 | **Geld** | Mieteingänge, Saldo, Kaution, Kontoauszug |
 
@@ -278,7 +278,7 @@ umgestellte Bereich im Browser durchgeklickt.
 | **Leerstand im Backend** | Startseite, Mieter | „Bewusst leer bis …“ geräteübergreifend; Karte verschwindet für alle. |
 | **Rollenmodell** | Navigation | Rolle `erfassen` (iPad) sieht Start, Geld und Zähler; Vertragsänderungen nur `admin`. |
 | **P1.2b Geräte-Abnahme** | – | Schlüssel bleibt auf iPhone und iPad erhalten; Abnahme mit beiden Nutzern auf ihren Geräten. |
-| **P3 Heizöl / P4 Soll-Ist** | Zähler → „Verlauf ansehen“ | Schätzungen sichtbar als Schätzung (gestrichelt, Wort „geschätzt“). |
+| **P3 Heizöl / P4 Soll-Ist** | Zähler → „Verbrauch anzeigen“ | Schätzungen sichtbar als Schätzung (gestrichelt, Wort „geschätzt“). |
 
 ## 7. Umsetzung in Paketen (Vorschlag)
 

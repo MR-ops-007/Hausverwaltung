@@ -198,7 +198,7 @@ describe('Navigation (UX-7a)', () => {
 
   it('führt Verbrauch als Unterpunkt von Zähler', () => {
     expect(html).toMatch(/<div id="meter-subnav"[^>]*hidden>/);
-    expect(html).toContain('>Verlauf ansehen</button>');
+    expect(html).toContain('>Verbrauch anzeigen</button>');
   });
 
   it('wird mit ausgeliefert', () => {
