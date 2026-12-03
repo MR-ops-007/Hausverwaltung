@@ -89,6 +89,24 @@ describe('Vertragsseite (UX-6b)', () => {
     expect(html()).not.toContain('Stornieren');
   });
 
+  it('Rechte kommen nach der Karte: setAllowed(false) zeichnet neu, nur der Verlauf bleibt', () => {
+    const unlock = { known: false, allowed: false };
+    const { ui, html, elements } = setup({ unlock });
+    elements['contracts-section'] = { style: { display: 'block' } };
+    ui.render();
+    expect(html()).toContain('data-task="rent"');
+    // contract-unlock.js mit derselben Vertragsseite: setAllowed(false) nach dem ersten Zeichnen.
+    const realUnlock = new Function('CONFIG', 'localStorage', 'pageDialog', 'document', 'contractUiService',
+      `${read('contract-unlock.js')}; return contractUnlock;`)({ ENVIRONMENT: 'test' },
+      { getItem: () => null, setItem() {}, removeItem() {} }, null, { getElementById: () => null }, ui);
+    Object.assign(unlock, { known: true, allowed: false });
+    const refresh = vi.spyOn(ui, 'refresh');
+    realUnlock.setAllowed(false);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(html()).not.toMatch(/data-task="(rent|edit|tenant|index)"/);
+    expect(html()).toContain('data-task="history"');
+  });
+
   it('solange die Rechte unbekannt sind, bleiben alle Aufgaben sichtbar (Backend prüft)', () => {
     const { ui, html } = setup({ unlock: { known: false, allowed: false } });
     ui.render();
@@ -191,6 +209,22 @@ describe('Aufgabenansichten (UX-6b)', () => {
     ui.openTask('edit');
     ui.show();
     expect(ui.view).toBe('card');
+  });
+
+  it('Indexmiete: in „Miete ändern“ ist die Nettokaltmiete gesperrt, nur Nebenkosten änderbar', () => {
+    const { ui, html, elements } = setup({ erhoehungs_typ: 'Index' });
+    ui.render();
+    expect(html()).toContain('Neue Nebenkosten ab einem Datum');
+    ui.openTask('rent');
+    expect(html()).toContain('data-index-locked');
+    expect(html()).toContain('Bei einer Indexmiete ändert sich die Nettokaltmiete nur über „Indexanpassung“');
+    const cold = elements['rent-soll_kaltmiete'];
+    expect(cold.readOnly).toBe(true);
+    expect(cold.value).toBe('600');
+    cold.value = '700';
+    elements['rent-soll_nebenkosten'].value = '220';
+    elements['rent-wirksam_ab'].value = '2099-01-01';
+    expect(ui.rentChangeInput()).toMatchObject({ aktion: 'NEU', soll_kaltmiete: '600', soll_nebenkosten: '220' });
   });
 
   it('Indexanpassung ohne Indexmiete fällt auf die Karte zurück', () => {

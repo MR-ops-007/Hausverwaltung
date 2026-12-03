@@ -777,9 +777,11 @@ const contractUiService = {
     const tasks = Object.keys(this.TASKS).filter(task => this.taskAvailable(task, contract)).map(task => {
       const definition = this.TASKS[task];
       const count = task === 'history' && history.length ? ` (${history.length})` : '';
+      const hint = task === 'rent' && contract.erhoehungs_typ === 'Index'
+        ? 'Neue Nebenkosten ab einem Datum oder Korrektur eines Tippfehlers' : definition.hint;
       return `<button type="button" class="contract-task-button" data-task="${task}" onclick="contractUiService.openTask(this.dataset.task)">
           <span class="contract-task-label">${this.escape(definition.label + count)}</span>
-          <span class="contract-task-hint">${this.escape(definition.hint)}</span>
+          <span class="contract-task-hint">${this.escape(hint)}</span>
         </button>`;
     }).join('');
     return `
@@ -1152,6 +1154,8 @@ const contractUiService = {
     const stage = contractService.currentRentStage(contract, dataService.state.mietanpassungen || []);
     const stageLabel = stage ? 'seit ' + contractService.german(stage.date) : 'seit Mietbeginn';
     const value = name => this.escape(contract[name] === undefined ? '' : contract[name]);
+    // Indexmiete: Die Kaltmiete ändert sich nur über die Indexanpassung (Backend prüft das ebenso).
+    const indexRent = contract.erhoehungs_typ === 'Index';
     return `<section id="contract-rent-change" class="contract-rent-change">
         <form id="rent-change-form" novalidate onsubmit="event.preventDefault(); contractUiService.saveRentChange()">
           <fieldset class="rent-change-mode">
@@ -1161,7 +1165,7 @@ const contractUiService = {
           </fieldset>
           <p id="rent-change-mode-note" class="contract-field-note"></p>
           <div class="contract-fields">
-            <label>Nettokaltmiete (EUR)<input id="rent-soll_kaltmiete" type="number" min="0" step="0.01" value="${value('soll_kaltmiete')}"></label>
+            <label>Nettokaltmiete (EUR)<input id="rent-soll_kaltmiete" type="number" min="0" step="0.01" value="${value('soll_kaltmiete')}"${indexRent ? ' data-index-locked aria-describedby="rent-kalt-index-note"' : ''}>${indexRent ? '<span id="rent-kalt-index-note" class="contract-field-note" data-rent-mode="NEU">Bei einer Indexmiete ändert sich die Nettokaltmiete nur über „Indexanpassung“. Hier lassen sich die Nebenkosten ändern.</span>' : ''}</label>
             <label>Nebenkosten gesamt (EUR)<input id="rent-soll_nebenkosten" type="number" min="0" step="0.01" value="${value('soll_nebenkosten')}"></label>
             <label data-rent-mode="NEU">Gilt ab<input id="rent-wirksam_ab" type="date" value="${this.escape(contractService.nextMonthStart())}"></label>
             <label data-rent-mode="NEU">Erhöhungsschreiben (HTTPS-Link, optional)<input id="rent-erklaerung_url" type="url" placeholder="https://"></label>
@@ -1186,8 +1190,20 @@ const contractUiService = {
     this.updateRentChangeMode();
   },
 
+  /** Indexmiete: Kaltmiete bei „Neue Miete ab“ gesperrt und auf dem geltenden Wert; Korrektur bleibt möglich. */
+  isIndexRentLocked(mode = this.rentChangeMode()) {
+    const contract = this.current();
+    return Boolean(contract && contract.erhoehungs_typ === 'Index' && mode !== 'KORREKTUR');
+  },
+
   updateRentChangeMode() {
     const mode = this.rentChangeMode();
+    const cold = this.rentField('soll_kaltmiete');
+    if (cold && this.current() && this.current().erhoehungs_typ === 'Index') {
+      const locked = this.isIndexRentLocked(mode);
+      cold.readOnly = locked;
+      if (locked) cold.value = String(this.current().soll_kaltmiete ?? '');
+    }
     if (typeof document.querySelectorAll === 'function') {
       document.querySelectorAll('[data-rent-mode]').forEach(element => { element.hidden = element.dataset.rentMode !== mode; });
     }
@@ -1209,6 +1225,7 @@ const contractUiService = {
     const value = name => (this.rentField(name) || {}).value || '';
     const mode = this.rentChangeMode();
     const input = { aktion: mode, soll_kaltmiete: value('soll_kaltmiete'), soll_nebenkosten: value('soll_nebenkosten'), grund: value('grund') };
+    if (this.isIndexRentLocked(mode)) input.soll_kaltmiete = String(this.current().soll_kaltmiete ?? '');
     if (mode !== 'KORREKTUR') {
       input.wirksam_ab = value('wirksam_ab');
       input.erklaerung_url = value('erklaerung_url');
