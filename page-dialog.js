@@ -104,12 +104,12 @@ const pageDialog = {
     }).then(result => result.action === 'yes');
   },
 
-  ask(text, { title = 'Angabe nötig', label = 'Eingabe', yes = 'Weiter', no = 'Abbrechen', minLength = 1, requiredMessage, details = [] } = {}) {
+  ask(text, { title = 'Angabe nötig', label = 'Eingabe', yes = 'Weiter', no = 'Abbrechen', minLength = 1, requiredMessage, details = [], secret = false } = {}) {
     return this.choose({
       title,
       message: text,
       details,
-      input: { label, minLength, requiredMessage },
+      input: { label, minLength, requiredMessage, secret },
       actions: [
         { id: 'no', label: no, kind: 'secondary', cancel: true },
         { id: 'yes', label: yes, kind: 'primary', needsInput: true }
@@ -156,7 +156,7 @@ const pageDialog = {
       : '';
     const inputHtml = input
       ? `<label class="page-dialog-label" for="page-dialog-input">${this.escape(input.label || 'Eingabe')}</label>
-         <input id="page-dialog-input" class="page-dialog-input" type="text" autocomplete="off">
+         <input id="page-dialog-input" class="page-dialog-input" type="${input.secret ? 'password' : 'text'}" autocomplete="off">
          <p class="page-dialog-error" role="alert" hidden></p>`
       : '';
     const copyHtml = copyText !== null && copyText !== undefined

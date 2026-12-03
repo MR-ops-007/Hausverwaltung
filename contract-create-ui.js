@@ -276,7 +276,7 @@ const contractCreateUiService = {
             <label>Verbraucherpreisindex im Bezugsmonat<input id="contract-create-index_basis_wert" type="number" min="0" step="0.01"></label>
           </div>
           <p>Gesamtmiete: <strong id="contract-create-total">Unvollständig</strong></p>
-          <label>Zugangsschlüssel für Vertragsänderungen<input id="contract-create-token" type="password" autocomplete="off" data-contract-token></label>
+          ${contractUiService.hasDeviceUnlock && contractUiService.hasDeviceUnlock() ? '' : '<label>Zugangsschlüssel für Vertragsänderungen<input id="contract-create-token" type="password" autocomplete="off" data-contract-token></label>'}
           <p class="contract-field-note">Die bisherige Kaution wird nicht übernommen; die gezahlte Kaution ergibt sich aus den Zahlungen.</p>
           <button class="contract-button-primary" type="submit">Vertrag anlegen</button>
         </form>
@@ -338,13 +338,16 @@ const contractCreateUiService = {
         : [];
       const deadline = contractUiService.deadlineProblem((this.field('zahlungsziel_typ') || {}).value || 'WERKTAG', this.field('zahlungsziel_wert'));
       if (deadline) problems.push(deadline);
-      if (!((this.field('token') || {}).value || '')) {
+      const deviceUnlock = contractUiService.hasDeviceUnlock && contractUiService.hasDeviceUnlock();
+      if (!deviceUnlock && !((this.field('token') || {}).value || '')) {
         problems.push({ element: this.field('token'), text: 'Zugangsschlüssel eingeben, um den Vertrag anzulegen.',
           message: 'Bitte den Zugangsschlüssel für Vertragsänderungen eingeben (unten im Formular).' });
       }
       if (problems.length) { contractUiService.reportInvalid(problems); return; }
       const { mode, payload } = this.buildRequest(this.readValues(), this.ensureDraftIds());
-      const token = this.field('token').value;
+      const pendingKey = deviceUnlock ? contractUiService.writeKey('contract') : this.field('token').value;
+      const token = typeof pendingKey === 'string' ? pendingKey : await pendingKey;
+      if (!token) { contractUiService.notUnlockedMessage(); return; }
       this.busy = true;
       contractUiService.message(mode === 'MIETERWECHSEL' ? 'Mieterwechsel wird gespeichert …' : 'Neuvermietung wird gespeichert …', 'info');
       const result = await cloudService.saveNewContract({ ...payload, token });
@@ -358,6 +361,7 @@ const contractCreateUiService = {
           ? '✓ Mieterwechsel gespeichert. Der bisherige Vertrag bleibt als Historie erhalten.'
           : '✓ Neuvermietung gespeichert.', 'success');
     } catch (error) {
+      if (contractUiService.keyRejected && contractUiService.keyRejected(error)) return;
       // Vergebene IDs: beim nächsten Versuch neue vergeben (nach dem Neuladen der Daten).
       if (error && /_ID_CONFLICT$|_PERSON_CONFLICT$/.test(String(error.code || ''))) this.resetDraft();
       if (typeof formFeedback !== 'undefined') formFeedback.fromError(error, field => this.fieldForError(field));

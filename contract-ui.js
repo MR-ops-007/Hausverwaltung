@@ -86,7 +86,7 @@ const contractUiService = {
       const deadline = this.deadlineProblem(this.field('zahlungsziel_typ').value, this.field('zahlungsziel_wert'));
       if (deadline) problems.push(deadline);
     }
-    if (!this.tokenField(isIndex ? 'index' : 'contract').value) {
+    if (!this.hasDeviceUnlock() && !this.tokenField(isIndex ? 'index' : 'contract').value) {
       problems.push({ element: this.tokenField(isIndex ? 'index' : 'contract'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
         message: 'Bitte den Zugangsschlüssel direkt über dem Speichern-Knopf eingeben.' });
     }
@@ -553,7 +553,36 @@ const contractUiService = {
     return (element && element.value) || '';
   },
 
+  /** UX-6a: Freischaltung je Gerät vorhanden (contract-unlock.js)? Dann gibt es keine Schlüsselfelder. */
+  hasDeviceUnlock() {
+    return typeof contractUnlock !== 'undefined' && Boolean(contractUnlock);
+  },
+
+  /**
+   * Schlüssel für einen Speichervorgang; '' = Nutzer hat das Freischalten abgebrochen.
+   * Ist schon freigeschaltet, kommt der Schlüssel sofort (ohne Warten), sonst als Promise
+   * nach der Rückfrage in der Seite.
+   */
+  writeKey(scope) {
+    if (!this.hasDeviceUnlock()) return this.tokenValue(scope);
+    return contractUnlock.get() || contractUnlock.unlock({ reason: 'Zum Speichern bitte einmal freischalten.' });
+  },
+
+  /** Backend lehnt den gespeicherten Schlüssel ab: Freischaltung löschen, Eingaben bleiben. */
+  keyRejected(error) {
+    if (!this.hasDeviceUnlock() || !error || (error.field !== 'token' && error.code !== 'CONTRACT_WRITE_FORBIDDEN')) return false;
+    contractUnlock.forget();
+    this.message('Nicht gespeichert: Die Freischaltung auf diesem Gerät ist nicht mehr gültig. '
+      + 'Bitte noch einmal speichern und dabei neu freischalten. Ihre Eingaben bleiben stehen.', 'error');
+    return true;
+  },
+
+  notUnlockedMessage() {
+    this.message('Nicht gespeichert: Vertragsänderungen sind auf diesem Gerät nicht freigeschaltet.', 'info');
+  },
+
   tokenInput(id, hidden) {
+    if (this.hasDeviceUnlock()) return '';
     return `<label class="contract-token" ${hidden ? 'hidden' : ''}>Zugangsschlüssel für Vertragsänderungen<input id="${id}" type="password" autocomplete="off" data-contract-token></label>`;
   },
 
@@ -820,8 +849,13 @@ const contractUiService = {
       if (!this.reportInvalid(this.saveProblems(isIndex))) return;
       if (isIndex) contractService.prepareIndex(current, data, this.unit(current));
       else contractService.preparePatch(current, data);
-      const token = this.tokenValue(isIndex ? 'index' : 'contract');
-      if (!token) throw new Error('Schreibfreigabe fehlt.');
+      const pendingKey = this.writeKey(isIndex ? 'index' : 'contract');
+      const token = typeof pendingKey === 'string' ? pendingKey : await pendingKey;
+      if (!token) {
+        if (!this.hasDeviceUnlock()) throw new Error('Schreibfreigabe fehlt.');
+        this.notUnlockedMessage();
+        return;
+      }
       this.busy = true;
       this.message('Wird gespeichert ...', 'info');
       const result = await cloudService.saveContract({ typ: isIndex ? 'INDEX_ANWENDEN' : 'VERTRAG_AKTUALISIEREN',
@@ -835,6 +869,7 @@ const contractUiService = {
       this.render();
       this.message(result.view_warning ? '✓ Gespeichert. Mieteransicht konnte noch nicht aktualisiert werden.' : '✓ Gespeichert und im Verlauf dokumentiert.', 'success');
     } catch (error) {
+      if (this.keyRejected(error)) return;
       const fieldShown = formFeedback.fromError(error, field => field === 'token' ? this.tokenField(isIndex ? 'index' : 'contract') : this.fieldForError(field));
       this.message(error.message, 'error', { fieldShown });
     }
@@ -1013,8 +1048,10 @@ const contractUiService = {
       this.updateRentChangePreview();
       if (data.aktion === 'KORREKTUR') contractService.prepareRentCorrection(current, data, dataService.state.mietanpassungen || []);
       else contractService.prepareRentChange(current, data, dataService.state.mietanpassungen || []);
-      const token = this.tokenValue('rent');
+      const pendingKey = this.writeKey('rent');
+      const token = typeof pendingKey === 'string' ? pendingKey : await pendingKey;
       if (!token) {
+        if (this.hasDeviceUnlock()) { this.notUnlockedMessage(); return; }
         this.reportInvalid([{ element: this.tokenField('rent'), text: 'Zugangsschlüssel eingeben, um zu speichern.',
           message: 'Bitte den Zugangsschlüssel direkt über „Änderung speichern“ eingeben.' }]);
         return;
@@ -1027,6 +1064,7 @@ const contractUiService = {
       this.render();
       this.message((result.message ? '✓ ' + result.message : '✓ Gespeichert.') + (result.view_warning ? ' Mieteransicht konnte noch nicht aktualisiert werden.' : ''), 'success');
     } catch (error) {
+      if (this.keyRejected(error)) return;
       const fieldShown = formFeedback.fromError(error, resolve);
       this.message(error.message, 'error', { fieldShown });
     } finally { this.busy = false; }
@@ -1054,8 +1092,10 @@ const contractUiService = {
     const current = this.current();
     const row = (dataService.state.mietanpassungen || []).find(item => String(item.anpassung_id) === String(id));
     if (!row) return;
-    const token = this.tokenValue('rent');
+    const pendingKey = this.writeKey('rent');
+    const token = typeof pendingKey === 'string' ? pendingKey : await pendingKey;
     if (!token) {
+      if (this.hasDeviceUnlock()) { this.notUnlockedMessage(); return; }
       this.reportInvalid([{ element: this.tokenField('rent'), text: 'Zugangsschlüssel eingeben, um zu stornieren.',
         message: 'Bitte den Zugangsschlüssel im Bereich „Miete oder Nebenkosten ändern“ eingeben.' }]);
       return;
@@ -1069,6 +1109,7 @@ const contractUiService = {
       this.render();
       this.message('✓ ' + (result.message || 'Storniert.'), 'success');
     } catch (error) {
+      if (this.keyRejected(error)) return;
       formFeedback.fromError(error, field => this.rentFieldForError(field));
       this.message(error.message, 'error');
     } finally { this.busy = false; }

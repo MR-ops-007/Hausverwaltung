@@ -1257,3 +1257,13 @@ input[type="checkbox"].field-invalid { outline: 2px solid #dc2626; outline-offse
     .payment-cell span { font-size: .76rem; }
     .payment-table thead th { font-size: .9rem; }
 }
+
+/* UX-6a: Zustand „Vertragsänderungen freigeschaltet/gesperrt“ im Kopf; Tipp schaltet um. */
+.unlock-status {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 48px; margin-top: 10px; padding: 0 14px !important;
+    border: 2px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;
+    font-size: 1rem !important; font-weight: 700 !important; border-radius: 999px !important;
+}
+.unlock-status[hidden] { display: none; }
+.unlock-status.is-unlocked { border-color: #16a34a; background: #f0fdf4; color: #166534; }
