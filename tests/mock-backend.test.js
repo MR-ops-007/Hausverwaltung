@@ -1,8 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { createMockConsumptionData } from '../tools/mock-consumption-fixtures.mjs';
 import { baselineRentalFixture, tenantChangeFixture } from '../tools/mock-rental-fixtures.mjs';
+import { moreHousesFixture } from '../tools/mock-more-houses-fixtures.mjs';
 
 describe('synthetische Mock-Fixtures', () => {
+  it('liefert drei Häuser mit stimmigen Einheiten, Verträgen und Zählern', () => {
+    const objectIds = new Set(['TEST', ...moreHousesFixture.objekte.map(row => row.objekt_id)]);
+    expect(objectIds.size).toBe(3);
+    const units = new Map(moreHousesFixture.einheiten.map(row => [row.einheit_id, row]));
+    moreHousesFixture.vertraege.forEach(contract => expect(units.has(contract.einheit_id)).toBe(true));
+    const contracts = new Set(moreHousesFixture.vertraege.map(row => row.vertrag_id));
+    moreHousesFixture.zahlungen.forEach(row => expect(contracts.has(row.vertrag_id)).toBe(true));
+    expect(moreHousesFixture.zahlungen.some(row => row.vertrag_id === 'TEST2_V1' && row.mietmonat === '2026-11')).toBe(false);
+
+    const consumption = createMockConsumptionData();
+    const meters = consumption.zaehler.filter(row => row.objekt_id !== 'TEST');
+    expect(new Set(meters.map(row => row.objekt_id))).toEqual(new Set(['TEST2', 'TEST3']));
+    meters.forEach(meter => {
+      expect(units.has(meter.einheit_id)).toBe(true);
+      expect(meter).not.toHaveProperty('base');
+      expect(meter).not.toHaveProperty('readMonths');
+    });
+    const quarterly = consumption.zaehlerstaende.filter(row => row.zaehler_id === 'Z_TEST2_KW_HAUS').map(row => row.zeitstempel.slice(0, 7));
+    expect(quarterly.slice(-2)).toEqual(['2026-07', '2026-10']);
+  });
+
   it('liefert Verbrauchsdaten für alle unterstützten Medien und Jahre', () => {
     const fixture = createMockConsumptionData();
     expect(fixture._view_verbrauch_monat.length).toBeGreaterThan(100);

@@ -10,18 +10,24 @@
  */
 const meterReading = {
   DUE_SOON_DAYS: 7,
+  /** Spanne „wie zuvor“: ±10 % Tagesverbrauch gegenüber dem vorigen Abschnitt (Oracle Opower nutzt 6 %; Ablesungen sind ungenauer). */
+  TREND_TOLERANCE: 0.1,
+  TREND_TEXT: { up: '↗ mehr als zuvor', down: '↘ weniger als zuvor', same: '→ wie zuvor' },
   MONTH_NAMES: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
   MONTH_SHORT: ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'],
 
-  /** Leer → null; `0` → 0 (nicht ablesen); sonst ganze Monate ≥ 1. Ungültig → null. */
+  /**
+   * Leer, `0` oder ungültig → null (es gilt das Haus, sonst monatlich);
+   * „nie“ → 0 (wird nicht abgelesen); sonst ganze Monate ≥ 1.
+   */
   parseInterval(value) {
     if (value === null || value === undefined) return null;
     const text = String(value).trim().toLowerCase();
     if (!text) return null;
     if (['nie', 'nein', 'keine', 'nicht'].includes(text)) return 0;
-    const number = Number(text.replace(',', '.'));
-    if (!Number.isFinite(number) || number < 0) return null;
-    return Math.round(number);
+    const number = Math.round(Number(text.replace(',', '.')));
+    if (!Number.isFinite(number) || number < 1) return null;
+    return number;
   },
 
   /** Zähler vor Haus vor Standard (monatlich). */
@@ -131,6 +137,20 @@ const meterReading = {
     return { prefix, template: lower };
   },
 
+  /**
+   * Tendenz des Tagesverbrauchs gegenüber dem vorigen Abschnitt: up | down | same, null ohne Vergleich.
+   * Innerhalb von ±TREND_TOLERANCE gilt der Verbrauch als unverändert.
+   */
+  trend(before, current) {
+    if (!before || !current || before.perDay === null || current.perDay === null) return null;
+    if (before.days < 0.5 || current.days < 0.5 || before.perDay < 0 || current.perDay < 0) return null;
+    if (before.perDay === 0) return current.perDay === 0 ? 'same' : 'up';
+    const ratio = current.perDay / before.perDay;
+    if (ratio > 1 + this.TREND_TOLERANCE) return 'up';
+    if (ratio < 1 - this.TREND_TOLERANCE) return 'down';
+    return 'same';
+  },
+
   /** Verbrauch zwischen zwei Ständen. */
   delta(previous, next) {
     const days = (next.time - previous.time) / 86400000;
@@ -155,7 +175,7 @@ const meterReading = {
   },
 
   /**
-   * Rückmeldung unter dem Eingabefeld. kind: info | warn.
+   * Rückmeldung unter dem Eingabefeld. kind: info | warn; trend: up | down | same | null.
    * Bei Füllstandszählern (Öl) sinkt der Wert normal; dort nur der Abstand.
    */
   feedback({ readings, value, at, unit = '', falling = false }) {
@@ -168,29 +188,23 @@ const meterReading = {
     const since = `Seit ${this.germanDate(previous.time)} (${this.daysText((at - previous.time) / 86400000)})`;
     const u = unit ? ' ' + unit : '';
     if (falling) {
-      return { kind: 'info', text: `${since}: ${this.formatNumber(d.diff)}${u}` };
+      return { kind: 'info', trend: null, text: `${since}: ${this.formatNumber(d.diff)}${u}` };
     }
     if (d.diff < 0) {
-      return { kind: 'warn', text: `${since}: Der Wert ist niedriger als zuletzt (${this.formatNumber(previous.value)}${u}). Zählertausch oder Tippfehler?` };
+      return { kind: 'warn', trend: null, text: `${since}: Der Wert ist niedriger als zuletzt (${this.formatNumber(previous.value)}${u}). Zählertausch oder Tippfehler?` };
     }
-    let trend = '';
-    if (readings.length >= 2 && d.perDay !== null) {
-      const before = this.delta(readings[readings.length - 2], previous);
-      if (before.perDay !== null && before.perDay >= 0) {
-        if (d.perDay > before.perDay * 1.1) trend = ' ↗ mehr als zuvor';
-        else if (d.perDay < before.perDay * 0.9) trend = ' ↘ weniger als zuvor';
-        else trend = ' → wie zuvor';
-      }
-    }
+    const trend = readings.length >= 2 ? this.trend(this.delta(readings[readings.length - 2], previous), d) : null;
     const perDay = d.perDay !== null && d.days >= 0.5 ? `, ${this.formatNumber(d.perDay)}${u} je Tag` : '';
-    return { kind: 'info', text: `${since}: +${this.formatNumber(d.diff)}${u}${perDay}${trend}` };
+    return { kind: 'info', trend, text: `${since}: +${this.formatNumber(d.diff)}${u}${perDay}${trend ? ' ' + this.TREND_TEXT[trend] : ''}` };
   },
 
-  /** Verlauf, neueste zuerst: [{ time, value, diff, days, perDay }]. */
-  history(readings, limit = 24) {
+  /** Verlauf, neueste zuerst: [{ time, value, diff, days, perDay, trend }]. Trend nur bei steigenden Zählern sinnvoll. */
+  history(readings, limit = 24, { falling = false } = {}) {
+    const deltas = readings.map((entry, index) => (index > 0 ? this.delta(readings[index - 1], entry) : null));
     const list = readings.map((entry, index) => {
-      const previous = index > 0 ? readings[index - 1] : null;
-      return { time: entry.time, value: entry.value, ...(previous ? this.delta(previous, entry) : { diff: null, days: null, perDay: null }) };
+      const d = deltas[index];
+      const trend = !falling && d && d.diff >= 0 && index > 1 ? this.trend(deltas[index - 1], d) : null;
+      return { time: entry.time, value: entry.value, ...(d || { diff: null, days: null, perDay: null }), trend };
     });
     return list.reverse().slice(0, limit);
   }

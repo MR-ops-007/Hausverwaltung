@@ -2431,15 +2431,24 @@ const uiService = {
       ? `<p class="meter-prefill-note" id="prefill-note-${id}">Die ersten Stellen sind vorgegeben. Bitte die übrigen ablesen und ergänzen.
           <button type="button" class="meter-prefill-clear" onclick="uiService.clearMeterPrefill('${id}')">Vorgabe löschen</button></p>`
       : '';
-    const history = hasHelper ? meterReading.history(readings) : [];
+    const history = hasHelper ? meterReading.history(readings, 24, { falling: this.isFallingMeter(zaehler) }) : [];
+    const u = unit ? ' ' + unit : '';
     const historyHtml = history.length
       ? `<details class="meter-history">
           <summary>Verlauf (${history.length === 1 ? '1 Ablesung' : history.length + ' Ablesungen'})</summary>
           <ol>${history.map(entry => {
-            const consumption = entry.diff === null ? '' : ` · ${entry.diff >= 0 ? '+' : ''}${meterReading.formatNumber(entry.diff)}${unit ? ' ' + this.escapeHtml(unit) : ''}`
-              + (entry.perDay !== null && entry.days >= 0.5 ? ` in ${Math.round(entry.days)} Tagen (${meterReading.formatNumber(entry.perDay)} je Tag)` : '');
-            return `<li><span class="meter-history-date">${this.escapeHtml(this.formatGermanTimestamp(new Date(entry.time)))}</span>
-              <strong>${this.escapeHtml(meterReading.formatNumber(entry.value, 4))}${unit ? ' ' + this.escapeHtml(unit) : ''}</strong>${this.escapeHtml(consumption)}</li>`;
+            const days = entry.days === null ? '' : Math.round(entry.days) === 1 ? ' in 1 Tag' : ` in ${Math.round(entry.days)} Tagen`;
+            const consumption = entry.diff === null ? 'Erste Ablesung'
+              : `${entry.diff >= 0 ? '+' : ''}${meterReading.formatNumber(entry.diff)}${u}${entry.days >= 0.5 ? days : ''}`
+                + (entry.perDay !== null && entry.days >= 0.5 ? ` · ${meterReading.formatNumber(entry.perDay)}${u} je Tag` : '');
+            const warn = entry.diff !== null && entry.diff < 0 && !this.isFallingMeter(zaehler);
+            const trendClass = warn ? ' is-warn' : entry.trend ? ` is-${entry.trend}` : '';
+            const trendText = warn ? '⚠ niedriger als zuvor' : entry.trend ? meterReading.TREND_TEXT[entry.trend] : '';
+            return `<li class="meter-history-item${trendClass}">
+              <span class="meter-history-date">${this.escapeHtml(this.formatGermanTimestamp(new Date(entry.time)))}</span>
+              <strong class="meter-history-value">${this.escapeHtml(meterReading.formatNumber(entry.value, 4) + u)}</strong>
+              <span class="meter-history-consumption">${this.escapeHtml(consumption)}</span>
+              ${trendText ? `<span class="meter-history-trend">${this.escapeHtml(trendText)}</span>` : ''}</li>`;
           }).join('')}</ol>
         </details>`
       : '';
@@ -2516,7 +2525,7 @@ const uiService = {
     const readings = this.getMeterReadings(zaehler).filter(entry => entry.time < at);
     const result = meterReading.feedback({ readings, value, at, unit: this.getConsumptionDisplayUnit(zaehler), falling: this.isFallingMeter(zaehler) });
     out.textContent = result ? result.text : '';
-    out.className = 'meter-feedback' + (result && result.kind === 'warn' ? ' is-warn' : '');
+    out.className = 'meter-feedback' + (result && result.kind === 'warn' ? ' is-warn' : result && result.trend ? ` is-${result.trend}` : '');
   },
 
   getOilRefillSuggestion(transactions) {

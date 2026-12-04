@@ -180,12 +180,21 @@ Aufgabenansicht höchstens einer bis zwei.
   Zählertausch? Tippfehler?“) mit Knöpfen statt `confirm`/`prompt`.
 
 **Fälligkeit (UX-7b, Entscheidung 2026-12-04):** Ablesen ist je Haus standardmäßig monatlich und
-je Zähler anpassbar. Spalte `ablese_intervall_monate` in `Objekte` (leer = 1) und in `Zaehler`
-(leer = wie das Haus, Zahl = alle N Monate, `0` = wird nicht abgelesen). Nicht erfassbare,
+je Zähler anpassbar. Spalte `ablese_intervall_monate` in `Objekte` (leer oder 0 = 1) und in `Zaehler`
+(leer oder 0 = wie das Haus, sonst monatlich; Zahl = alle N Monate; `nie` = wird nicht abgelesen;
+Regel des Product Owners vom 04.12.2026, Spalte in TEST und PROD angelegt). Nicht erfassbare,
 berechnete und inaktive Zähler sind nie fällig. **Fällig nach Kalenderzeitraum** (bestätigt):
 monatlich = im laufenden Monat fehlt ein Stand; bei 3 Monaten sind die Zeiträume die Quartale
 (Jan–Mär, Apr–Jun …), bei 12 das Kalenderjahr. Ein Zähler ohne Stand im laufenden Zeitraum steht
 unter „Demnächst“, in den letzten 7 Tagen des Zeitraums unter „Jetzt zu tun“.
+
+**Tendenz beim Verbrauch (2026-12-04):** Verglichen wird der Tagesverbrauch seit der letzten
+Ablesung mit dem des Abschnitts davor. Innerhalb von ±10 % gilt er als unverändert („→ wie zuvor“,
+schwarz), darüber „↗ mehr als zuvor“ in Orange, darunter „↘ weniger als zuvor“ in Grün; ein
+niedrigerer Zählerstand ist eine Warnung in Rot. Abschnitte unter 12 Stunden werden nicht bewertet,
+Füllstände (Öl) nie. Vorbild: Oracle Opower vergleicht mit einer neutralen Spanne von 6 % und färbt
+mehr orange, weniger grün; für Handablesungen mit wenigen Nachkommastellen sind 10 % robuster.
+Dieselbe Bewertung steht im Verlauf an jeder Ablesung (farbiger Rand links plus Pfeil und Wort).
 
 **Vorbild EHW+ (Screenshots des Product Owners, 2026-12-04):**
 

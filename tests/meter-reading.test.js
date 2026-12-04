@@ -9,11 +9,13 @@ const day = (y, m, d, h = 12) => new Date(y, m - 1, d, h, 0).getTime();
 const readings = list => list.map(([time, value]) => ({ time, value, row: { wert: value } }));
 
 describe('meterReading: Intervall und Kalenderzeitraum', () => {
-  it('nimmt den Zähler vor dem Haus und sonst monatlich; 0 heißt nicht ablesen', () => {
+  it('nimmt den Zähler vor dem Haus und sonst monatlich; leer oder 0 heißt monatlich, „nie“ nicht ablesen', () => {
     expect(meterReading.intervalFor({}, {})).toBe(1);
     expect(meterReading.intervalFor({}, { ablese_intervall_monate: 3 })).toBe(3);
     expect(meterReading.intervalFor({ ablese_intervall_monate: '6' }, { ablese_intervall_monate: 3 })).toBe(6);
-    expect(meterReading.intervalFor({ ablese_intervall_monate: 0 }, { ablese_intervall_monate: 3 })).toBe(0);
+    expect(meterReading.intervalFor({ ablese_intervall_monate: 0 }, {})).toBe(1);
+    expect(meterReading.intervalFor({ ablese_intervall_monate: '0' }, { ablese_intervall_monate: 0 })).toBe(1);
+    expect(meterReading.intervalFor({ ablese_intervall_monate: 0 }, { ablese_intervall_monate: 3 })).toBe(3);
     expect(meterReading.intervalFor({ ablese_intervall_monate: 'nie' }, {})).toBe(0);
     expect(meterReading.intervalFor({ ablese_intervall_monate: 'abc' }, { ablese_intervall_monate: '' })).toBe(1);
   });
@@ -64,7 +66,20 @@ describe('meterReading: Rückmeldung und Verlauf', () => {
   it('zeigt Verbrauch seit der letzten Messung je Tag mit Trend', () => {
     const result = meterReading.feedback({ readings: list, value: '23,709', at: day(2026, 12, 1), unit: 'm³' });
     expect(result.kind).toBe('info');
+    expect(result.trend).toBe('same');
     expect(result.text).toBe('Seit 01.11.2026 (vor 30 Tagen): +0,03 m³, 0,001 m³ je Tag → wie zuvor');
+  });
+
+  it('bewertet die Tendenz mit ±10 % Toleranz', () => {
+    const before = { diff: 30, days: 30, perDay: 1 };
+    expect(meterReading.trend(before, { diff: 31, days: 28, perDay: 1.09 })).toBe('same');
+    expect(meterReading.trend(before, { diff: 27, days: 30, perDay: 0.91 })).toBe('same');
+    expect(meterReading.trend(before, { diff: 34, days: 30, perDay: 1.13 })).toBe('up');
+    expect(meterReading.trend(before, { diff: 25, days: 30, perDay: 0.83 })).toBe('down');
+    expect(meterReading.trend(before, { diff: 0.1, days: 0.2, perDay: 0.5 })).toBeNull();
+    expect(meterReading.trend({ diff: 0, days: 30, perDay: 0 }, { diff: 0, days: 30, perDay: 0 })).toBe('same');
+    expect(meterReading.feedback({ readings: list, value: '23,8', at: day(2026, 12, 1), unit: 'm³' }).trend).toBe('up');
+    expect(meterReading.feedback({ readings: list, value: '23,68', at: day(2026, 12, 1), unit: 'm³' }).trend).toBe('down');
   });
 
   it('warnt bei einem niedrigeren Wert in der Zeile', () => {
@@ -76,7 +91,7 @@ describe('meterReading: Rückmeldung und Verlauf', () => {
   it('meldet die erste Ablesung und lässt Füllstände sinken', () => {
     expect(meterReading.feedback({ readings: [], value: '5', at: day(2026, 12, 1) }).text).toBe('Erste Ablesung für diesen Zähler.');
     const oil = meterReading.feedback({ readings: readings([[day(2026, 11, 1), 120]]), value: '110', at: day(2026, 12, 1), unit: 'cm', falling: true });
-    expect(oil).toEqual({ kind: 'info', text: 'Seit 01.11.2026 (vor 30 Tagen): -10 cm' });
+    expect(oil).toEqual({ kind: 'info', trend: null, text: 'Seit 01.11.2026 (vor 30 Tagen): -10 cm' });
   });
 
   it('liefert den Verlauf neueste zuerst mit Verbrauch je Abschnitt', () => {
@@ -85,6 +100,12 @@ describe('meterReading: Rückmeldung und Verlauf', () => {
     expect(history[0].diff).toBeCloseTo(0.031, 6);
     expect(Math.round(history[0].days)).toBe(34);
     expect(history[1].diff).toBeNull();
+  });
+
+  it('kennzeichnet im Verlauf je Abschnitt, ob mehr oder weniger verbraucht wurde', () => {
+    const series = readings([[day(2026, 8, 1), 100], [day(2026, 9, 1), 131], [day(2026, 10, 1), 161], [day(2026, 11, 1), 210], [day(2026, 12, 1), 230]]);
+    expect(meterReading.history(series).map(entry => entry.trend)).toEqual(['down', 'up', 'same', null, null]);
+    expect(meterReading.history(series, 24, { falling: true }).every(entry => entry.trend === null)).toBe(true);
   });
 });
 
@@ -206,6 +227,7 @@ describe('Eingabemaske Zähler (UX-7b)', () => {
     elements['input-Z1'].dataset = { prefill: '23,6', template: '23,679' };
     ui.updateMeterFeedback(meter);
     expect(elements['feedback-Z1'].textContent).toBe('Seit 02.12.2026 (vor 2 Tagen): +0,011 m³, 0,006 m³ je Tag ↗ mehr als zuvor');
+    expect(elements['feedback-Z1'].className).toBe('meter-feedback is-up');
     expect(elements['ghost-Z1'].children[1].textContent).toBe('0');
     expect(elements['prefill-note-Z1'].hidden).toBe(true);
   });
@@ -236,7 +258,7 @@ describe('Startseite: Zähler fällig (UX-7b)', () => {
       { zaehler_id: 'A', objekt_id: 'O1', bezeichnung: 'KW Wohnung 1' },
       { zaehler_id: 'B', objekt_id: 'O1', bezeichnung: 'WW Wohnung 1' },
       { zaehler_id: 'C', objekt_id: 'O1', bezeichnung: 'Strom innen', ablese_intervall_monate: 3 },
-      { zaehler_id: 'D', objekt_id: 'O1', bezeichnung: 'Nie', ablese_intervall_monate: 0 },
+      { zaehler_id: 'D', objekt_id: 'O1', bezeichnung: 'Nie', ablese_intervall_monate: 'nie' },
       { zaehler_id: 'E', objekt_id: 'O1', bezeichnung: 'Inaktiv', aktiv: false }
     ];
     const staende = [

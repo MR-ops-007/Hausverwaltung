@@ -1381,11 +1381,21 @@ input[type="checkbox"].field-invalid { outline: 2px solid #dc2626; outline-offse
 .meter-prefill-note { margin: 6px 0 0; color: #475569; font-size: 0.95rem; }
 .meter-prefill-note[hidden] { display: none; }
 .meter-prefill-clear { min-height: 40px; margin-left: 6px; padding: 4px 10px; cursor: pointer; border: 1px solid #94a3b8; border-radius: 8px; background: #ffffff; color: #1e293b; font-weight: 700; }
-.meter-feedback { min-height: 1.4em; margin: 6px 0 0; color: #166534; font-weight: 700; }
+/* Farben der Tendenz: mehr = Orange, weniger = Grün, wie zuvor = Schwarz, Warnung = Rot. Pfeil und Wort tragen die Aussage auch ohne Farbe. */
+.meter-feedback { min-height: 1.4em; margin: 6px 0 0; color: #111827; font-weight: 700; }
 .meter-feedback:empty { min-height: 0; margin: 0; }
-.meter-feedback.is-warn { color: #9a3412; }
+.meter-feedback.is-up, .meter-history-item.is-up .meter-history-trend { color: #c2410c; }
+.meter-feedback.is-down, .meter-history-item.is-down .meter-history-trend { color: #15803d; }
+.meter-feedback.is-same, .meter-history-item.is-same .meter-history-trend { color: #111827; }
+.meter-feedback.is-warn, .meter-history-item.is-warn .meter-history-trend { color: #b91c1c; }
 .meter-history { margin-top: 8px; }
 .meter-history summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: #1d4ed8; font-weight: 700; }
 .meter-history ol { list-style: none; margin: 4px 0 0; padding: 0; max-height: 240px; overflow-y: auto; border-top: 1px solid #e2e8f0; }
-.meter-history li { padding: 8px 2px; border-bottom: 1px solid #e2e8f0; color: #334155; line-height: 1.4; }
+.meter-history li { padding: 8px 2px 8px 10px; border-bottom: 1px solid #e2e8f0; border-left: 4px solid transparent; color: #334155; line-height: 1.4; }
+.meter-history-item.is-up { border-left-color: #f97316; }
+.meter-history-item.is-down { border-left-color: #22c55e; }
+.meter-history-item.is-same { border-left-color: #94a3b8; }
+.meter-history-item.is-warn { border-left-color: #dc2626; }
+.meter-history-value { margin-right: 6px; }
+.meter-history-trend { display: block; font-weight: 700; }
 .meter-history-date { display: block; color: #64748b; font-size: 0.9rem; }
