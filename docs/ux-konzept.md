@@ -179,6 +179,32 @@ Aufgabenansicht höchstens einer bis zwei.
 - Unplausible Werte: Rückfrage in der Zeile des Zählers („Der Wert ist niedriger als zuletzt.
   Zählertausch? Tippfehler?“) mit Knöpfen statt `confirm`/`prompt`.
 
+**Fälligkeit (UX-7b, Entscheidung 2026-12-04):** Ablesen ist je Haus standardmäßig monatlich und
+je Zähler anpassbar. Spalte `ablese_intervall_monate` in `Objekte` (leer = 1) und in `Zaehler`
+(leer = wie das Haus, Zahl = alle N Monate, `0` = wird nicht abgelesen). Nicht erfassbare,
+berechnete und inaktive Zähler sind nie fällig. Vorschlag zur Bestätigung: fällig nach
+Kalenderzeitraum (Monat, Quartal …), nicht nach „letzte Ablesung + Intervall“.
+
+**Vorbild EHW+ (Screenshots des Product Owners, 2026-12-04):**
+
+- *Zählerliste:* je Haus nach Einbauort gruppiert (Keller, Flur, Heizung …), Karte je Zähler mit
+  Farbe und Symbol je Medium, letztem Stand und „Aktualisiert vor 2 Tagen“; nie abgelesen = „--“.
+- *Ablesen:* eigene Ansicht je Zähler mit Name als Überschrift. Oben eine Zeile
+  „Fr., 04.12.2026, 01:00 ✎“, vorbelegt mit jetzt; Tippen öffnet erst Datum (Kalender), dann
+  Uhrzeit. Darunter der Wert sehr groß mit Einheit; die Nachkommastellen des letzten Stands
+  erscheinen grau als Platzhalter, damit die Stellenzahl stimmt. Eigenes großes Ziffernfeld mit
+  Bestätigen, Löschen und Abbrechen.
+- *Zählerdetail:* Foto des Zählers, Wischen zum nächsten Zähler, Verlauf als Zeitleiste
+  (Datum, „vor 2 Tagen“, Stand, Verbrauch im Zeitraum und je Tag).
+- *Übernehmen:* Datum/Uhrzeit-Zeile mit „Heute“/„Gestern“-Schnellwahl (ohne Uhrzeit 12:00),
+  großer Wert mit Stellenplatzhalter, Gruppierung nach Einbauort, „vor N Tagen“, Zählerfoto.
+  *Nicht übernehmen:* eigenes Ziffernfeld (die Systemtastatur mit `inputmode="decimal"` ist für
+  Bedienungshilfen besser), vorausgefüllter Wert (Gefahr ungeprüfter Übernahme), Taschenlampe
+  (aus Safari nicht zuverlässig schaltbar).
+
+**QR-Codes an Zählern (eigenes Paket, siehe ROADMAP):** Aufkleber je Zähler; Scannen öffnet
+direkt die Ablese-Ansicht dieses Zählers.
+
 ### 4.5 Geld
 
 - Monatsübersicht je Haus: wer hat bezahlt, wer nicht, mit Betrag. Ein Tipp auf eine Zeile

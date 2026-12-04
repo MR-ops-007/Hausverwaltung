@@ -88,6 +88,17 @@ UX-4 bis UX-7: `docs/ux-konzept.md`. Umsetzung erst nach Freigabe durch den Prod
 
 Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festgelegt.
 
+- **UX-7b Zähler fällig und Ablesezeitpunkt:** Karte „Zähler fällig“ auf der Startseite nach
+  `ablese_intervall_monate` (je Haus, Standard monatlich; je Zähler anpassbar, `0` = nicht
+  ablesen); Ablesezeitpunkt in der Eingabe wählbar statt immer „jetzt“. Einzelheiten und Vorbild
+  EHW+: `docs/ux-konzept.md` 4.4.
+- **QR-Codes an Zählern:** je Zähler ein Aufkleber mit QR-Code, der die App direkt in der
+  Ablese-Ansicht dieses Zählers öffnet (Link mit `zaehler_id`, kein Schlüssel im Code).
+  Druckbogen je Haus aus der App. Vorher klären: Die Kamera öffnet Links auf dem iPhone in
+  Safari, nicht in der zum Home-Bildschirm hinzugefügten App, und dort fehlt ggf. der
+  Zugangsschlüssel (siehe P1.2b); alternativ Scanner in der App (iOS-Safari kennt
+  `BarcodeDetector` nicht, braucht also eine kleine Bibliothek). Setzt die Ablese-Ansicht je
+  Zähler aus UX-7b voraus.
 - **P1.2b Restabnahme Geräte:** Persistenz des Zugangsschlüssels über URL-Änderungen auf dem
   iPhone; Erfassungsgerät mit Rolle `erfassen` im Alltag abnehmen.
 - **Rollenmodell überarbeiten:** Rechte von `admin` und `erfassen` fachlich neu festlegen,
