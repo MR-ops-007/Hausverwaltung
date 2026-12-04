@@ -1365,7 +1365,7 @@ input[type="checkbox"].field-invalid { outline: 2px solid #dc2626; outline-offse
 .reading-time-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .reading-time-choice { min-height: 48px; padding: 6px 16px; cursor: pointer; border: 2px solid #94a3b8; border-radius: 10px; background: #ffffff; color: #1e293b; font-size: 1rem; font-weight: 700; }
 .reading-time-choice.is-active { border-color: #2563eb; background: #2563eb; color: #ffffff; }
-.reading-time-fields { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.reading-time-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 12px; }
 .reading-time-fields[hidden] { display: none; }
 .reading-time-fields label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; color: #334155; }
 .reading-time-fields input { min-height: 48px; font-size: 1.1rem; padding: 6px 10px; }

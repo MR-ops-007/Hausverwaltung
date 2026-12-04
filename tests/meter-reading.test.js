@@ -171,6 +171,22 @@ describe('Eingabemaske Zähler (UX-7b)', () => {
     expect(notices.at(-1).text).toContain('liegt vor der letzten Ablesung (03.12.2026 12:00)');
   });
 
+  it('belegt bei „Anderer Tag“ die Uhrzeit mit jetzt vor; gelöschte Uhrzeit heute liegt nie in der Zukunft', () => {
+    const { ui, elements } = loadMask({ meters: [meter], staende });
+    ui.showZaehlerMaske('WE1');
+    ui.setReadingTime('custom');
+    expect(elements['reading-time-clock'].value).toBe('09:30');
+    elements['reading-time-date'].value = '2026-12-04';
+    ui.applyCustomReadingTime();
+    expect(elements['reading-time-label'].textContent).toBe('Fr., 04.12.2026, 09:30 Uhr');
+    elements['reading-time-clock'].value = '';
+    ui.applyCustomReadingTime();
+    expect(ui.getSelectedReadingTime().getTime()).toBe(new Date(2026, 11, 4, 9, 30).getTime());
+    elements['reading-time-date'].value = '2026-12-03';
+    ui.applyCustomReadingTime();
+    expect(elements['reading-time-label'].textContent).toBe('Do., 03.12.2026, 12:00 Uhr');
+  });
+
   it('lehnt einen Zeitpunkt in der Zukunft ab', async () => {
     const { ui, elements, notices, saveCalls } = loadMask({ meters: [meter], staende });
     ui.showZaehlerMaske('WE1');

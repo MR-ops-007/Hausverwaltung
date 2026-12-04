@@ -2330,7 +2330,7 @@ const uiService = {
         </div>
         <div id="reading-time-fields" class="reading-time-fields" hidden>
           <label>Datum <input type="date" id="reading-time-date" max="${today}" value="${today}" onchange="uiService.applyCustomReadingTime()"></label>
-          <label>Uhrzeit <small>(leer = 12:00)</small> <input type="time" id="reading-time-clock" onchange="uiService.applyCustomReadingTime()"></label>
+          <label>Uhrzeit <input type="time" id="reading-time-clock" onchange="uiService.applyCustomReadingTime()"></label>
         </div>
       </div>`;
   },
@@ -2354,6 +2354,12 @@ const uiService = {
       if (typeof button.setAttribute === 'function') button.setAttribute('aria-pressed', String(key === mode));
     });
     if (mode === 'custom') {
+      // Uhrzeit mit der aktuellen Zeit vorbelegen: nie leer, nie in der Zukunft.
+      const clockField = document.getElementById('reading-time-clock');
+      if (clockField && !clockField.value) {
+        const now = new Date();
+        clockField.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      }
       this.applyCustomReadingTime();
       const dateField = document.getElementById('reading-time-date');
       if (dateField && typeof dateField.focus === 'function') dateField.focus();
@@ -2362,7 +2368,7 @@ const uiService = {
     this.refreshReadingTimeViews();
   },
 
-  /** Datum aus dem Feld, Uhrzeit leer = 12:00 (kein Rutschen in den Vortag oder Vormonat). */
+  /** Datum und Uhrzeit aus den Feldern; Uhrzeit gelöscht = 12:00 (heute höchstens jetzt). */
   applyCustomReadingTime() {
     const dateField = document.getElementById('reading-time-date');
     const clockField = document.getElementById('reading-time-clock');
@@ -2375,15 +2381,22 @@ const uiService = {
     const clockMatch = String(clockField && clockField.value || '').match(/^(\d{2}):(\d{2})/);
     const hours = clockMatch ? Number(clockMatch[1]) : 12;
     const minutes = clockMatch ? Number(clockMatch[2]) : 0;
-    this.readingTimeChoice = new Date(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]), hours, minutes).getTime();
+    let chosen = new Date(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]), hours, minutes).getTime();
+    // Uhrzeit gelöscht und heute: 12:00 läge ggf. in der Zukunft, dann gilt die aktuelle Minute.
+    if (!clockMatch && chosen > Date.now()) {
+      const now = new Date();
+      now.setSeconds(0, 0);
+      chosen = now.getTime();
+    }
+    this.readingTimeChoice = chosen;
     this.refreshReadingTimeViews();
   },
 
   refreshReadingTimeViews() {
     const label = document.getElementById('reading-time-label');
     const date = this.getSelectedReadingTime();
-    const prefix = this.readingTimeMode === 'now' ? 'Jetzt' : (this.readingTimeMode === 'yesterday' ? 'Gestern' : 'Gewählt');
-    if (label) label.textContent = `${prefix} · ${this.formatReadingTimeLabel(date)}`;
+    const prefix = this.readingTimeMode === 'now' ? 'Jetzt · ' : (this.readingTimeMode === 'yesterday' ? 'Gestern · ' : '');
+    if (label) label.textContent = `${prefix}${this.formatReadingTimeLabel(date)}`;
     (this.currentActiveMetersObjects || []).forEach(zaehler => this.updateMeterFeedback(zaehler));
   },
 
