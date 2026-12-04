@@ -182,8 +182,10 @@ Aufgabenansicht höchstens einer bis zwei.
 **Fälligkeit (UX-7b, Entscheidung 2026-12-04):** Ablesen ist je Haus standardmäßig monatlich und
 je Zähler anpassbar. Spalte `ablese_intervall_monate` in `Objekte` (leer = 1) und in `Zaehler`
 (leer = wie das Haus, Zahl = alle N Monate, `0` = wird nicht abgelesen). Nicht erfassbare,
-berechnete und inaktive Zähler sind nie fällig. Vorschlag zur Bestätigung: fällig nach
-Kalenderzeitraum (Monat, Quartal …), nicht nach „letzte Ablesung + Intervall“.
+berechnete und inaktive Zähler sind nie fällig. **Fällig nach Kalenderzeitraum** (bestätigt):
+monatlich = im laufenden Monat fehlt ein Stand; bei 3 Monaten sind die Zeiträume die Quartale
+(Jan–Mär, Apr–Jun …), bei 12 das Kalenderjahr. Ein Zähler ohne Stand im laufenden Zeitraum steht
+unter „Demnächst“, in den letzten 7 Tagen des Zeitraums unter „Jetzt zu tun“.
 
 **Vorbild EHW+ (Screenshots des Product Owners, 2026-12-04):**
 
@@ -191,16 +193,34 @@ Kalenderzeitraum (Monat, Quartal …), nicht nach „letzte Ablesung + Intervall
   Farbe und Symbol je Medium, letztem Stand und „Aktualisiert vor 2 Tagen“; nie abgelesen = „--“.
 - *Ablesen:* eigene Ansicht je Zähler mit Name als Überschrift. Oben eine Zeile
   „Fr., 04.12.2026, 01:00 ✎“, vorbelegt mit jetzt; Tippen öffnet erst Datum (Kalender), dann
-  Uhrzeit. Darunter der Wert sehr groß mit Einheit; die Nachkommastellen des letzten Stands
-  erscheinen grau als Platzhalter, damit die Stellenzahl stimmt. Eigenes großes Ziffernfeld mit
-  Bestätigen, Löschen und Abbrechen.
-- *Zählerdetail:* Foto des Zählers, Wischen zum nächsten Zähler, Verlauf als Zeitleiste
-  (Datum, „vor 2 Tagen“, Stand, Verbrauch im Zeitraum und je Tag).
-- *Übernehmen:* Datum/Uhrzeit-Zeile mit „Heute“/„Gestern“-Schnellwahl (ohne Uhrzeit 12:00),
-  großer Wert mit Stellenplatzhalter, Gruppierung nach Einbauort, „vor N Tagen“, Zählerfoto.
-  *Nicht übernehmen:* eigenes Ziffernfeld (die Systemtastatur mit `inputmode="decimal"` ist für
-  Bedienungshilfen besser), vorausgefüllter Wert (Gefahr ungeprüfter Übernahme), Taschenlampe
-  (aus Safari nicht zuverlässig schaltbar).
+  Uhrzeit. Darunter der Wert sehr groß mit Einheit. Die App gibt die **führenden Stellen** des
+  letzten Stands vor, nicht den ganzen Wert; die übrigen Stellen erscheinen grau als Platzhalter,
+  damit die Stellenzahl stimmt. Das spart Tipparbeit, ohne den Wert vorwegzunehmen. Eigenes großes
+  Ziffernfeld mit Bestätigen, Löschen und Abbrechen.
+- *Zählerdetail:* Foto des Zählers, Wischen zum nächsten Zähler, Verlauf als scrollbare
+  Zeitleiste (Datum, „vor 2 Tagen“, Stand, Verbrauch im Zeitraum und je Tag).
+
+**Übernehmen (bestätigt vom Product Owner, 2026-12-04):**
+
+1. Datum/Uhrzeit-Zeile, vorbelegt mit jetzt, mit Schnellwahl „Heute“/„Gestern“; ohne gewählte
+   Uhrzeit gilt 12:00 (nicht 00:00, damit kein Stand in den Vortag oder Vormonat rutscht).
+2. Großer Wert mit Einheit und **Vorgabe der führenden Stellen**: Vorbelegt wird nur der Teil des
+   letzten Stands, der sich nach bisherigem Verbrauch im Zeitraum sicher nicht ändert (aus dem
+   größten bisherigen Tagesverbrauch hochgerechnet); die restlichen Stellen bleiben leer mit
+   grauem Platzhalter. Die Vorgabe ist sichtbar als Vorgabe gekennzeichnet und mit einem Tipp
+   löschbar. Gespeichert wird nur, was danach vollständig im Feld steht.
+3. **Sofortiges Feedback zum Verbrauch** unter dem Feld, sobald ein Wert dasteht:
+   „Seit 02.12.2026 (vor 2 Tagen): +31 l, 0,9 l je Tag“, dazu ein Pfeil, ob der Tagesverbrauch
+   steigt oder fällt. Unplausibel (Rücklauf, Ausreißer) wird hier in der Zeile gesagt, nicht erst
+   nach dem Speichern.
+4. **Verlauf je Zähler** als scrollbare Liste unter der Eingabe (Datum, vor N Tagen, Stand,
+   Verbrauch und je Tag), neueste oben.
+5. Gruppierung der Zählerliste nach Einbauort und „vor N Tagen“ auf jeder Karte.
+6. **Zählerfoto** als Hilfe für Ungeübte („So sieht der Zähler aus, hier steht er“). Braucht
+   Ablage der Fotos (Drive) und eine Schreibfunktion im Backend → eigenes Paket nach UX-7b.
+
+*Nicht übernehmen:* eigenes Ziffernfeld (die Systemtastatur mit `inputmode="decimal"` ist für
+Bedienungshilfen besser) und Taschenlampe (aus Safari nicht zuverlässig schaltbar).
 
 **QR-Codes an Zählern (eigenes Paket, siehe ROADMAP):** Aufkleber je Zähler; Scannen öffnet
 direkt die Ablese-Ansicht dieses Zählers.

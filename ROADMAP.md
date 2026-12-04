@@ -88,10 +88,13 @@ UX-4 bis UX-7: `docs/ux-konzept.md`. Umsetzung erst nach Freigabe durch den Prod
 
 Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festgelegt.
 
-- **UX-7b Zähler fällig und Ablesezeitpunkt:** Karte „Zähler fällig“ auf der Startseite nach
-  `ablese_intervall_monate` (je Haus, Standard monatlich; je Zähler anpassbar, `0` = nicht
-  ablesen); Ablesezeitpunkt in der Eingabe wählbar statt immer „jetzt“. Einzelheiten und Vorbild
-  EHW+: `docs/ux-konzept.md` 4.4.
+- **UX-7b Zähler fällig und Ablese-Ansicht:** Karte „Zähler fällig“ auf der Startseite nach
+  Kalenderzeitraum und `ablese_intervall_monate` (je Haus, Standard monatlich; je Zähler
+  anpassbar, `0` = nicht ablesen). Ablese-Ansicht je Zähler: Zeitpunkt wählbar statt immer
+  „jetzt“, Vorgabe der führenden Stellen, Verbrauchs-Feedback seit der letzten Messung,
+  scrollbarer Verlauf. Einzelheiten und Vorbild EHW+: `docs/ux-konzept.md` 4.4.
+- **Zählerfotos:** Foto je Zähler als Orientierungshilfe in der Ablese-Ansicht; Ablage in Drive
+  und Schreibfunktion im Backend (PROD-Freigabe nötig).
 - **QR-Codes an Zählern:** je Zähler ein Aufkleber mit QR-Code, der die App direkt in der
   Ablese-Ansicht dieses Zählers öffnet (Link mit `zaehler_id`, kein Schlüssel im Code).
   Druckbogen je Haus aus der App. Vorher klären: Die Kamera öffnet Links auf dem iPhone in
