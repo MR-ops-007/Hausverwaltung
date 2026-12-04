@@ -19,6 +19,7 @@ const startUiService = {
   KINDS: {
     queue: { icon: '⇅', word: 'Offline' },
     queueProblem: { icon: '⚠', word: 'Nicht gespeichert' },
+    meterDue: { icon: '◔', word: 'Zähler' },
     overdue: { icon: '€', word: 'Offene Miete' },
     dataError: { icon: '⚠', word: 'Datenfehler' },
     planned: { icon: '📅', word: 'Geplante Änderung' },
@@ -144,6 +145,37 @@ const startUiService = {
     return items;
   },
 
+  /**
+   * UX-7b: Zähler ohne Stand im laufenden Kalenderzeitraum (ablese_intervall_monate je Haus/Zähler,
+   * Standard monatlich, 0 = nicht ablesen). Gilt für beide Rollen.
+   */
+  collectMeters(now = new Date()) {
+    if (typeof meterReading === 'undefined' || typeof uiService === 'undefined') return [];
+    const state = dataService.state;
+    const objects = new Map((state.objekte || []).map(object => [String(object.objekt_id), object]));
+    const parse = value => uiService.parseGermanDate(value);
+    const pending = typeof uiService.getPendingReadings === 'function' ? uiService.getPendingReadings() : [];
+    const times = new Map();
+    (state.zaehlerstaende || []).concat(pending).forEach(row => {
+      const key = String(row.zaehler_id || '');
+      const time = parse(row.zeitstempel);
+      if (!key || !time) return;
+      if (!times.has(key)) times.set(key, []);
+      times.get(key).push(time);
+    });
+    return (state.zaehler || [])
+      .filter(meter => uiService.isZaehlerManuellErfassbar(meter))
+      .map(meter => {
+        const objectId = String(meter.objekt_id || '');
+        const interval = meterReading.intervalFor(meter, objects.get(objectId));
+        const due = meterReading.dueStatus({ interval, readingTimes: times.get(String(meter.zaehler_id)) || [], now });
+        if (!due) return null;
+        return { kind: 'meterDue', area: due.area, objectId, label: due.label, end: due.period.end,
+          unitId: String(meter.einheit_id || ''), meter: uiService.getZaehlerLabel(meter) };
+      })
+      .filter(Boolean);
+  },
+
   /** Geplante Mietänderungen in den nächsten 30 Tagen (nur mit Vertragsrechten). */
   collectPlanned(now = new Date()) {
     if (typeof contractService === 'undefined') return [];
@@ -196,6 +228,7 @@ const startUiService = {
     safely(() => this.collectQueue());
     if (this.isDataReady()) {
       safely(() => this.collectPayments(now));
+      safely(() => this.collectMeters(now));
       if (this.canManageContracts()) {
         safely(() => this.collectPlanned(now));
         safely(() => this.collectReviews());
@@ -236,6 +269,19 @@ const startUiService = {
         return { ...base, title: `${this.plural(first.count, 'Eintrag wurde', 'Einträge wurden')} nicht gespeichert`,
           detail: 'Der Server hat sie abgelehnt. Bitte ansehen und entscheiden.',
           action: { label: 'Ansehen', type: 'showQueue' } };
+      case 'meterDue': {
+        const labels = Array.from(new Set(group.map(item => item.label)));
+        const end = group.map(item => item.end).sort((a, b) => a - b)[0];
+        const endText = end ? this.german(this.iso(end)) : '';
+        const title = labels.length === 1
+          ? `${this.plural(count, 'Zähler', 'Zähler')} für ${labels[0]} noch nicht abgelesen`
+          : `${this.plural(count, 'Zähler', 'Zähler')} noch nicht abgelesen`;
+        const names = Array.from(new Set(group.map(item => item.meter)));
+        const shown = names.slice(0, 3).join(', ') + (names.length > 3 ? ` und ${names.length - 3} weitere` : '');
+        return { ...base, title, sortKey: endText,
+          detail: `${endText ? 'Bis ' + endText + ' · ' : ''}${shown}`,
+          action: { label: 'Jetzt ablesen', type: 'meters', objectId: first.objectId } };
+      }
       case 'overdue': {
         const months = Array.from(new Set(group.map(item => item.month))).sort();
         const total = group.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
@@ -374,6 +420,11 @@ const startUiService = {
       if (typeof contractUiService === 'undefined') return;
       contractUiService.selectedId = String(action.contractId || '');
       contractUiService.show();
+      this.scrollTop();
+    } else if (action.type === 'meters') {
+      if (typeof uiService === 'undefined') return;
+      uiService.showMeterEntryView();
+      if (action.objectId && typeof uiService.selectObject === 'function') uiService.selectObject(action.objectId);
       this.scrollTop();
     } else if (action.type === 'showQueue') {
       const status = document.getElementById('sync-queue-status');
