@@ -20,10 +20,30 @@ bestätigt, deshalb ist nur der Warn-/Speicherpfad, nicht das manuelle Abbrechen
 PROD-GUI-Fall abgenommen.
 
 Der CSV-Import ist absichtlich lokal und bestätigungspflichtig: Datei auswählen,
-Vertrag und fachlichen Mietmonat prüfen, einzelne Buchung übernehmen. Ein Mietmonat
-im Verwendungszweck (`YYYY-MM`) wird vorgeschlagen, sonst der Monat des Eingangsdatums;
-beides kann vor der Übernahme korrigiert werden. Unklare Zeilen bleiben offen. Die
-Version enthält keine direkte Bankanbindung und keine OCR-Verarbeitung.
+Vertrag und fachlichen Mietmonat prüfen, einzelne Buchung übernehmen. Unklare Zeilen
+bleiben offen. Die Version enthält keine direkte Bankanbindung und keine OCR-Verarbeitung.
+
+Seit P7.1 (2026-12-05) gilt für die Datei:
+
+- **Sparkasse:** Im Online-Banking unter Umsätze den Export „CSV-CAMT V2“ wählen; „CSV-MT940“
+  wird ebenfalls gelesen. Die App meldet „Sparkasse-Export erkannt“. Andere Banken mit den
+  Spalten Datum/Buchungstag und Betrag funktionieren meist auch, sind aber nicht abgenommen.
+- **Spalten:** Betrag aus `Betrag` (nicht `Lastschrift Ursprungsbetrag`), Text aus
+  `Verwendungszweck` (nicht `Buchungstext`), Absender aus `Beguenstigter/Zahlungspflichtiger`.
+  Ein Vorspann vor der Kopfzeile (Konto, Zeitraum) wird übersprungen.
+- **Zeichensatz:** UTF-8 und Windows-1252 (ANSI, Sparkasse) werden erkannt, Umlaute bleiben erhalten.
+- **Nur Eingänge:** Abbuchungen werden ausgelassen und gezählt. „Umsatz vorgemerkt“ wird als
+  „noch nicht gebucht“ markiert.
+- **Mietmonat:** erkannt aus `2026-02`, `02/2026`, `02.2026`, `Februar 2026`, `Feb. 26` oder nur
+  `Februar` (Jahr dann nächstliegend zum Buchungsdatum). Ein vollständiges Datum wie
+  `03.12.2026` gilt nicht als Mietmonat. Sonst gilt der Monat des Buchungsdatums. Unter dem Feld
+  steht, woher der Monat kommt („erkannt aus ‚Dezember 2026‘“, „aus dem Buchungsdatum“).
+- **Vertrag:** Vorschlag mit Haus und Grund („Name und Betrag passen“). Passen zwei Verträge
+  gleich gut, bleibt die Zeile offen.
+- **Datum:** wird als `YYYY-MM-DD` gespeichert; zweistellige Jahre (`03.12.26`) gelten als 20xx.
+- Nach „Übernehmen“ erscheint „Gespeichert: … für Dezember 2026“. Beim erneuten Einlesen
+  derselben Datei warnt die Dublettenprüfung je Zeile.
+- Geprüft mit synthetischen Dateien im Sparkassen-Aufbau, noch nicht mit einem echten Export.
 
 ### Zahlungsfristen
 
