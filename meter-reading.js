@@ -17,17 +17,18 @@ const meterReading = {
   MONTH_SHORT: ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'],
 
   /**
-   * Leer, `0` oder ungültig → null (es gilt das Haus, sonst monatlich);
-   * „nie“ → 0 (wird nicht abgelesen); sonst ganze Monate ≥ 1.
+   * Nur ganze Monate ≥ 1 gelten; „nie“ → 0 (wird nicht abgelesen).
+   * Leer, `0` und Ungültiges (Dezimalzahl wie 1,5, negativ, Text) → null: Es gilt die nächste Stufe
+   * (Zähler → Haus → monatlich). Nie runden, damit ein Tippfehler kein anderes Intervall erzeugt.
    */
   parseInterval(value) {
     if (value === null || value === undefined) return null;
     const text = String(value).trim().toLowerCase();
     if (!text) return null;
     if (['nie', 'nein', 'keine', 'nicht'].includes(text)) return 0;
-    const number = Math.round(Number(text.replace(',', '.')));
-    if (!Number.isFinite(number) || number < 1) return null;
-    return number;
+    if (!/^\d+$/.test(text)) return null;
+    const number = Number(text);
+    return number >= 1 ? number : null;
   },
 
   /** Zähler vor Haus vor Standard (monatlich). */
@@ -68,6 +69,9 @@ const meterReading = {
   /**
    * Fälligkeit eines Zählers. readingTimes: Zeitpunkte (ms) aller Stände dieses Zählers.
    * Ergebnis null = nicht fällig (abgelesen im Zeitraum oder Intervall 0).
+   * daysLeft = Tage bis zum letzten Tag des Zeitraums (0 = letzter Tag). „Jetzt“ gilt in den letzten
+   * 7 Kalendertagen einschließlich des letzten Tags, also bei daysLeft 0–6 (Dezember: ab 25.12.);
+   * bei daysLeft 7 (24.12.) noch „Demnächst“.
    */
   dueStatus({ interval, readingTimes = [], now = new Date() }) {
     if (!interval) return null;

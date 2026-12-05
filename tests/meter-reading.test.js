@@ -20,6 +20,29 @@ describe('meterReading: Intervall und Kalenderzeitraum', () => {
     expect(meterReading.intervalFor({ ablese_intervall_monate: 'abc' }, { ablese_intervall_monate: '' })).toBe(1);
   });
 
+  it('wertet Haus- und Zählerwert getrennt: Haus leer/0 = monatlich, Zähler leer/0 = wie das Haus', () => {
+    // Hauswert allein
+    expect(meterReading.intervalFor({}, { ablese_intervall_monate: '' })).toBe(1);
+    expect(meterReading.intervalFor({}, { ablese_intervall_monate: 0 })).toBe(1);
+    expect(meterReading.intervalFor({}, { ablese_intervall_monate: 6 })).toBe(6);
+    expect(meterReading.intervalFor({}, { ablese_intervall_monate: 'nie' })).toBe(0);
+    // Zählerwert leer/0 übernimmt das Haus, auch „nie“ des Hauses
+    expect(meterReading.intervalFor({ ablese_intervall_monate: '' }, { ablese_intervall_monate: 6 })).toBe(6);
+    expect(meterReading.intervalFor({ ablese_intervall_monate: 0 }, { ablese_intervall_monate: 'nie' })).toBe(0);
+    // Zählerwert setzt sich durch, auch „nie“ gegen ein Haus mit Intervall
+    expect(meterReading.intervalFor({ ablese_intervall_monate: 12 }, { ablese_intervall_monate: 'nie' })).toBe(12);
+    expect(meterReading.intervalFor({ ablese_intervall_monate: 'nie' }, { ablese_intervall_monate: 3 })).toBe(0);
+  });
+
+  it('akzeptiert nur ganze Monate und rundet nie', () => {
+    ['1', '3', '12', 3, ' 6 '].forEach(value => expect(meterReading.parseInterval(value)).toBe(Number(value)));
+    ['1,5', '2.6', 1.5, '-3', -3, '3 Monate', 'abc', '0', 0, '', null, undefined].forEach(value =>
+      expect(meterReading.parseInterval(value)).toBeNull());
+    // Ungültiger Zählerwert fällt auf das Haus zurück, ungültiger Hauswert auf monatlich.
+    expect(meterReading.intervalFor({ ablese_intervall_monate: '1,5' }, { ablese_intervall_monate: 3 })).toBe(3);
+    expect(meterReading.intervalFor({ ablese_intervall_monate: '-3' }, { ablese_intervall_monate: '2.6' })).toBe(1);
+  });
+
   it('bildet Monat, Quartal und Jahr als Kalenderzeiträume', () => {
     const now = new Date(2026, 10, 20);
     expect(meterReading.periodLabel(meterReading.periodFor(now, 1))).toBe('November 2026');
@@ -37,6 +60,10 @@ describe('meterReading: Intervall und Kalenderzeitraum', () => {
     expect(meterReading.dueStatus({ interval: 1, readingTimes: [], now: lateDec }).area).toBe('now');
     expect(meterReading.dueStatus({ interval: 1, readingTimes: [day(2026, 12, 2)], now: earlyDec })).toBeNull();
     expect(meterReading.dueStatus({ interval: 0, readingTimes: [], now: earlyDec })).toBeNull();
+    // Grenze: „Jetzt“ in den letzten 7 Kalendertagen einschließlich 31.12. (daysLeft 0–6).
+    expect(meterReading.dueStatus({ interval: 1, readingTimes: [], now: new Date(2026, 11, 24, 23) })).toMatchObject({ daysLeft: 7, area: 'soon' });
+    expect(meterReading.dueStatus({ interval: 1, readingTimes: [], now: new Date(2026, 11, 25, 0, 5) })).toMatchObject({ daysLeft: 6, area: 'now' });
+    expect(meterReading.dueStatus({ interval: 1, readingTimes: [], now: new Date(2026, 11, 31, 23) })).toMatchObject({ daysLeft: 0, area: 'now' });
     // Quartal: Ablesung im Oktober zählt für Okt–Dez.
     expect(meterReading.dueStatus({ interval: 3, readingTimes: [day(2026, 10, 5)], now: earlyDec })).toBeNull();
   });

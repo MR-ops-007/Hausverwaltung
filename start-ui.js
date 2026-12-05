@@ -146,8 +146,9 @@ const startUiService = {
   },
 
   /**
-   * UX-7b: Zähler ohne Stand im laufenden Kalenderzeitraum (ablese_intervall_monate je Haus/Zähler,
-   * Standard monatlich, 0 = nicht ablesen). Gilt für beide Rollen.
+   * UX-7b: Zähler ohne Stand im laufenden Kalenderzeitraum. Intervall nach meterReading.intervalFor:
+   * Zähler vor Haus vor monatlich; leer, 0 oder ungültig = nächste Stufe; nur `nie` = nicht ablesen.
+   * Gilt für beide Rollen.
    */
   collectMeters(now = new Date()) {
     if (typeof meterReading === 'undefined' || typeof uiService === 'undefined') return [];

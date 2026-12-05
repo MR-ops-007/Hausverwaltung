@@ -151,7 +151,7 @@ keine festen Spaltenbuchstaben. Leere Werte sind zulässig.
 
 | Feld | Typ | Bedeutung |
 | --- | --- | --- |
-| `ablese_intervall_monate` | Zahl, optional | Standard-Ableseintervall der Zähler dieses Hauses in Monaten; leer oder `0` = `1` (monatlich); `nie` = Zähler dieses Hauses werden nicht abgelesen. Fällig ist ein Zähler, wenn im laufenden Kalenderzeitraum (Monat, Quartal, Halbjahr, Jahr) noch kein Stand vorliegt. |
+| `ablese_intervall_monate` | Zahl, optional | Standard-Ableseintervall der Zähler dieses Hauses in Monaten; nur ganze Zahlen; leer, `0` oder ungültig (z. B. `1,5`) = `1` (monatlich); `nie` = Zähler dieses Hauses werden nicht abgelesen. Fällig ist ein Zähler, wenn im laufenden Kalenderzeitraum (Monat, Quartal, Halbjahr, Jahr) noch kein Stand vorliegt. |
 
 Die Spalte wird bei Bedarf von Hand am Ende des Blatts angelegt; das Backend reicht alle Spalten
 unverändert an die App weiter.
@@ -454,7 +454,7 @@ Diese Tabelle beschreibt, **welche Zähler existieren**, zu welchem Objekt bzw. 
 | **O** | `berechnet` | Boolean | `TRUE` = berechneter/virtueller Wert; `FALSE`/leer = normaler physischer Zähler |
 | **P** | `dashboard_anzeigen` | Boolean | `TRUE` = Wert darf später in Übersichten/Dashboards angezeigt werden; `FALSE` = nicht anzeigen |
 | **Q** | `berechnungslogik` | String | Freitext zur fachlichen Herleitung eines berechneten Werts |
-| – | `ablese_intervall_monate` | Zahl, optional (ab UX-7b) | Leer oder `0` = wie das Haus (`Objekte.ablese_intervall_monate`, sonst monatlich); Zahl = alle N Monate; `nie` = wird nicht abgelesen, keine Erinnerung. In TEST und PROD am 04.12.2026 angelegt. |
+| – | `ablese_intervall_monate` | Zahl, optional (ab UX-7b) | Leer, `0` oder ungültig (Dezimalzahl, negativ, Text) = wie das Haus (`Objekte.ablese_intervall_monate`, sonst monatlich); ganze Zahl = alle N Monate, nie gerundet; `nie` = wird nicht abgelesen, keine Erinnerung. In TEST und PROD am 04.12.2026 angelegt. |
 
 #### Zähleridentität
 

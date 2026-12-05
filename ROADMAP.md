@@ -90,7 +90,7 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
 
 - **UX-7b Zähler fällig und Ablese-Ansicht:** Karte „Zähler fällig“ auf der Startseite nach
   Kalenderzeitraum und `ablese_intervall_monate` (je Haus, Standard monatlich; je Zähler
-  anpassbar, `0` = nicht ablesen). Ablese-Ansicht je Zähler: Zeitpunkt wählbar statt immer
+  anpassbar; leer oder `0` = wie das Haus bzw. monatlich, `nie` = nicht ablesen). Ablese-Ansicht je Zähler: Zeitpunkt wählbar statt immer
   „jetzt“, Vorgabe der führenden Stellen, Verbrauchs-Feedback seit der letzten Messung,
   scrollbarer Verlauf. Einzelheiten und Vorbild EHW+: `docs/ux-konzept.md` 4.4.
 - **Zählerfotos:** Foto je Zähler als Orientierungshilfe in der Ablese-Ansicht; Ablage in Drive

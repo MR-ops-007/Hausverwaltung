@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createMockConsumptionData } from './mock-consumption-fixtures.mjs';
 import { baselineRentalFixture, tenantChangeFixture } from './mock-rental-fixtures.mjs';
-import { moreHousesFixture } from './mock-more-houses-fixtures.mjs';
+import { createMoreHousesFixture } from './mock-more-houses-fixtures.mjs';
 
 const port = Number(process.env.PORT || 8787);
 const paymentRulesSource = readFileSync(new URL('../apps-script/PaymentRules.js', import.meta.url), 'utf8');
@@ -16,7 +16,9 @@ const constantTimeEqualsSource = readFileSync(new URL('../apps-script/Code.gs', 
 const rent = (zahlung_id, vertrag_id, mietmonat, betrag, datum, art = 'Miete', extra = {}) => ({
   zahlung_id, vertrag_id, mietmonat, betrag, datum, art, ...extra
 });
+// Weitere Häuser und Stände relativ zum Startzeitpunkt des Mocks (siehe mock-more-houses-fixtures.mjs).
 const consumptionFixture = createMockConsumptionData();
+const moreHousesFixture = createMoreHousesFixture();
 
 const state = {
   Objekte: [{
