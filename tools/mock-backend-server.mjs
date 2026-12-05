@@ -16,7 +16,7 @@ const rent = (zahlung_id, vertrag_id, mietmonat, betrag, datum, art = 'Miete', e
   zahlung_id, vertrag_id, mietmonat, betrag, datum, art, ...extra
 });
 // Weitere Häuser und Stände relativ zu einem gemeinsamen Stichtag beim Start des Mocks.
-const { consumptionFixture, moreHousesFixture } = createDatedMockFixtures();
+const { mockNow, consumptionFixture, moreHousesFixture } = createDatedMockFixtures();
 
 const state = {
   Objekte: [{
@@ -362,6 +362,7 @@ const server = http.createServer((request, response) => {
 server.listen(port, '127.0.0.1', () => {
   console.log(`Hausverwaltung Mock-Backend läuft auf http://127.0.0.1:${port}`);
   console.log('Nur synthetische Entenhausen-Daten; es werden keine echten Schlüssel verwendet.');
+  console.log(`Mock-Stichtag: ${mockNow.toLocaleString('de-DE')}. Nach einem Tages- oder Monatswechsel den Mock-Server neu starten.`);
 });
 
 process.on('SIGINT', () => server.close(() => process.exit(0)));

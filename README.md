@@ -64,7 +64,7 @@ Das Google Apps Script Backend wird im Repository unter `apps-script/` versionie
 | `CHANGELOG.md` | Backend-Versionen und Deployment-Historie |
 | `AGENT_AUDIT.md` | Regeln für KI-Agenten |
 | `docs/archiv/` | Unveränderte frühere Fassungen der Übersichtsdokumente |
-| `tools/` | Mock-Backend, Fixtures, QA- und `clasp`-Hilfsskripte |
+| `tools/` | Mock-Backend, Fixtures, QA- und `clasp`-Hilfsskripte. Der Mock legt seinen Stichtag beim Start fest; nach einem Tages- oder Monatswechsel den Mock-Server neu starten. |
 | `apps-script/` | Versionierte Kopie des Google Apps Script Backends inklusive Manifest |
 | `tests/` | Automatisierte Tests |
 
