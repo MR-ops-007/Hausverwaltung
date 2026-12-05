@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createMockConsumptionData } from '../tools/mock-consumption-fixtures.mjs';
 import { baselineRentalFixture, tenantChangeFixture } from '../tools/mock-rental-fixtures.mjs';
 import { createMoreHousesFixture } from '../tools/mock-more-houses-fixtures.mjs';
+import { createDatedMockFixtures } from '../tools/mock-dated-fixtures.mjs';
 
 describe('synthetische Mock-Fixtures', () => {
   it('liefert drei Häuser mit stimmigen Einheiten, Verträgen und Zählern', () => {
@@ -44,6 +45,21 @@ describe('synthetische Mock-Fixtures', () => {
       // Stände steigen über den Jahreswechsel weiter.
       const strom = consumption.zaehlerstaende.filter(row => row.zaehler_id === 'Z_TEST_STROM_1').map(row => row.wert);
       strom.slice(1).forEach((value, index) => expect(value).toBeGreaterThan(strom[index]));
+    });
+  });
+
+  it('erzeugt Zahlungen und Zählerstände mit demselben Stichtag, auch am Monatswechsel', () => {
+    [new Date(2026, 10, 30, 23, 59, 59, 999), new Date(2026, 11, 1, 0, 0, 0, 0), new Date(2026, 11, 31, 23, 59, 59, 999)].forEach(now => {
+      const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const { mockNow, consumptionFixture, moreHousesFixture } = createDatedMockFixtures(now);
+      expect(mockNow.getTime()).toBe(now.getTime());
+      // Letzter Mietmonat der Zahlungen = Monat des aktuellen TEST3-Stands = Stichtag.
+      const lastPaidMonth = moreHousesFixture.zahlungen.filter(row => row.vertrag_id === 'TEST3_V1').map(row => row.mietmonat).sort().at(-1);
+      const currentReading = consumptionFixture.zaehlerstaende.filter(row => row.zaehler_id === 'Z_TEST3_STROM_1').map(row => row.zeitstempel).sort().at(-1);
+      expect(lastPaidMonth).toBe(key);
+      expect(currentReading.slice(0, 7)).toBe(key);
+      expect(moreHousesFixture).toEqual(createMoreHousesFixture(now));
+      expect(consumptionFixture).toEqual(createMockConsumptionData(now));
     });
   });
 
