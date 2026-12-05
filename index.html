@@ -11,7 +11,7 @@
     <link rel="manifest" href="manifest.webmanifest?v=20261111-pwa-v1">
     <link rel="icon" type="image/png" href="favicon.png?v=20261022">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20261111-pwa-v1">
-    <link rel="stylesheet" href="style.css?v=20261203-ux6b-v6">
+    <link rel="stylesheet" href="style.css?v=20261204-ux7a-v1">
     <script>
     // Große Schrift vor dem ersten Zeichnen setzen, damit nichts springt (Schalter im Info-Bereich).
     try { if (localStorage.getItem('hv_large_text') === '1') document.documentElement.classList.add('large-text'); } catch (e) { /* ignorieren */ }
@@ -71,18 +71,28 @@
         </header>
 
         <nav class="main-nav" aria-label="Bereiche">
-            <button id="nav-meter-entry" class="tab-btn-active" onclick="uiService.showMeterEntryView()">Zähler</button>
-            <button id="nav-consumption-dashboard" class="tab-btn-inactive" onclick="uiService.showConsumptionDashboard()">Verbrauch</button>
-            <button id="nav-contracts" class="tab-btn-inactive" onclick="contractUiService.show()">Verträge</button>
-            <button id="nav-payments" class="tab-btn-inactive" onclick="paymentUiService.show()">Mieteingänge</button>
+            <button id="nav-start" class="tab-btn-active" aria-current="page" onclick="startUiService.show()"><span class="nav-icon" aria-hidden="true">⌂</span><span>Start</span></button>
+            <button id="nav-meter-entry" class="tab-btn-inactive" onclick="uiService.showMeterEntryView()"><span class="nav-icon" aria-hidden="true">◔</span><span>Zähler</span></button>
+            <button id="nav-contracts" class="tab-btn-inactive" onclick="contractUiService.show()"><span class="nav-icon" aria-hidden="true">☰</span><span>Mieter</span></button>
+            <button id="nav-payments" class="tab-btn-inactive" onclick="paymentUiService.show()"><span class="nav-icon" aria-hidden="true">€</span><span>Geld</span></button>
         </nav>
+
+        <div id="meter-subnav" class="sub-nav" role="group" aria-label="Zähler" hidden>
+            <button id="subnav-meter-entry" type="button" class="tab-btn-inactive" onclick="uiService.showMeterEntryView()">Ablesen</button>
+            <button id="nav-consumption-dashboard" type="button" class="tab-btn-inactive" onclick="uiService.showConsumptionDashboard()">Verbrauch anzeigen</button>
+        </div>
+
+        <section id="start-section" style="display:block;">
+            <h2 class="start-heading">Was ist zu tun?</h2>
+            <div id="start-output" aria-live="polite"><p class="start-loading" role="status">Daten werden geladen …</p></div>
+        </section>
 
         <section id="contracts-section" style="display:none;">
             <h2>Mietverträge</h2>
             <div id="contracts-output"></div>
         </section>
 
-        <section id="object-selector-section">
+        <section id="object-selector-section" style="display:none;">
             <h2 style="font-size: 1.1em; color: #444;">Haus auswählen:</h2>
             <div id="object-selector">Lade Objekte...</div>
         </section>
@@ -143,14 +153,14 @@
     <script src="runtime-secrets.js?v=20261120-local-secrets-v2" onerror="this.remove()"></script>
     <script src="runtime-config.js?v=20261120-runtime-config-v2" onerror="this.remove()"></script>
     <script src="config.js?v=20260707-consumption-dashboard-controls-v1"></script>
-    <script src="page-dialog.js?v=20261203-ux6b-v6"></script>
-    <script src="contract-unlock.js?v=20261203-ux6b-v6"></script>
-    <script src="environment-service.js?v=20261203-ux6b-v6"></script>
+    <script src="page-dialog.js?v=20261204-ux7a-v1"></script>
+    <script src="contract-unlock.js?v=20261204-ux7a-v1"></script>
+    <script src="environment-service.js?v=20261204-ux7a-v1"></script>
     <script src="data-service.js?v=20261125-stale-guard-v1"></script>
     <script src="access-ui.js?v=20261028-access-v1"></script>
     <script src="local-cache.js?v=20261125-required-sheets-v2"></script>
     <script src="busy-indicator.js?v=20261202-ux4-v2"></script>
-    <script src="cloud-service.js?v=20261203-ux6b-v6"></script>
+    <script src="cloud-service.js?v=20261204-ux7a-v1"></script>
     <script src="apps-script/SheetDates.js?v=20261202-pflege-v2"></script>
     <script src="apps-script/ContractService.js?v=20261202-pflege-v2"></script>
     <script src="apps-script/PaymentRules.js?v=20261117-p6-2-payment-rules-v1"></script>
@@ -171,10 +181,11 @@
     <script src="consumption-charts.js?v=20261106-heizoel-v3"></script>
     <script src="form-feedback.js?v=20261202-p68a-ux2"></script>
     <script src="search-select.js?v=20261202-ux3-v2"></script>
-    <script src="ui-service.js?v=20261203-ux6b-v6"></script>
-    <script src="contract-ui.js?v=20261203-ux6b-v6"></script>
-    <script src="contract-create-ui.js?v=20261203-ux6b-v6"></script>
-    <script src="payment-ui.js?v=20261203-ux6b-v6"></script>
+    <script src="ui-service.js?v=20261204-ux7a-v1"></script>
+    <script src="contract-ui.js?v=20261204-ux7a-v1"></script>
+    <script src="contract-create-ui.js?v=20261204-ux7a-v1"></script>
+    <script src="payment-ui.js?v=20261204-ux7a-v1"></script>
+    <script src="start-ui.js?v=20261204-ux7a-v1"></script>
 
     <script>
     // Bereits geöffnete Vertrags- oder Zahlungsansicht nach neuen Daten neu zeichnen.
@@ -188,6 +199,8 @@
             && typeof paymentUiService !== 'undefined') {
             paymentUiService.render();
         }
+        // UX-7a: Startseite zeigt immer den aktuellen Stand.
+        if (typeof startUiService !== 'undefined') startUiService.refresh();
     }
 
     // Verbindungsstatus als Punkt mit kurzem Text (UX-5). kind: ok | busy | warn | error.
@@ -449,7 +462,10 @@
         });
     });
     document.addEventListener('DOMContentLoaded', initApp);
-    document.addEventListener('hv-queue-changed', () => uiService.renderSyncQueueStatus());
+    document.addEventListener('hv-queue-changed', () => {
+        uiService.renderSyncQueueStatus();
+        if (typeof startUiService !== 'undefined') startUiService.refresh();
+    });
     // Auslöser für die Nachübertragung: online-Ereignis und Rückkehr zur App. Das online-Ereignis
     // kommt in schlechten Netzen nicht zuverlässig, deshalb zusätzlich begrenzte Wiederholungen im Cloud-Service.
     window.addEventListener('online', () => { cloudService.processOfflineQueue({ force: true }); });

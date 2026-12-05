@@ -984,8 +984,9 @@ const paymentUiService = {
     return years.includes(current) ? current : years[0];
   },
 
-  show() {
-    ['object-selector-section', 'unit-list-section', 'consumption-dashboard-section', 'contracts-section'].forEach(id => {
+  /** options (UX-7a, Startseite): { objectId, year } öffnet direkt dieses Haus und Jahr. */
+  show(options = {}) {
+    ['object-selector-section', 'unit-list-section', 'consumption-dashboard-section', 'contracts-section', 'start-section'].forEach(id => {
       const element = document.getElementById(id);
       if (element) element.style.display = 'none';
     });
@@ -993,7 +994,10 @@ const paymentUiService = {
     if (section) section.style.display = 'block';
     if (typeof uiService !== 'undefined' && typeof uiService.setNavigationState === 'function') uiService.setNavigationState('payments');
     const currentObject = typeof uiService !== 'undefined' ? String(uiService.currentSelection || '') : '';
-    if (currentObject) this.selectedObject = currentObject;
+    if (options && options.objectId) this.selectedObject = String(options.objectId);
+    else if (currentObject) this.selectedObject = currentObject;
+    // Nur ein ausdrücklich gewünschtes Jahr übernehmen; sonst bleibt die bisherige Wahl (Standard: aktuelles Jahr).
+    if (options && options.year) this.selectedYear = String(options.year);
     if (!this.isPaymentDataReady()) {
       this.renderLoadingState();
       return;

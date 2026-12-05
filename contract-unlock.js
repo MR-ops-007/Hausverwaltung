@@ -47,6 +47,8 @@ const contractUnlock = {
     // keine Knöpfe stehen bleiben, die dieses Gerät nicht benutzen darf (offene Eingaben bleiben).
     if (typeof contractUiService !== 'undefined' && contractUiService && typeof contractUiService.sectionVisible === 'function'
       && contractUiService.sectionVisible()) contractUiService.refresh();
+    // UX-7a: Navigation „Mieter“ und Startseiten-Karten hängen an denselben Rechten.
+    if (typeof startUiService !== 'undefined' && startUiService && typeof startUiService.applyRights === 'function') startUiService.applyRights();
   },
 
   notify(text, kind) {

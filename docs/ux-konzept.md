@@ -82,7 +82,7 @@ Vorschlag (vier große Knöpfe, unten fixiert auf dem iPhone, oben am Desktop):
 | Knopf | Inhalt |
 | --- | --- |
 | **Start** | „Was ist zu tun?“ (siehe 4.2) |
-| **Zähler** | Ablesen und Verbrauch (Verbrauch wird ein Unterpunkt: „Verlauf ansehen“) |
+| **Zähler** | Ablesen und Verbrauch (Verbrauch wird ein Unterpunkt: „Verbrauch anzeigen“) |
 | **Mieter** | Mieter und Verträge eines Hauses (siehe 4.3) |
 | **Geld** | Mieteingänge, Saldo, Kaution, Kontoauszug |
 
@@ -178,6 +178,52 @@ Aufgabenansicht höchstens einer bis zwei.
   automatisch gesendet“, der stehen bleibt, bis gesendet ist.
 - Unplausible Werte: Rückfrage in der Zeile des Zählers („Der Wert ist niedriger als zuletzt.
   Zählertausch? Tippfehler?“) mit Knöpfen statt `confirm`/`prompt`.
+
+**Fälligkeit (UX-7b, Entscheidung 2026-12-04):** Ablesen ist je Haus standardmäßig monatlich und
+je Zähler anpassbar. Spalte `ablese_intervall_monate` in `Objekte` (leer = 1) und in `Zaehler`
+(leer = wie das Haus, Zahl = alle N Monate, `0` = wird nicht abgelesen). Nicht erfassbare,
+berechnete und inaktive Zähler sind nie fällig. **Fällig nach Kalenderzeitraum** (bestätigt):
+monatlich = im laufenden Monat fehlt ein Stand; bei 3 Monaten sind die Zeiträume die Quartale
+(Jan–Mär, Apr–Jun …), bei 12 das Kalenderjahr. Ein Zähler ohne Stand im laufenden Zeitraum steht
+unter „Demnächst“, in den letzten 7 Tagen des Zeitraums unter „Jetzt zu tun“.
+
+**Vorbild EHW+ (Screenshots des Product Owners, 2026-12-04):**
+
+- *Zählerliste:* je Haus nach Einbauort gruppiert (Keller, Flur, Heizung …), Karte je Zähler mit
+  Farbe und Symbol je Medium, letztem Stand und „Aktualisiert vor 2 Tagen“; nie abgelesen = „--“.
+- *Ablesen:* eigene Ansicht je Zähler mit Name als Überschrift. Oben eine Zeile
+  „Fr., 04.12.2026, 01:00 ✎“, vorbelegt mit jetzt; Tippen öffnet erst Datum (Kalender), dann
+  Uhrzeit. Darunter der Wert sehr groß mit Einheit. Die App gibt die **führenden Stellen** des
+  letzten Stands vor, nicht den ganzen Wert; die übrigen Stellen erscheinen grau als Platzhalter,
+  damit die Stellenzahl stimmt. Das spart Tipparbeit, ohne den Wert vorwegzunehmen. Eigenes großes
+  Ziffernfeld mit Bestätigen, Löschen und Abbrechen.
+- *Zählerdetail:* Foto des Zählers, Wischen zum nächsten Zähler, Verlauf als scrollbare
+  Zeitleiste (Datum, „vor 2 Tagen“, Stand, Verbrauch im Zeitraum und je Tag).
+
+**Übernehmen (bestätigt vom Product Owner, 2026-12-04):**
+
+1. Datum/Uhrzeit-Zeile, vorbelegt mit jetzt, mit Schnellwahl „Heute“/„Gestern“; ohne gewählte
+   Uhrzeit gilt 12:00 (nicht 00:00, damit kein Stand in den Vortag oder Vormonat rutscht).
+2. Großer Wert mit Einheit und **Vorgabe der führenden Stellen**: Vorbelegt wird nur der Teil des
+   letzten Stands, der sich nach bisherigem Verbrauch im Zeitraum sicher nicht ändert (aus dem
+   größten bisherigen Tagesverbrauch hochgerechnet); die restlichen Stellen bleiben leer mit
+   grauem Platzhalter. Die Vorgabe ist sichtbar als Vorgabe gekennzeichnet und mit einem Tipp
+   löschbar. Gespeichert wird nur, was danach vollständig im Feld steht.
+3. **Sofortiges Feedback zum Verbrauch** unter dem Feld, sobald ein Wert dasteht:
+   „Seit 02.12.2026 (vor 2 Tagen): +31 l, 0,9 l je Tag“, dazu ein Pfeil, ob der Tagesverbrauch
+   steigt oder fällt. Unplausibel (Rücklauf, Ausreißer) wird hier in der Zeile gesagt, nicht erst
+   nach dem Speichern.
+4. **Verlauf je Zähler** als scrollbare Liste unter der Eingabe (Datum, vor N Tagen, Stand,
+   Verbrauch und je Tag), neueste oben.
+5. Gruppierung der Zählerliste nach Einbauort und „vor N Tagen“ auf jeder Karte.
+6. **Zählerfoto** als Hilfe für Ungeübte („So sieht der Zähler aus, hier steht er“). Braucht
+   Ablage der Fotos (Drive) und eine Schreibfunktion im Backend → eigenes Paket nach UX-7b.
+
+*Nicht übernehmen:* eigenes Ziffernfeld (die Systemtastatur mit `inputmode="decimal"` ist für
+Bedienungshilfen besser) und Taschenlampe (aus Safari nicht zuverlässig schaltbar).
+
+**QR-Codes an Zählern (eigenes Paket, siehe ROADMAP):** Aufkleber je Zähler; Scannen öffnet
+direkt die Ablese-Ansicht dieses Zählers.
 
 ### 4.5 Geld
 
@@ -278,7 +324,7 @@ umgestellte Bereich im Browser durchgeklickt.
 | **Leerstand im Backend** | Startseite, Mieter | „Bewusst leer bis …“ geräteübergreifend; Karte verschwindet für alle. |
 | **Rollenmodell** | Navigation | Rolle `erfassen` (iPad) sieht Start, Geld und Zähler; Vertragsänderungen nur `admin`. |
 | **P1.2b Geräte-Abnahme** | – | Schlüssel bleibt auf iPhone und iPad erhalten; Abnahme mit beiden Nutzern auf ihren Geräten. |
-| **P3 Heizöl / P4 Soll-Ist** | Zähler → „Verlauf ansehen“ | Schätzungen sichtbar als Schätzung (gestrichelt, Wort „geschätzt“). |
+| **P3 Heizöl / P4 Soll-Ist** | Zähler → „Verbrauch anzeigen“ | Schätzungen sichtbar als Schätzung (gestrichelt, Wort „geschätzt“). |
 
 ## 7. Umsetzung in Paketen (Vorschlag)
 
@@ -287,7 +333,7 @@ umgestellte Bereich im Browser durchgeklickt.
 | **UX-4 Keine Browser-Dialoge** ✅ | Baustein `pageDialog` (`notify`, `confirm`, `ask`, `choose`); alle 21 Aufrufe umgestellt; Test gegen `alert/confirm/prompt` | erledigt (mittel), PR #85; echter Konflikt und defekte Warteschlange noch auf TEST zu prüfen |
 | **UX-5 Kopf und Lesbarkeit** | Kopfbereich entschlacken (4.6), Klickflächen (Grundsatz 4), Schalter „Große Schrift“ im ⓘ-Bereich, Ansicht für iPad (768/1024 px), Leitplanken 4.8 | klein–mittel, nur Frontend |
 | **UX-6 Vertragsseite neu** | Vertragskarte + Aufgabenansichten (4.3), Verlauf als eigene Ansicht, Vertragsschlüssel einmal je Gerät (4.7); Face ID als eigener kleiner Schritt danach | mittel–groß, nur Frontend. UX-6a (Freischaltung) und UX-6b (Karte, Aufgabenansichten, Verlauf) umgesetzt; Face ID offen |
-| **UX-7 Startseite** | „Was ist zu tun?“ (4.2) und neue Navigation (4.1) | mittel, Frontend; evtl. ein Lese-View im Backend |
+| **UX-7 Startseite** | „Was ist zu tun?“ (4.2) und neue Navigation (4.1) | mittel, Frontend; evtl. ein Lese-View im Backend. **UX-7a** (nur Frontend): vier Knöpfe, Verbrauch als Unterpunkt von Zähler, Startseite mit offenen Mieten, Datenfehlern, Offline-Einträgen, geplanten Änderungen (30 Tage), möglichen Mieterhöhungen und Leerstand. Offen für UX-7b: Karte „Zähler fällig“ (braucht eine Fälligkeitsregel) und „Ausblenden bis …“ geräteübergreifend (braucht Backend) |
 | danach | Roadmap-Pakete aus Abschnitt 6 im neuen Rahmen | – |
 
 Reihenfolge bestätigt: UX-5 → UX-6 → UX-7, danach P6.8b/c.
