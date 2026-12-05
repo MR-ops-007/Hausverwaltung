@@ -2213,7 +2213,7 @@ const uiService = {
 
     const inputsHtml = activeMeters.length > 0
       ? `
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-top:15px;">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap:12px; margin-top:15px;">
           ${activeMeters.map(z => {
             const label = this.getZaehlerLabel(z);
             const latestReadingDisplay = this.getLatestZaehlerstandDisplay(z);
@@ -2252,11 +2252,11 @@ const uiService = {
               </div>`;
 
             return `
-              <div style="padding:10px; border:1px solid ${theme.border}; border-left:6px solid ${theme.accent}; border-radius:8px; background:${theme.background};">
+              <div class="meter-entry" style="padding:10px; border:1px solid ${theme.border}; border-left:6px solid ${theme.accent}; border-radius:8px; background:${theme.background};">
                 <label for="input-${this.escapeHtml(z.zaehler_id)}" style="font-size:0.8rem;">${this.escapeHtml(label)}</label>
                 ${locationHtml}
                 ${latestReadingHtml}
-                <input type="number" id="input-${this.escapeHtml(z.zaehler_id)}" step="0.01" style="width:100%;">
+                ${this.renderMeterInput(z)}
               </div>`;
           }).join('')}
         </div>`
@@ -2270,6 +2270,8 @@ const uiService = {
 
       <p style="margin-bottom:4px;">Einheit: ${this.escapeHtml(unitName)}${entranceLabel ? ` · ${this.escapeHtml(entranceLabel)}` : ''}</p>
       <p style="margin-top:0; color:#666;">Mieter: ${this.escapeHtml(tenantName)}</p>
+
+      ${activeMeters.length > 0 ? this.renderReadingTimeRow() : ''}
 
       ${inputsHtml}
 
@@ -2291,6 +2293,239 @@ const uiService = {
 
     this.currentActiveMetersObjects = activeMeters;
     modal.style.display = 'flex';
+    this.wireMeterInputs(activeMeters);
+  },
+
+  // ---------- UX-7b: Ablesezeitpunkt, Stellenvorgabe, Verbrauchs-Rückmeldung, Verlauf ----------
+
+  /** null = „jetzt“ (beim Speichern ermittelt), sonst Zeitpunkt in ms. */
+  readingTimeChoice: null,
+  readingTimeMode: 'now',
+
+  getSelectedReadingTime() {
+    return this.readingTimeChoice === null ? new Date() : new Date(this.readingTimeChoice);
+  },
+
+  formatReadingTimeLabel(date) {
+    const weekday = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'][date.getDay()];
+    return `${weekday}, ${this.formatGermanTimestamp(date).replace(' ', ', ')} Uhr`;
+  },
+
+  renderReadingTimeRow() {
+    this.readingTimeChoice = null;
+    this.readingTimeMode = 'now';
+    const now = new Date();
+    const pad = value => String(value).padStart(2, '0');
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    return `
+      <div class="reading-time" role="group" aria-labelledby="reading-time-title">
+        <div class="reading-time-head">
+          <span id="reading-time-title" class="reading-time-title">Abgelesen am</span>
+          <strong id="reading-time-label" class="reading-time-label" aria-live="polite">Jetzt · ${this.escapeHtml(this.formatReadingTimeLabel(now))}</strong>
+        </div>
+        <div class="reading-time-choices">
+          <button type="button" id="reading-time-now" class="reading-time-choice is-active" aria-pressed="true" onclick="uiService.setReadingTime('now')">Jetzt</button>
+          <button type="button" id="reading-time-yesterday" class="reading-time-choice" aria-pressed="false" onclick="uiService.setReadingTime('yesterday')">Gestern</button>
+          <button type="button" id="reading-time-custom" class="reading-time-choice" aria-pressed="false" onclick="uiService.setReadingTime('custom')">Anderer Tag …</button>
+        </div>
+        <div id="reading-time-fields" class="reading-time-fields" hidden>
+          <label>Datum <input type="date" id="reading-time-date" max="${today}" value="${today}" onchange="uiService.applyCustomReadingTime()"></label>
+          <label>Uhrzeit <input type="time" id="reading-time-clock" onchange="uiService.applyCustomReadingTime()"></label>
+        </div>
+      </div>`;
+  },
+
+  setReadingTime(mode) {
+    this.readingTimeMode = mode;
+    const fields = document.getElementById('reading-time-fields');
+    if (mode === 'now') {
+      this.readingTimeChoice = null;
+    } else if (mode === 'yesterday') {
+      const date = new Date();
+      date.setDate(date.getDate() - 1);
+      date.setHours(12, 0, 0, 0);
+      this.readingTimeChoice = date.getTime();
+    }
+    if (fields) fields.hidden = mode !== 'custom';
+    ['now', 'yesterday', 'custom'].forEach(key => {
+      const button = document.getElementById(`reading-time-${key}`);
+      if (!button) return;
+      button.className = 'reading-time-choice' + (key === mode ? ' is-active' : '');
+      if (typeof button.setAttribute === 'function') button.setAttribute('aria-pressed', String(key === mode));
+    });
+    if (mode === 'custom') {
+      // Uhrzeit mit der aktuellen Zeit vorbelegen: nie leer, nie in der Zukunft.
+      const clockField = document.getElementById('reading-time-clock');
+      if (clockField && !clockField.value) {
+        const now = new Date();
+        clockField.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      }
+      this.applyCustomReadingTime();
+      const dateField = document.getElementById('reading-time-date');
+      if (dateField && typeof dateField.focus === 'function') dateField.focus();
+      return;
+    }
+    this.refreshReadingTimeViews();
+  },
+
+  /** Datum und Uhrzeit aus den Feldern; Uhrzeit gelöscht = 12:00 (heute höchstens jetzt). */
+  applyCustomReadingTime() {
+    const dateField = document.getElementById('reading-time-date');
+    const clockField = document.getElementById('reading-time-clock');
+    const dateMatch = String(dateField && dateField.value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!dateMatch) {
+      this.readingTimeChoice = null;
+      this.refreshReadingTimeViews();
+      return;
+    }
+    const clockMatch = String(clockField && clockField.value || '').match(/^(\d{2}):(\d{2})/);
+    const hours = clockMatch ? Number(clockMatch[1]) : 12;
+    const minutes = clockMatch ? Number(clockMatch[2]) : 0;
+    let chosen = new Date(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]), hours, minutes).getTime();
+    // Uhrzeit gelöscht und heute: 12:00 läge ggf. in der Zukunft, dann gilt die aktuelle Minute.
+    if (!clockMatch && chosen > Date.now()) {
+      const now = new Date();
+      now.setSeconds(0, 0);
+      chosen = now.getTime();
+    }
+    this.readingTimeChoice = chosen;
+    this.refreshReadingTimeViews();
+  },
+
+  refreshReadingTimeViews() {
+    const label = document.getElementById('reading-time-label');
+    const date = this.getSelectedReadingTime();
+    const prefix = this.readingTimeMode === 'now' ? 'Jetzt · ' : (this.readingTimeMode === 'yesterday' ? 'Gestern · ' : '');
+    if (label) label.textContent = `${prefix}${this.formatReadingTimeLabel(date)}`;
+    (this.currentActiveMetersObjects || []).forEach(zaehler => this.updateMeterFeedback(zaehler));
+  },
+
+  /** Bestätigte Stände eines Zählers (ohne Offline-Warteschlange), älteste zuerst. */
+  getMeterReadings(zaehler) {
+    if (typeof meterReading === 'undefined') return [];
+    const rows = (Array.isArray(dataService.state.zaehlerstaende) ? dataService.state.zaehlerstaende : [])
+      .filter(row => String(row.zaehler_id) === String(zaehler.zaehler_id))
+      .filter(row => !zaehler.objekt_id || String(row.objekt_id) === String(zaehler.objekt_id))
+      .filter(row => !zaehler.einheit_id || String(row.einheit_id) === String(zaehler.einheit_id));
+    return meterReading.sortedReadings(rows, value => this.parseGermanDate(value));
+  },
+
+  isFallingMeter(zaehler) {
+    const service = typeof window !== 'undefined' ? window.heatingOilService : null;
+    return Boolean(service && typeof service.isOilLevelMeter === 'function' && service.isOilLevelMeter(zaehler));
+  },
+
+  meterDomId(zaehler) {
+    return this.escapeHtml(zaehler.zaehler_id);
+  },
+
+  renderMeterInput(zaehler) {
+    const id = this.meterDomId(zaehler);
+    const readings = this.getMeterReadings(zaehler);
+    const hasHelper = typeof meterReading !== 'undefined';
+    const digits = hasHelper && !this.isFallingMeter(zaehler)
+      ? meterReading.leadingDigits({ readings, at: Date.now() })
+      : { prefix: '', template: '' };
+    const unit = this.getConsumptionDisplayUnit(zaehler);
+    const prefillNote = digits.prefix
+      ? `<p class="meter-prefill-note" id="prefill-note-${id}">Die ersten Stellen sind vorgegeben. Bitte die übrigen ablesen und ergänzen.
+          <button type="button" class="meter-prefill-clear" onclick="uiService.clearMeterPrefill('${id}')">Vorgabe löschen</button></p>`
+      : '';
+    const history = hasHelper ? meterReading.history(readings, 24, { falling: this.isFallingMeter(zaehler) }) : [];
+    const u = unit ? ' ' + unit : '';
+    const historyHtml = history.length
+      ? `<details class="meter-history">
+          <summary>Verlauf (${history.length === 1 ? '1 Ablesung' : history.length + ' Ablesungen'})</summary>
+          <ol>${history.map(entry => {
+            const days = entry.days === null ? '' : Math.round(entry.days) === 1 ? ' in 1 Tag' : ` in ${Math.round(entry.days)} Tagen`;
+            const consumption = entry.diff === null ? 'Erste Ablesung'
+              : `${entry.diff >= 0 ? '+' : ''}${meterReading.formatNumber(entry.diff)}${u}${entry.days >= 0.5 ? days : ''}`
+                + (entry.perDay !== null && entry.days >= 0.5 ? ` · ${meterReading.formatNumber(entry.perDay)}${u} je Tag` : '');
+            const warn = entry.diff !== null && entry.diff < 0 && !this.isFallingMeter(zaehler);
+            const trendClass = warn ? ' is-warn' : entry.trend ? ` is-${entry.trend}` : '';
+            const trendText = warn ? '⚠ niedriger als zuvor' : entry.trend ? meterReading.TREND_TEXT[entry.trend] : '';
+            return `<li class="meter-history-item${trendClass}">
+              <span class="meter-history-date">${this.escapeHtml(this.formatGermanTimestamp(new Date(entry.time)))}</span>
+              <strong class="meter-history-value">${this.escapeHtml(meterReading.formatNumber(entry.value, 4) + u)}</strong>
+              <span class="meter-history-consumption">${this.escapeHtml(consumption)}</span>
+              ${trendText ? `<span class="meter-history-trend">${this.escapeHtml(trendText)}</span>` : ''}</li>`;
+          }).join('')}</ol>
+        </details>`
+      : '';
+    return `
+      <div class="meter-input-wrap">
+        <span class="meter-ghost" id="ghost-${id}" aria-hidden="true"><span class="meter-ghost-typed">${this.escapeHtml(digits.prefix)}</span><span class="meter-ghost-rest">${this.escapeHtml(this.ghostRest(digits.prefix, digits.template))}</span></span>
+        <input type="text" inputmode="decimal" autocomplete="off" class="meter-input" id="input-${id}"
+          value="${this.escapeHtml(digits.prefix)}" data-prefill="${this.escapeHtml(digits.prefix)}" data-template="${this.escapeHtml(digits.template)}"
+          aria-describedby="feedback-${id}">
+        ${unit ? `<span class="meter-input-unit">${this.escapeHtml(unit)}</span>` : ''}
+      </div>
+      ${prefillNote}
+      <p class="meter-feedback" id="feedback-${id}" aria-live="polite"></p>
+      ${historyHtml}`;
+  },
+
+  /** Graue Platzhalter für die noch fehlenden Stellen (nur Stellenzahl, nie der alte Wert). */
+  ghostRest(typed, template) {
+    const text = String(typed || '');
+    const shape = String(template || '');
+    if (!shape || text.length >= shape.length) return '';
+    return shape.slice(text.length).replace(/\d/g, '0');
+  },
+
+  clearMeterPrefill(id) {
+    const input = document.getElementById(`input-${id}`);
+    const note = document.getElementById(`prefill-note-${id}`);
+    if (input) {
+      input.value = '';
+      if (input.dataset) input.dataset.prefill = '';
+      if (typeof input.focus === 'function') input.focus();
+    }
+    if (note) note.hidden = true;
+    const zaehler = (this.currentActiveMetersObjects || []).find(meter => this.meterDomId(meter) === id);
+    if (zaehler) this.updateMeterFeedback(zaehler);
+  },
+
+  wireMeterInputs(meters) {
+    (meters || []).forEach(zaehler => {
+      const input = document.getElementById(`input-${zaehler.zaehler_id}`);
+      if (!input || typeof input.addEventListener !== 'function') return;
+      input.addEventListener('input', () => this.updateMeterFeedback(zaehler));
+      // Cursor ans Ende der Vorgabe, damit direkt weitergetippt werden kann.
+      input.addEventListener('focus', () => {
+        if (typeof input.setSelectionRange === 'function') {
+          const end = String(input.value || '').length;
+          try { input.setSelectionRange(end, end); } catch (error) { /* inputmode-Felder ohne Auswahl */ }
+        }
+      });
+    });
+  },
+
+  updateMeterFeedback(zaehler) {
+    const id = this.meterDomId(zaehler);
+    const input = document.getElementById(`input-${zaehler.zaehler_id}`);
+    const ghost = document.getElementById(`ghost-${id}`);
+    const out = document.getElementById(`feedback-${id}`);
+    if (!input) return;
+    const value = String(input.value || '').trim();
+    if (ghost && ghost.children && ghost.children.length === 2) {
+      ghost.children[0].textContent = value;
+      ghost.children[1].textContent = this.ghostRest(value, input.dataset ? input.dataset.template : '');
+    }
+    const prefill = input.dataset ? input.dataset.prefill : '';
+    const note = document.getElementById(`prefill-note-${id}`);
+    if (note) note.hidden = !prefill || value !== prefill;
+    if (!out || typeof meterReading === 'undefined') return;
+    if (!value || (prefill && value === prefill)) {
+      out.textContent = '';
+      out.className = 'meter-feedback';
+      return;
+    }
+    const at = this.getSelectedReadingTime().getTime();
+    const readings = this.getMeterReadings(zaehler).filter(entry => entry.time < at);
+    const result = meterReading.feedback({ readings, value, at, unit: this.getConsumptionDisplayUnit(zaehler), falling: this.isFallingMeter(zaehler) });
+    out.textContent = result ? result.text : '';
+    out.className = 'meter-feedback' + (result && result.kind === 'warn' ? ' is-warn' : result && result.trend ? ` is-${result.trend}` : '');
   },
 
   getOilRefillSuggestion(transactions) {
@@ -2760,7 +2995,14 @@ const uiService = {
     const warnings = [];
     const errors = [];
     const invalidInputs = [];
-    const zeitstempel = this.formatGermanTimestamp(new Date());
+    const readingTime = this.getSelectedReadingTime();
+    const zeitstempel = this.formatGermanTimestamp(readingTime);
+
+    // UX-7b: Ablesezeitpunkt darf nicht in der Zukunft liegen.
+    if (readingTime.getTime() > Date.now() + 2 * 60000) {
+      pageDialog.notify('Der gewählte Zeitpunkt liegt in der Zukunft. Bitte Datum und Uhrzeit prüfen.', { kind: 'error' });
+      return;
+    }
 
     const validator = await this.getValidationService();
 
@@ -2774,6 +3016,22 @@ const uiService = {
 
       if (!input || input.value === '') {
         return;
+      }
+      // Nur die Vorgabe der ersten Stellen, nichts ergänzt: gilt als nicht abgelesen.
+      const prefill = input.dataset && input.dataset.prefill ? input.dataset.prefill : '';
+      if (prefill && String(input.value).trim() === prefill) {
+        return;
+      }
+
+      // Ein Stand vor der letzten Ablesung würde den Verlauf durcheinanderbringen (UX-7b).
+      if (this.readingTimeChoice !== null) {
+        const newest = this.getMeterReadings(zaehler).slice(-1)[0];
+        if (newest && newest.time >= readingTime.getTime()) {
+          const text = `Der gewählte Zeitpunkt liegt vor der letzten Ablesung (${this.formatGermanTimestamp(new Date(newest.time))}).`;
+          errors.push(`${this.getZaehlerLabel(zaehler)}: ${text}`);
+          invalidInputs.push({ element: input, text });
+          return;
+        }
       }
 
       const standId = this.buildStandId(zaehler.zaehler_id, zeitstempel);

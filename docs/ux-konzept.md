@@ -180,12 +180,21 @@ Aufgabenansicht höchstens einer bis zwei.
   Zählertausch? Tippfehler?“) mit Knöpfen statt `confirm`/`prompt`.
 
 **Fälligkeit (UX-7b, Entscheidung 2026-12-04):** Ablesen ist je Haus standardmäßig monatlich und
-je Zähler anpassbar. Spalte `ablese_intervall_monate` in `Objekte` (leer = 1) und in `Zaehler`
-(leer = wie das Haus, Zahl = alle N Monate, `0` = wird nicht abgelesen). Nicht erfassbare,
+je Zähler anpassbar. Spalte `ablese_intervall_monate` in `Objekte` (leer oder 0 = 1) und in `Zaehler`
+(leer oder 0 = wie das Haus, sonst monatlich; Zahl = alle N Monate; `nie` = wird nicht abgelesen;
+Regel des Product Owners vom 04.12.2026, Spalte in TEST und PROD angelegt). Nicht erfassbare,
 berechnete und inaktive Zähler sind nie fällig. **Fällig nach Kalenderzeitraum** (bestätigt):
 monatlich = im laufenden Monat fehlt ein Stand; bei 3 Monaten sind die Zeiträume die Quartale
 (Jan–Mär, Apr–Jun …), bei 12 das Kalenderjahr. Ein Zähler ohne Stand im laufenden Zeitraum steht
 unter „Demnächst“, in den letzten 7 Tagen des Zeitraums unter „Jetzt zu tun“.
+
+**Tendenz beim Verbrauch (2026-12-04):** Verglichen wird der Tagesverbrauch seit der letzten
+Ablesung mit dem des Abschnitts davor. Innerhalb von ±10 % gilt er als unverändert („→ wie zuvor“,
+schwarz), darüber „↗ mehr als zuvor“ in Orange, darunter „↘ weniger als zuvor“ in Grün; ein
+niedrigerer Zählerstand ist eine Warnung in Rot. Abschnitte unter 12 Stunden werden nicht bewertet,
+Füllstände (Öl) nie. Vorbild: Oracle Opower vergleicht mit einer neutralen Spanne von 6 % und färbt
+mehr orange, weniger grün; für Handablesungen mit wenigen Nachkommastellen sind 10 % robuster.
+Dieselbe Bewertung steht im Verlauf an jeder Ablesung (farbiger Rand links plus Pfeil und Wort).
 
 **Vorbild EHW+ (Screenshots des Product Owners, 2026-12-04):**
 
@@ -333,7 +342,7 @@ umgestellte Bereich im Browser durchgeklickt.
 | **UX-4 Keine Browser-Dialoge** ✅ | Baustein `pageDialog` (`notify`, `confirm`, `ask`, `choose`); alle 21 Aufrufe umgestellt; Test gegen `alert/confirm/prompt` | erledigt (mittel), PR #85; echter Konflikt und defekte Warteschlange noch auf TEST zu prüfen |
 | **UX-5 Kopf und Lesbarkeit** | Kopfbereich entschlacken (4.6), Klickflächen (Grundsatz 4), Schalter „Große Schrift“ im ⓘ-Bereich, Ansicht für iPad (768/1024 px), Leitplanken 4.8 | klein–mittel, nur Frontend |
 | **UX-6 Vertragsseite neu** | Vertragskarte + Aufgabenansichten (4.3), Verlauf als eigene Ansicht, Vertragsschlüssel einmal je Gerät (4.7); Face ID als eigener kleiner Schritt danach | mittel–groß, nur Frontend. UX-6a (Freischaltung) und UX-6b (Karte, Aufgabenansichten, Verlauf) umgesetzt; Face ID offen |
-| **UX-7 Startseite** | „Was ist zu tun?“ (4.2) und neue Navigation (4.1) | mittel, Frontend; evtl. ein Lese-View im Backend. **UX-7a** (nur Frontend): vier Knöpfe, Verbrauch als Unterpunkt von Zähler, Startseite mit offenen Mieten, Datenfehlern, Offline-Einträgen, geplanten Änderungen (30 Tage), möglichen Mieterhöhungen und Leerstand. Offen für UX-7b: Karte „Zähler fällig“ (braucht eine Fälligkeitsregel) und „Ausblenden bis …“ geräteübergreifend (braucht Backend) |
+| **UX-7 Startseite** | „Was ist zu tun?“ (4.2) und neue Navigation (4.1) | mittel, Frontend; evtl. ein Lese-View im Backend. **UX-7a** (nur Frontend): vier Knöpfe, Verbrauch als Unterpunkt von Zähler, Startseite mit offenen Mieten, Datenfehlern, Offline-Einträgen, geplanten Änderungen (30 Tage), möglichen Mieterhöhungen und Leerstand. **UX-7b** (nur Frontend): Karte „Zähler fällig“ nach Kalenderzeitraum, Ablesezeitpunkt wählbar (Jetzt, Gestern, anderer Tag), Vorgabe der führenden Stellen, Verbrauchs-Rückmeldung beim Tippen, Verlauf je Zähler. Offen: eigene Ablese-Ansicht je Zähler mit Wischen, Gruppierung nach Einbauort, „Ausblenden bis …“ geräteübergreifend (braucht Backend) |
 | danach | Roadmap-Pakete aus Abschnitt 6 im neuen Rahmen | – |
 
 Reihenfolge bestätigt: UX-5 → UX-6 → UX-7, danach P6.8b/c.

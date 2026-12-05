@@ -41,10 +41,21 @@ function setup({ dashboard, stammdaten, stored } = {}) {
     'environmentService', 'paymentUiService', 'contractUiService', 'console',
     `${startSource}; return initApp;`)(CONFIG, document, dataService, localCache, cloudService, uiService,
     environmentService, { render: vi.fn() }, { render: vi.fn() }, { log() {}, warn() {}, error() {} });
-  return { initApp: run, dataService, localCache, store, cloudService, status };
+  return { initApp: run, dataService, localCache, store, cloudService, status, uiService };
 }
 
 describe('App-Start', () => {
+  it('zeichnet die Hausauswahl nach den Stammdaten mit den Häusern aus dem Blatt Objekte neu', async () => {
+    const env = setup({ stammdaten: async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return completeStammdaten({ Objekte: [{ objekt_id: 'O1' }, { objekt_id: 'O2' }] });
+    } });
+    const seen = [];
+    env.uiService.renderAll.mockImplementation(() => seen.push(env.dataService.state.objekte.map(row => row.objekt_id).join(',')));
+    await env.initApp();
+    expect(seen.at(-1)).toBe('O1,O2');
+  });
+
   it('übernimmt die Stammdaten, auch wenn der Dashboard-Abruf scheitert', async () => {
     const env = setup({ dashboard: async () => { throw new Error('Zeitüberschreitung'); } });
     await env.initApp();

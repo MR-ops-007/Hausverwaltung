@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
-import { createMockConsumptionData } from './mock-consumption-fixtures.mjs';
+import { createDatedMockFixtures } from './mock-dated-fixtures.mjs';
 import { baselineRentalFixture, tenantChangeFixture } from './mock-rental-fixtures.mjs';
 
 const port = Number(process.env.PORT || 8787);
@@ -15,7 +15,8 @@ const constantTimeEqualsSource = readFileSync(new URL('../apps-script/Code.gs', 
 const rent = (zahlung_id, vertrag_id, mietmonat, betrag, datum, art = 'Miete', extra = {}) => ({
   zahlung_id, vertrag_id, mietmonat, betrag, datum, art, ...extra
 });
-const consumptionFixture = createMockConsumptionData();
+// Weitere Häuser und Stände relativ zu einem gemeinsamen Stichtag beim Start des Mocks.
+const { mockNow, consumptionFixture, moreHousesFixture } = createDatedMockFixtures();
 
 const state = {
   Objekte: [{
@@ -27,23 +28,27 @@ const state = {
     vergleichsmiete_monatlich: 720,
     vergleichsmiete_pro_qm: 12.5,
     gewerbe_pruefung_intervall_jahre: 5
-  }],
+  }, ...moreHousesFixture.objekte],
   Einheiten: [
     ...baselineRentalFixture.einheiten,
     ...tenantChangeFixture.einheiten,
-    { einheit_id: 'TEST_Allgemein', objekt_id: 'TEST', typ: 'Allgemein', nummer: 'Allgemein' }
+    { einheit_id: 'TEST_Allgemein', objekt_id: 'TEST', typ: 'Allgemein', nummer: 'Allgemein' },
+    ...moreHousesFixture.einheiten
   ],
   Personen: [
     ...baselineRentalFixture.personen,
-    ...tenantChangeFixture.personen
+    ...tenantChangeFixture.personen,
+    ...moreHousesFixture.personen
   ],
   Vertraege: [
     ...baselineRentalFixture.vertraege,
-    ...tenantChangeFixture.vertraege
+    ...tenantChangeFixture.vertraege,
+    ...moreHousesFixture.vertraege
   ],
   Vertragsparteien: [
     ...baselineRentalFixture.vertragsparteien,
-    ...tenantChangeFixture.vertragsparteien
+    ...tenantChangeFixture.vertragsparteien,
+    ...moreHousesFixture.vertragsparteien
   ],
   Zaehler: consumptionFixture.zaehler,
   Zaehlerstaende: consumptionFixture.zaehlerstaende,
@@ -82,13 +87,14 @@ const state = {
     rent('TRICK_01', 'TEST_V6', '2026-01', 400, '2026-01-05'),
     rent('TICK_02', 'TEST_V6', '2026-02', 800, '2026-02-20'),
     rent('TICK_KAUTION', 'TEST_V6', '', 1000, '2026-01-02', 'Kaution'),
-    ...tenantChangeFixture.zahlungen
+    ...tenantChangeFixture.zahlungen,
+    ...moreHousesFixture.zahlungen
   ],
   Haustechnik: [],
   'MieterhöhungsPrüfungen': [],
   MieterwechselProtokoll: [],
   Mietanpassungen: [],
-  _view_aktive_mieter: [1, 2, 3, 4, 5, 6].map(index => ({ objekt_id: 'TEST', einheit_id: `TEST_WE_0${index}`, vertrag_id: `TEST_V${index}`, mieter_name: ['Donald Duck', 'Mickey Mouse', 'Daisy Duck', 'Dagobert Duck', 'Gustav Gans', 'Tick Duck / Trick Duck'][index - 1], soll_gesamt: [650, 900, 750, 1450, 500, 800][index - 1] })).concat({ objekt_id: 'TEST', einheit_id: 'TEST_WE_07', vertrag_id: '', mieter_name: 'Leerstand', soll_gesamt: 0 }, tenantChangeFixture.activeViewRow),
+  _view_aktive_mieter: [1, 2, 3, 4, 5, 6].map(index => ({ objekt_id: 'TEST', einheit_id: `TEST_WE_0${index}`, vertrag_id: `TEST_V${index}`, mieter_name: ['Donald Duck', 'Mickey Mouse', 'Daisy Duck', 'Dagobert Duck', 'Gustav Gans', 'Tick Duck / Trick Duck'][index - 1], soll_gesamt: [650, 900, 750, 1450, 500, 800][index - 1] })).concat({ objekt_id: 'TEST', einheit_id: 'TEST_WE_07', vertrag_id: '', mieter_name: 'Leerstand', soll_gesamt: 0 }, tenantChangeFixture.activeViewRow, ...moreHousesFixture.activeViewRows),
   _view_verbrauch_monat: consumptionFixture._view_verbrauch_monat,
   _view_verbrauch_jahr: consumptionFixture._view_verbrauch_jahr,
   _view_verbrauch_audit: consumptionFixture._view_verbrauch_audit,
@@ -356,6 +362,7 @@ const server = http.createServer((request, response) => {
 server.listen(port, '127.0.0.1', () => {
   console.log(`Hausverwaltung Mock-Backend läuft auf http://127.0.0.1:${port}`);
   console.log('Nur synthetische Entenhausen-Daten; es werden keine echten Schlüssel verwendet.');
+  console.log(`Mock-Stichtag: ${mockNow.toLocaleString('de-DE')}. Nach einem Tages- oder Monatswechsel den Mock-Server neu starten.`);
 });
 
 process.on('SIGINT', () => server.close(() => process.exit(0)));
