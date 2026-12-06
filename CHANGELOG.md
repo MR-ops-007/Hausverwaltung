@@ -78,6 +78,18 @@ Web-App-Bereitstellung neben `@HEAD`; PROD steht auf Version 44 (4.8.14), TEST a
 (4.8.16). Die fehlenden Release-Tags ab 4.8.13 wurden am 2026-11-27 nachgezogen (`docs/betrieb.md`, E6).
 Nach dem PROD-Deploy am selben Abend steht PROD auf Version 45 (4.8.16).
 
+## 4.9.0 · 2026-12-06 · lokal
+
+Neue Zahlungsart `Strom` für separat vereinbarte Stromkosten (nicht in Miete oder Nebenkosten
+enthalten).
+
+- `PaymentRules.js`: `Strom` ist eine gültige Art; neu `isElectricity`. Strom und ein Storno
+  gegen Strom zählen **nicht** zur Miete (`isRentSettlement`), weder als Zahlung noch als Guthaben.
+- `Payments.gs`: nimmt `Strom` an (positiver Betrag, Monat wie bei Miete); die Fehlermeldung
+  nennt die neue Art. Keine Schemaänderung, keine manuelle Funktion nötig.
+- Reihenfolge: Backend vor dem Frontend bereitstellen. Bis dahin lehnt PROD eine Strombuchung mit
+  `PAYMENT_ART_INVALID` ab; es wird nichts gespeichert.
+
 ## 4.8.25 · 2026-12-02 · produktiv
 
 Technische Pflege. Das Verhalten der App bleibt gleich, außer bei ungültigen Zählerständen.

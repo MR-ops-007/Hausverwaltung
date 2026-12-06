@@ -20,10 +20,41 @@ bestätigt, deshalb ist nur der Warn-/Speicherpfad, nicht das manuelle Abbrechen
 PROD-GUI-Fall abgenommen.
 
 Der CSV-Import ist absichtlich lokal und bestätigungspflichtig: Datei auswählen,
-Vertrag und fachlichen Mietmonat prüfen, einzelne Buchung übernehmen. Ein Mietmonat
-im Verwendungszweck (`YYYY-MM`) wird vorgeschlagen, sonst der Monat des Eingangsdatums;
-beides kann vor der Übernahme korrigiert werden. Unklare Zeilen bleiben offen. Die
-Version enthält keine direkte Bankanbindung und keine OCR-Verarbeitung.
+Vertrag und fachlichen Mietmonat prüfen, einzelne Buchung übernehmen. Unklare Zeilen
+bleiben offen. Die Version enthält keine direkte Bankanbindung und keine OCR-Verarbeitung.
+
+Seit P7.1 (2026-12-05) gilt für die Datei:
+
+- **Sparkasse:** Im Online-Banking unter Umsätze den Export „CSV-CAMT V2“ wählen; „CSV-MT940“
+  wird ebenfalls gelesen. Die App meldet „Sparkasse-Export erkannt“. Andere Banken mit den
+  Spalten Datum/Buchungstag und Betrag funktionieren meist auch, sind aber nicht abgenommen.
+- **Spalten:** Betrag aus `Betrag` (nicht `Lastschrift Ursprungsbetrag`), Text aus
+  `Verwendungszweck` (nicht `Buchungstext`), Absender aus `Beguenstigter/Zahlungspflichtiger`.
+  Ein Vorspann vor der Kopfzeile (Konto, Zeitraum) wird übersprungen.
+- **Zeichensatz:** UTF-8 und Windows-1252 (ANSI, Sparkasse) werden erkannt, Umlaute bleiben erhalten.
+- **Nur Eingänge:** Abbuchungen werden ausgelassen und gezählt. „Umsatz vorgemerkt“ wird als
+  „noch nicht gebucht“ markiert.
+- **Mietmonat:** erkannt aus `2026-02`, `02/2026`, `02.2026`, `Februar 2026`, `Feb. 26` oder nur
+  `Februar` (Jahr dann nächstliegend zum Buchungsdatum). Ein vollständiges Datum wie
+  `03.12.2026` gilt nicht als Mietmonat. Sonst gilt der Monat des Buchungsdatums. Unter dem Feld
+  steht, woher der Monat kommt („erkannt aus ‚Dezember 2026‘“, „aus dem Buchungsdatum“).
+- **Vertrag:** Vorschlag mit Haus und Grund („Name und Betrag passen“). Passen zwei Verträge
+  gleich gut, bleibt die Zeile offen.
+- **Datum:** wird als `YYYY-MM-DD` gespeichert; zweistellige Jahre (`03.12.26`) gelten als 20xx.
+- Nach „Übernehmen“ erscheint „Gespeichert: … für Dezember 2026“. Beim erneuten Einlesen
+  derselben Datei warnt die Dublettenprüfung je Zeile.
+- **Export aus einer Finanz-App (2026-12-06):** Die Sparkassen-App selbst exportiert kein CSV.
+  Tab-getrennte Exporte mit `Buchungsdatum`, `Empfaenger`, `Verwendungszweck`, `Betrag` werden
+  gelesen; Zeilen mit `Umbuchung` = true/ja (eigene Konten) werden ausgelassen und gezählt.
+- **Art je Zeile:** Miete (Standard), Kaution, Nachzahlung, Strom. Steht „Kaution“ bzw. „Strom“
+  im Verwendungszweck, ist diese Art vorgewählt; Kaution wird ohne Mietmonat gespeichert.
+- **Strom (ab Backend 4.9.0):** separat vereinbarte Stromkosten, ausdrücklich nicht in Miete oder
+  Nebenkosten enthalten. Wird mit Monat gespeichert, zählt aber weder zur Miete noch als
+  Guthaben; beim Vertrag steht „Strom <Jahr>: … EUR“. Auch im Zahlungsdialog wählbar.
+- **Nicht relevant:** blendet eine Buchung aus (mit „Rückgängig“). Das gilt auch beim nächsten
+  Einlesen derselben Buchung, wird aber nur in diesem Browser gespeichert (nicht geräteübergreifend).
+  „wieder anzeigen“ holt alle ausgeblendeten Buchungen der Datei zurück.
+- Geprüft mit synthetischen Dateien im Sparkassen-Aufbau, noch nicht mit einem echten Export.
 
 ### Zahlungsfristen
 
@@ -44,6 +75,8 @@ fachliche Verknüpfung der Zeilen erfolgt weiterhin ausschließlich über `vertr
 ausgewählten Mietmonat. `Erstattung` ist eine negative Rückzahlung an den Mieter und
 wird separat geführt; sie macht einen zuvor vollständig bezahlten Monat nicht wieder
 zu einer Teilzahlung. Eine Kaution hat keinen Mietmonat und wird separat ausgewertet.
+`Strom` (ab 4.9.0) sind separat vereinbarte Stromkosten; sie haben einen Monat, zählen aber nicht
+zur Miete und erscheinen als Jahressumme beim Vertrag.
 Im Dialog „Bereits erfasst“ wird eine Zahlung zusätzlich im tatsächlichen Eingangsmonat
 angezeigt, auch wenn sie fachlich einem anderen Mietmonat zugeordnet ist. Die Zeile zeigt
 dann ausdrücklich `Monat YYYY-MM`.
