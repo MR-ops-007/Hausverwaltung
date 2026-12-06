@@ -46,10 +46,11 @@ Seit P7.1 (2026-12-05) gilt für die Datei:
 - **Export aus einer Finanz-App (2026-12-06):** Die Sparkassen-App selbst exportiert kein CSV.
   Tab-getrennte Exporte mit `Buchungsdatum`, `Empfaenger`, `Verwendungszweck`, `Betrag` werden
   gelesen; Zeilen mit `Umbuchung` = true/ja (eigene Konten) werden ausgelassen und gezählt.
-- **Art je Zeile:** Miete (Standard), Kaution, Nachzahlung. Steht „Kaution“ im Verwendungszweck,
-  ist Kaution vorgewählt; Kaution wird ohne Mietmonat gespeichert. Weitere Arten (z. B. Strom,
-  Nebenkosten) brauchen eine Backend-Änderung (`Payments.gs` lässt nur Miete, Kaution,
-  Nachzahlung, Erstattung zu).
+- **Art je Zeile:** Miete (Standard), Kaution, Nachzahlung, Strom. Steht „Kaution“ bzw. „Strom“
+  im Verwendungszweck, ist diese Art vorgewählt; Kaution wird ohne Mietmonat gespeichert.
+- **Strom (ab Backend 4.9.0):** separat vereinbarte Stromkosten, ausdrücklich nicht in Miete oder
+  Nebenkosten enthalten. Wird mit Monat gespeichert, zählt aber weder zur Miete noch als
+  Guthaben; beim Vertrag steht „Strom <Jahr>: … EUR“. Auch im Zahlungsdialog wählbar.
 - **Nicht relevant:** blendet eine Buchung aus (mit „Rückgängig“). Das gilt auch beim nächsten
   Einlesen derselben Buchung, wird aber nur in diesem Browser gespeichert (nicht geräteübergreifend).
   „wieder anzeigen“ holt alle ausgeblendeten Buchungen der Datei zurück.
@@ -74,6 +75,8 @@ fachliche Verknüpfung der Zeilen erfolgt weiterhin ausschließlich über `vertr
 ausgewählten Mietmonat. `Erstattung` ist eine negative Rückzahlung an den Mieter und
 wird separat geführt; sie macht einen zuvor vollständig bezahlten Monat nicht wieder
 zu einer Teilzahlung. Eine Kaution hat keinen Mietmonat und wird separat ausgewertet.
+`Strom` (ab 4.9.0) sind separat vereinbarte Stromkosten; sie haben einen Monat, zählen aber nicht
+zur Miete und erscheinen als Jahressumme beim Vertrag.
 Im Dialog „Bereits erfasst“ wird eine Zahlung zusätzlich im tatsächlichen Eingangsmonat
 angezeigt, auch wenn sie fachlich einem anderen Mietmonat zugeordnet ist. Die Zeile zeigt
 dann ausdrücklich `Monat YYYY-MM`.

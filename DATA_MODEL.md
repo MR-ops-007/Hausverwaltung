@@ -88,7 +88,7 @@ Speichert jede Zahlung auf einen Vertrag.
 | **B** | `vertrag_id` | String | FK -> Vertraege.vertrag_id |
 | **C** | `datum` | Datum | Buchungsdatum |
 | **D** | `betrag` | Zahl | Gezahlter Betrag |
-| **E** | `art` | String | `Miete`, `Kaution`, `Nachzahlung`, `Erstattung` |
+| **E** | `art` | String | `Miete`, `Kaution`, `Nachzahlung`, `Erstattung`, `Strom` (ab 4.9.0: separat vereinbarte Stromkosten, zählen nicht zur Miete), `Storno` |
 | **F** | `mietmonat` | Text, optional | Fachlicher Monat `YYYY-MM`; bei Kaution und ausdrücklich nicht zugeordnetem Guthaben leer |
 | **G** | `storno_von` | String, optional | `zahlung_id` der stornierten Buchung |
 | **H** | `gegen_art` | String, optional | Ursprüngliche Art bei `art = Storno`, insbesondere `Kaution` |

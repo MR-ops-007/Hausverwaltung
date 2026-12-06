@@ -541,6 +541,23 @@ const paymentUiService = {
     return paymentRules.isRefund(payment);
   },
 
+  /** Separat vereinbarte Stromkosten: werden gespeichert und angezeigt, zählen aber nicht zur Miete. */
+  isElectricityPayment(payment) {
+    return paymentRules.isElectricity(payment);
+  },
+
+  getElectricityPayments(contractId, month = '') {
+    return (dataService.state.zahlungen || [])
+      .filter(payment => String(payment.vertrag_id) === String(contractId) && this.isElectricityPayment(payment))
+      .filter(payment => !month || (this.getPaymentMonth(payment) || this.getReceiptMonth(payment)) === month);
+  },
+
+  electricityYearTotal(contractId, year) {
+    return Math.round(this.getElectricityPayments(contractId)
+      .filter(payment => String(this.getPaymentMonth(payment) || this.getReceiptMonth(payment)).slice(0, 4) === String(year))
+      .reduce((sum, payment) => sum + (this.parseNumber(payment.betrag) || 0), 0) * 100) / 100;
+  },
+
   getPaymentsFor(contractId, month) {
     return (dataService.state.zahlungen || [])
       .filter(payment => String(payment.vertrag_id) === String(contractId)
@@ -1134,6 +1151,8 @@ const paymentUiService = {
       const contractInfo = hasContract
         ? `<span>${historical ? 'Historischer Vertrag' : 'Aktueller Vertrag'} · ${this.escape(this.contractPeriodLabel(item.contract))}</span><small>${this.formatMoney(item.due)} EUR / Monat · ${historical ? 'historisch' : 'aktuell'}</small><span class="payment-deposit payment-deposit-${item.deposit.status}">${item.deposit.due > 0 ? 'Kaution: ' + this.formatMoney(item.deposit.paid) + ' / ' + this.formatMoney(item.deposit.due) + ' EUR' : 'Keine Kaution vereinbart'}</span>${item.deposit.due > 0 && item.deposit.status !== 'vollständig' ? `<button class="payment-deposit-action" type="button" onclick="paymentUiService.openPaymentDialog('${this.escape(item.contract.vertrag_id)}','','Kaution')">Kaution erfassen</button>` : ''}`
         : '<small>Keine Vertragsperiode im ausgewählten Jahr</small><small>Einheit bleibt im Bestand sichtbar.</small>';
+      const electricity = hasContract ? this.electricityYearTotal(item.contract.vertrag_id, this.selectedYear) : 0;
+      const electricityInfo = electricity ? `<small class="payment-electricity" title="Separat vereinbarte Stromkosten, zählen nicht zur Miete">Strom ${this.escape(this.selectedYear)}: ${this.formatMoney(electricity)} EUR</small>` : '';
       const monthCells = item.months.map(month => {
         const actionable = hasContract && !['vor_mietbeginn', 'nach_mietende', 'leerstand'].includes(month.status);
         const action = actionable ? `paymentUiService.openPaymentDialog('${this.escape(item.contract.vertrag_id)}','${month.month}')` : '';
@@ -1152,7 +1171,7 @@ const paymentUiService = {
       const changeMarker = isContractTransition
         ? `<span class="payment-change-marker">Mieterwechsel · ${this.escape(this.formatDate(item.contract.start_datum))}</span>`
         : '';
-      return `<tr class="${rowClass}${groupedUnit && !groupedFirst ? ' payment-row-after-change' : ''}">${unitCell}<th scope="row" class="payment-tenant-cell${historical ? ' payment-tenant-cell-historical' : ''}${item.rowType === 'vertrag_warnung' ? ' payment-tenant-cell-warning' : ''}"><strong class="payment-tenant-name">${this.escape(item.tenant)}</strong>${changeMarker}${warningBadge}${contractInfo}</th>${monthCells}</tr>`;
+      return `<tr class="${rowClass}${groupedUnit && !groupedFirst ? ' payment-row-after-change' : ''}">${unitCell}<th scope="row" class="payment-tenant-cell${historical ? ' payment-tenant-cell-historical' : ''}${item.rowType === 'vertrag_warnung' ? ' payment-tenant-cell-warning' : ''}"><strong class="payment-tenant-name">${this.escape(item.tenant)}</strong>${changeMarker}${warningBadge}${contractInfo}${electricityInfo}</th>${monthCells}</tr>`;
     }).join('');
     const warningLines = dataWarnings.map(warning => {
       const unit = warning.unitId
@@ -1222,7 +1241,7 @@ const paymentUiService = {
     const enteredPayments = isDeposit ? [] : this.getPaymentsEnteredInMonth(contractId, month)
       .filter(payment => !assignedIds.has(String(payment.zahlung_id)));
     const historyById = new Map();
-    [...assignedPayments, ...(isDeposit ? [] : this.getRefundPayments(contractId, month)), ...enteredPayments]
+    [...assignedPayments, ...(isDeposit ? [] : [...this.getRefundPayments(contractId, month), ...this.getElectricityPayments(contractId, month)]), ...enteredPayments]
       .forEach(payment => historyById.set(String(payment.zahlung_id), payment));
     const historyPayments = Array.from(historyById.values())
       .sort((a, b) => String(a.datum || '').localeCompare(String(b.datum || '')));
@@ -1245,7 +1264,7 @@ const paymentUiService = {
     const dialogHint = isDeposit
       ? 'Die Kaution wird separat vom Mietmonat geführt. Das Eingangsdatum dokumentiert den tatsächlichen Geldfluss.'
       : 'Eingangsdatum und fachlicher Mietmonat werden getrennt gespeichert. Für einen anderen Mietmonat bitte die entsprechende Monatsspalte öffnen.';
-    body.innerHTML = `<div class="payment-dialog"><div class="payment-dialog-heading"><div><h2>${title}</h2><p>${this.escape(this.unitName(contract))} · ${this.escape(this.tenantName(contract))}</p></div><button type="button" class="payment-dialog-close" onclick="uiService.closeModal()" aria-label="Schließen">×</button></div><p class="payment-dialog-context">${context}</p><form novalidate onsubmit="event.preventDefault(); paymentUiService.savePayment('${this.escape(contractId)}','${this.escape(month)}')"><label>Betrag (EUR)<input id="payment-amount" type="number" min="-1000000" step="0.01" value="${this.escape(remaining.toFixed(2))}" required></label><label>Eingangsdatum<input id="payment-date" type="date" value="${this.todayInput()}" required></label>${monthField}<label>Art<select id="payment-art"><option value="Miete" ${initialArt === 'Miete' ? 'selected' : ''}>Miete</option><option value="Kaution" ${initialArt === 'Kaution' ? 'selected' : ''}>Kaution</option><option value="Nachzahlung" ${initialArt === 'Nachzahlung' ? 'selected' : ''}>Nachzahlung</option><option value="Erstattung" ${initialArt === 'Erstattung' ? 'selected' : ''}>Erstattung (wird negativ gespeichert)</option></select></label><p class="payment-dialog-hint">${dialogHint}</p><p class="payment-art-hint">Miete = regulärer Monatsbetrag · Nachzahlung = zusätzlicher Betrag für den ausgewählten Mietmonat · Erstattung = Rückzahlung an den Mieter und keine offene Miete.</p><p data-payment-dialog-message class="payment-message payment-message-error" role="alert" hidden></p><div class="payment-dialog-actions"><button class="btn-primary" type="submit">Zahlung speichern</button><button class="btn-secondary" type="button" onclick="uiService.closeModal()">Abbrechen</button></div></form>${history}</div>`;
+    body.innerHTML = `<div class="payment-dialog"><div class="payment-dialog-heading"><div><h2>${title}</h2><p>${this.escape(this.unitName(contract))} · ${this.escape(this.tenantName(contract))}</p></div><button type="button" class="payment-dialog-close" onclick="uiService.closeModal()" aria-label="Schließen">×</button></div><p class="payment-dialog-context">${context}</p><form novalidate onsubmit="event.preventDefault(); paymentUiService.savePayment('${this.escape(contractId)}','${this.escape(month)}')"><label>Betrag (EUR)<input id="payment-amount" type="number" min="-1000000" step="0.01" value="${this.escape(remaining.toFixed(2))}" required></label><label>Eingangsdatum<input id="payment-date" type="date" value="${this.todayInput()}" required></label>${monthField}<label>Art<select id="payment-art"><option value="Miete" ${initialArt === 'Miete' ? 'selected' : ''}>Miete</option><option value="Kaution" ${initialArt === 'Kaution' ? 'selected' : ''}>Kaution</option><option value="Nachzahlung" ${initialArt === 'Nachzahlung' ? 'selected' : ''}>Nachzahlung</option><option value="Erstattung" ${initialArt === 'Erstattung' ? 'selected' : ''}>Erstattung (wird negativ gespeichert)</option><option value="Strom" ${initialArt === 'Strom' ? 'selected' : ''}>Strom (separat, zählt nicht zur Miete)</option></select></label><p class="payment-dialog-hint">${dialogHint}</p><p class="payment-art-hint">Miete = regulärer Monatsbetrag · Nachzahlung = zusätzlicher Betrag für den ausgewählten Mietmonat · Erstattung = Rückzahlung an den Mieter und keine offene Miete · Strom = separat vereinbarte Stromkosten, nicht in Miete oder Nebenkosten enthalten.</p><p data-payment-dialog-message class="payment-message payment-message-error" role="alert" hidden></p><div class="payment-dialog-actions"><button class="btn-primary" type="submit">Zahlung speichern</button><button class="btn-secondary" type="button" onclick="uiService.closeModal()">Abbrechen</button></div></form>${history}</div>`;
     modal.style.display = 'flex';
   },
 
@@ -1718,7 +1737,7 @@ const paymentUiService = {
       const reasonText = accepted ? best.reasons.join(' und ').replace(/ und ([^ ]+) und /, ', $1 und ') : '';
       return {
         ...row,
-        art: row.art || (/kaution/i.test(`${row.verwendungszweck} ${row.buchungstext}`) ? 'Kaution' : 'Miete'),
+        art: row.art || (/kaution/i.test(row.verwendungszweck || '') ? 'Kaution' : /\bstrom/i.test(row.verwendungszweck || '') ? 'Strom' : 'Miete'),
         mietmonat: detectedMonth,
         monthSource,
         vertrag_id: accepted ? String(best.contract.vertrag_id) : '',
@@ -1751,7 +1770,7 @@ const paymentUiService = {
     }
   },
 
-  IMPORT_ARTS: ['Miete', 'Kaution', 'Nachzahlung'],
+  IMPORT_ARTS: ['Miete', 'Kaution', 'Nachzahlung', 'Strom'],
   IMPORT_IGNORE_STORAGE: 'hv.csvImportIgnoriert',
 
   /** Fester Schlüssel einer Bankbuchung, damit „nicht relevant“ auch beim nächsten Import gilt. */
@@ -1853,7 +1872,7 @@ const paymentUiService = {
       const artSelect = `<label class="payment-import-month">Art<select aria-label="Zahlungsart für diese Buchung" onchange="paymentUiService.setImportArt(${index}, this.value)">${this.IMPORT_ARTS.map(option => `<option value="${option}" ${option === art ? 'selected' : ''}>${option}</option>`).join('')}</select></label>`;
       const monthField = deposit
         ? '<label class="payment-import-month">Monat<small>Kaution ohne Mietmonat</small></label>'
-        : `<label class="payment-import-month">${art === 'Nachzahlung' ? 'Für Mietmonat' : 'Mietmonat'}<input type="month" value="${this.escape(row.mietmonat || '')}" onchange="paymentUiService.importRows[${index}].mietmonat=this.value; paymentUiService.importRows[${index}].monthSource='von Hand geändert'; paymentUiService.renderImportRows()"><small>${this.escape(row.monthSource || '')}</small></label>`;
+        : `<label class="payment-import-month">${art === 'Nachzahlung' ? 'Für Mietmonat' : art === 'Strom' ? 'Für Monat' : 'Mietmonat'}<input type="month" value="${this.escape(row.mietmonat || '')}" onchange="paymentUiService.importRows[${index}].mietmonat=this.value; paymentUiService.importRows[${index}].monthSource='von Hand geändert'; paymentUiService.renderImportRows()"><small>${this.escape(row.monthSource || '')}</small></label>`;
       const ready = row.vertrag_id && (deposit || row.mietmonat);
       return `<div class="payment-import-row"><div><strong>${this.escape(this.formatDate(row.datum))} · ${this.formatMoney(row.betrag)} EUR</strong><span>${this.escape(row.name || row.buchungstext || 'Ohne Absender')}</span>${purpose}<small>${this.escape(row.matchReason)}</small>${pendingHint}${duplicateHint}</div><div class="payment-import-fields"><select aria-label="Vertrag für diese Buchung" onchange="paymentUiService.importRows[${index}].vertrag_id=this.value; paymentUiService.importRows[${index}].matchReason=this.value ? 'Manuell zugeordnet' : 'Keine Zuordnung'; paymentUiService.renderImportRows()"><option value="">Nicht zugeordnet</option>${contracts.map(contract => `<option value="${this.escape(contract.vertrag_id)}" ${String(contract.vertrag_id) === String(row.vertrag_id) ? 'selected' : ''}>${this.escape(contractLabel(contract))}</option>`).join('')}</select><div class="payment-import-subfields">${artSelect}${monthField}</div></div><div class="payment-import-buttons"><button class="btn-primary" type="button" ${ready ? '' : 'disabled'} onclick="paymentUiService.importPayment(${index})">Übernehmen</button><button class="btn-secondary" type="button" onclick="paymentUiService.ignoreImportRow(${index})">Nicht relevant</button></div></div>`;
     }).join('')}</div>`;
@@ -1875,7 +1894,7 @@ const paymentUiService = {
       this.importRows.splice(index, 1);
       const contract = this.getContracts('', true).find(item => String(item.vertrag_id) === String(row.vertrag_id));
       this.lastIgnoredKey = '';
-      this.importNotice = `Gespeichert: ${this.formatDate(row.datum)} · ${this.formatMoney(row.betrag)} EUR${contract ? ` von ${this.tenantName(contract)}` : ''} ${art === 'Kaution' ? 'als Kaution' : `${art === 'Nachzahlung' ? 'als Nachzahlung ' : ''}für ${this.importMonthText(month)}`}.`;
+      this.importNotice = `Gespeichert: ${this.formatDate(row.datum)} · ${this.formatMoney(row.betrag)} EUR${contract ? ` von ${this.tenantName(contract)}` : ''} ${art === 'Kaution' ? 'als Kaution' : `${art === 'Miete' ? '' : `als ${art} `}für ${this.importMonthText(month)}`}.`;
       this.renderImportRows();
       this.render();
     } else if (result && result.queued === true) {

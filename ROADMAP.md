@@ -110,7 +110,7 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
   Vorspann, nur Eingänge, Mietmonat aus Verwendungszweck mit Quelle, Vorschlag mit Grund
   (Regeln in `docs/betrieb.md`). Umgesetzt am 2026-12-05 im Frontend; am 2026-12-06 ergänzt um
   tab-getrennte Finanz-App-Exporte, „Nicht relevant“ und Zahlungsart je Zeile (Miete, Kaution,
-  Nachzahlung). Offen: Zahlungsarten Strom/Nebenkosten (Backend, fachliche Entscheidung),
+  Nachzahlung, Strom – Strom braucht Backend 4.9.0). Offen: Backend 4.9.0 in TEST/PROD,
   „Nicht relevant“ geräteübergreifend, Abnahme in TEST.
 - **P6.4 Zahlungsfristen:** gesetzliche Feiertage je Bundesland und Objekt; individuelle
   Vereinbarungen bleiben vorrangig.

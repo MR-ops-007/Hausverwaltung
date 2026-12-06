@@ -1264,10 +1264,38 @@ describe('paymentUiService CSV-Import', () => {
     expect(service.importNotice).toBe('Gespeichert: 01.12.2026 · 1.950,00 EUR von Donald Duck als Kaution.');
 
     service.setImportArt(0, 'Nachzahlung');
-    service.setImportArt(0, 'Strom');
+    service.setImportArt(0, 'Nebenkosten');
     expect(service.importRows[0].art).toBe('Nachzahlung');
     await service.importPayment(0);
     expect(requests[1].data[0]).toMatchObject({ art: 'Nachzahlung', mietmonat: '2026-12', betrag: 650 });
+  });
+
+  it('erfasst separat vereinbarte Stromkosten, ohne dass sie die Miete decken', async () => {
+    const requests = [];
+    const output = { innerHTML: '' };
+    const state = baseState({ zahlungen: [
+      { zahlung_id: 'S1', vertrag_id: 'V1', datum: '2026-11-03', mietmonat: '2026-11', betrag: 45, art: 'Strom' },
+      { zahlung_id: 'S2', vertrag_id: 'V1', datum: '2026-10-03', mietmonat: '2026-10', betrag: 45, art: 'Strom' },
+      { zahlung_id: 'Storno_S2', vertrag_id: 'V1', datum: '2026-10-05', mietmonat: '2026-10', betrag: -45, art: 'Storno', storno_von: 'S2', gegen_art: 'Strom' }
+    ] });
+    const service = loadPaymentService(state, { getElementById: id => (id === 'payment-import-output' ? output : null) }, {
+      saveTransaction: async transaction => { requests.push(transaction); return { status: 'success', angelegt: 1 }; }
+    });
+    const contract = state.vertraege[0];
+    // Strom deckt die Miete nicht, auch ein Storno gegen Strom öffnet keinen Rückstand.
+    expect(service.summarizeMonth(contract, '2026-11', new Date(2026, 11, 6)).paid).toBe(0);
+    expect(service.summarizeMonth(contract, '2026-10', new Date(2026, 11, 6)).paid).toBe(0);
+    expect(service.electricityYearTotal('V1', '2026')).toBe(45);
+    expect(service.getElectricityPayments('V1', '2026-11').map(row => row.zahlung_id)).toEqual(['S1']);
+
+    const rows = service.suggestImportRows([{ datum: '2026-12-03', betrag: 45, name: 'Donald Duck', verwendungszweck: 'Strom Dezember' }]);
+    expect(rows[0]).toMatchObject({ art: 'Strom', mietmonat: '2026-12', vertrag_id: 'V1' });
+    service.importRows = rows;
+    service.renderImportRows();
+    expect(output.innerHTML).toContain('Für Monat');
+    await service.importPayment(0);
+    expect(requests[0].data[0]).toMatchObject({ art: 'Strom', mietmonat: '2026-12', betrag: 45 });
+    expect(service.importNotice).toBe('Gespeichert: 03.12.2026 · 45,00 EUR von Donald Duck als Strom für Dezember 2026.');
   });
 
   it('vergibt Importzeilen individuelle IDs und behält sie bei Wiederholung', () => {

@@ -43,6 +43,18 @@ describe('gemeinsame Zahlungsregeln', () => {
     expect(rules.isRefund({ art: 'Erstattung' })).toBe(true);
   });
 
+  it('führt separat vereinbarte Stromkosten als eigene Art, die nicht zur Miete zählt (4.9.0)', () => {
+    expect(rules.normalizeArt('strom')).toBe('Strom');
+    expect(rules.isElectricity({ art: 'Strom' })).toBe(true);
+    expect(rules.isElectricity({ art: 'Storno', gegen_art: 'Strom' })).toBe(true);
+    expect(rules.isRentSettlement({ art: 'Strom' })).toBe(false);
+    expect(rules.isRentSettlement({ art: 'Storno', gegen_art: 'Strom' })).toBe(false);
+    expect(rules.isDeposit({ art: 'Strom' })).toBe(false);
+    expect(rules.normalizeAssignedMonth({ art: 'Strom', mietmonat: '2026-12' })).toBe('2026-12');
+    expect(rules.stornoMetadata({ art: 'Strom', mietmonat: '2026-12', datum: '03.12.2026' }))
+      .toEqual({ mietmonat: '2026-12', gegen_art: 'Strom', zahlungsgruppe_id: '' });
+  });
+
   it('leitet Storno-Metadaten ausschließlich aus dem Original ab', () => {
     expect(rules.stornoMetadata({ art: 'Miete', mietmonat: '', datum: '05.02.2026' })).toEqual({
       mietmonat: '2026-02', gegen_art: 'Miete', zahlungsgruppe_id: ''

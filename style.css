@@ -1405,3 +1405,4 @@ input[type="checkbox"].field-invalid { outline: 2px solid #dc2626; outline-offse
 .meter-history-value { margin-right: 6px; }
 .meter-history-trend { display: block; font-weight: 700; }
 .meter-history-date { display: block; color: #64748b; font-size: 0.9rem; }
+.payment-electricity { display:block; margin-top:3px; color:#0f766e; font-weight:700; }

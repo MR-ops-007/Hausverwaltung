@@ -112,7 +112,7 @@ function writePayments_(ss, payloadData) {
     result.zahlung_id = String(item.zahlung_id).trim();
     result.art = normalizePaymentArt_(item.art);
     if (!result.art) {
-      return paymentError_('PAYMENT_ART_INVALID', `Unbekannte Zahlungsart in Zeile ${index + 1}. Bitte Miete, Kaution, Nachzahlung oder Erstattung wählen.`, { field: 'art' });
+      return paymentError_('PAYMENT_ART_INVALID', `Unbekannte Zahlungsart in Zeile ${index + 1}. Bitte Miete, Kaution, Nachzahlung, Erstattung oder Strom wählen.`, { field: 'art' });
     }
     const amount = paymentRules.normalizeAmount(item.betrag);
     const normalizedArt = result.art.toLowerCase();

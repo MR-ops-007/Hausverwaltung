@@ -1,6 +1,7 @@
 /** Shared payment rules for the browser, Apps Script and the synthetic backend. */
 var paymentRules = (() => {
-  const arts = { miete: 'Miete', kaution: 'Kaution', nachzahlung: 'Nachzahlung', erstattung: 'Erstattung', storno: 'Storno' };
+  // Strom: separat vereinbarte Stromkosten (nicht in Miete oder Nebenkosten enthalten), zählen nicht zur Miete.
+  const arts = { miete: 'Miete', kaution: 'Kaution', nachzahlung: 'Nachzahlung', erstattung: 'Erstattung', strom: 'Strom', storno: 'Storno' };
   const pad2 = value => String(value).padStart(2, '0');
 
   const localDate = value => {
@@ -68,11 +69,15 @@ var paymentRules = (() => {
     return art === 'Kaution' || (art === 'Storno' && normalizeArt(payment && payment.gegen_art, '') === 'Kaution');
   };
   const isRefund = payment => paymentArt(payment) === 'Erstattung';
+  const isElectricity = payment => {
+    const art = paymentArt(payment);
+    return art === 'Strom' || (art === 'Storno' && normalizeArt(payment && payment.gegen_art, '') === 'Strom');
+  };
   const isRentSettlement = payment => {
     const art = paymentArt(payment);
     const against = normalizeArt(payment && payment.gegen_art, '');
     return art === 'Miete' || art === 'Nachzahlung'
-      || (art === 'Storno' && against !== 'Kaution' && against !== 'Erstattung');
+      || (art === 'Storno' && against !== 'Kaution' && against !== 'Erstattung' && against !== 'Strom');
   };
   const roundCents = amount => Math.round((amount + Math.sign(amount) * Number.EPSILON) * 100) / 100;
   const normalizeAmount = value => {
@@ -133,7 +138,7 @@ var paymentRules = (() => {
 
   return {
     arts, normalizeArt, normalizeMonth, normalizeDate, normalizeAmount, receiptMonth,
-    explicitCredit, effectiveMonth, normalizeAssignedMonth, paymentArt, isDeposit, isRefund, isRentSettlement,
+    explicitCredit, effectiveMonth, normalizeAssignedMonth, paymentArt, isDeposit, isRefund, isElectricity, isRentSettlement,
     comparable, stornoMetadata, paymentStatus
   };
 })();
