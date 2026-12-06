@@ -11,6 +11,8 @@ const paymentUiService = {
   selectedYear: '',
   busy: false,
   importRows: [],
+  importHiddenRows: [],
+  lastIgnoredKey: '',
   importSummary: '',
   importNotice: '',
   retryingFullData: false,
@@ -1189,7 +1191,7 @@ const paymentUiService = {
       ${vacancyHtml}
       ${matrix.length ? `<div class="payment-table-wrap"><table class="payment-table"><colgroup><col class="payment-unit-col"><col class="payment-tenant-col">${this.MONTH_NAMES.map(() => '<col class="payment-month-col">').join('')}</colgroup><thead><tr><th scope="col" class="payment-unit-header">Einheit</th><th scope="col" class="payment-tenant-header">Mieter / Vertrag</th>${monthHeaders}</tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="payment-empty">Keine Verträge für diese Auswahl vorhanden.</p>'}
       <section class="payment-import-section"><div class="payment-section-heading"><div><h3>Kontoauszug als CSV</h3><p>Die Datei wird lokal gelesen. Buchungen werden erst nach deiner Zuordnung gespeichert.</p></div><label class="payment-file-button">CSV auswählen<input type="file" accept=".csv,text/csv,text/plain" onchange="paymentUiService.handleImportFile(this.files && this.files[0])"></label></div><div id="payment-import-output"></div></section>`;
-    if (this.importRows.length > 0) this.renderImportRows();
+    if (this.importRows.length || this.importHiddenRows.length || this.importNotice) this.renderImportRows();
   },
 
   openPaymentDialog(contractId, month, initialArt = 'Miete') {
@@ -1604,7 +1606,7 @@ const paymentUiService = {
     betrag: ['betrag', 'betrageur', 'umsatz', 'amount'],
     verwendungszweck: ['verwendungszweck', 'zweck', 'purpose', 'buchungstext', 'text'],
     name: ['beguenstigterzahlungspflichtiger', 'begünstigterzahlungspflichtiger', 'zahlungspflichtiger',
-      'auftraggeberempfänger', 'auftraggeber', 'zahlungsbeteiligter', 'name', 'absender', 'payer'],
+      'auftraggeberempfänger', 'auftraggeber', 'zahlungsbeteiligter', 'empfaenger', 'empfänger', 'name', 'absender', 'payer'],
     buchungstext: ['buchungstext'],
     info: ['info']
   },
@@ -1628,6 +1630,7 @@ const paymentUiService = {
     columns.name = find(this.CSV_COLUMNS.name, this.CSV_EXCLUDE.name, [columns.datum, columns.betrag, columns.verwendungszweck]);
     columns.buchungstext = find(this.CSV_COLUMNS.buchungstext, [], [columns.verwendungszweck]);
     columns.info = headers.indexOf('info');
+    columns.umbuchung = headers.indexOf('umbuchung');
     const bank = headers.includes('auftragskonto') && headers.some(header => header.includes('zahlungspflichtiger')) ? 'Sparkasse' : '';
     return { columns, bank, valid: cells.length >= 3 && columns.datum >= 0 && columns.betrag >= 0 };
   },
@@ -1657,14 +1660,16 @@ const paymentUiService = {
       if (headerIndex < 0) continue;
       const { columns, bank } = this.csvHeaderColumns(rows[headerIndex]);
       const cell = (values, index) => (index >= 0 ? String(values[index] || '').trim() : '');
-      let outgoing = 0, invalid = 0;
+      let outgoing = 0, invalid = 0, transfers = 0;
       const parsed = [];
       rows.slice(headerIndex + 1).forEach(values => {
         const datumText = cell(values, columns.datum);
         const datum = this.csvDate(datumText);
-        const betrag = this.parseNumber(cell(values, columns.betrag));
+        const betrag = this.parseNumber(cell(values, columns.betrag).replace(/€|EUR/gi, ''));
         if (!datum || betrag === null) { invalid++; return; }
         if (betrag <= 0) { outgoing++; return; }
+        // Umbuchungen zwischen eigenen Konten sind keine Mieteingänge.
+        if (/^(ja|true|wahr|1|x|yes)$/i.test(cell(values, columns.umbuchung))) { transfers++; return; }
         parsed.push({
           raw: values,
           datum,
@@ -1678,9 +1683,9 @@ const paymentUiService = {
           matchReason: ''
         });
       });
-      return { rows: parsed, bank, outgoing, invalid, found: true };
+      return { rows: parsed, bank, outgoing, invalid, transfers, found: true };
     }
-    return { rows: [], bank: '', outgoing: 0, invalid: 0, found: false };
+    return { rows: [], bank: '', outgoing: 0, invalid: 0, transfers: 0, found: false };
   },
 
   parseCsv(text) {
@@ -1713,6 +1718,7 @@ const paymentUiService = {
       const reasonText = accepted ? best.reasons.join(' und ').replace(/ und ([^ ]+) und /, ', $1 und ') : '';
       return {
         ...row,
+        art: row.art || (/kaution/i.test(`${row.verwendungszweck} ${row.buchungstext}`) ? 'Kaution' : 'Miete'),
         mietmonat: detectedMonth,
         monthSource,
         vertrag_id: accepted ? String(best.contract.vertrag_id) : '',
@@ -1729,14 +1735,81 @@ const paymentUiService = {
     try {
       const text = typeof file.arrayBuffer === 'function' ? this.decodeCsvBytes(await file.arrayBuffer()) : await file.text();
       const result = this.parseCsvDetailed(text);
-      this.importRows = this.suggestImportRows(result.rows);
+      const ignored = this.loadIgnoredImportKeys();
+      const suggested = this.suggestImportRows(result.rows);
+      this.importRows = suggested.filter(row => !ignored.has(this.importRowKey(row)));
+      this.importHiddenRows = suggested.filter(row => ignored.has(this.importRowKey(row)));
+      result.ignored = this.importHiddenRows.length;
       this.importSummary = result.found ? this.importSummaryText(result, this.importRows) : '';
       this.importNotice = '';
+      this.lastIgnoredKey = '';
       this.renderImportRows();
       if (!result.found) this.showMessage('In der Datei wurden keine Spalten für Datum und Betrag gefunden. Bitte im Online-Banking den Export „CSV-CAMT V2“ (Sparkasse) wählen.', 'error');
+      else this.clearMessage();
     } catch (error) {
       this.showMessage(`CSV konnte nicht gelesen werden: ${error.message || error}`, 'error');
     }
+  },
+
+  IMPORT_ARTS: ['Miete', 'Kaution', 'Nachzahlung'],
+  IMPORT_IGNORE_STORAGE: 'hv.csvImportIgnoriert',
+
+  /** Fester Schlüssel einer Bankbuchung, damit „nicht relevant“ auch beim nächsten Import gilt. */
+  importRowKey(row) {
+    const amount = Math.round((this.parseNumber(row && row.betrag) || 0) * 100);
+    return this.hash([row && row.datum, amount, String(row && row.name || '').trim().toLowerCase(), String(row && row.verwendungszweck || '').trim().toLowerCase()].join('|'));
+  },
+
+  importIgnoreStorageKey() {
+    const environment = typeof CONFIG !== 'undefined' && CONFIG && CONFIG.ENVIRONMENT;
+    return environment ? `${this.IMPORT_IGNORE_STORAGE}:${environment}` : this.IMPORT_IGNORE_STORAGE;
+  },
+
+  loadIgnoredImportKeys() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(this.importIgnoreStorageKey()) || '[]');
+      return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
+    } catch (error) { return new Set(); }
+  },
+
+  saveIgnoredImportKeys(keys) {
+    try {
+      localStorage.setItem(this.importIgnoreStorageKey(), JSON.stringify([...keys].slice(-2000)));
+      return true;
+    } catch (error) { return false; }
+  },
+
+  ignoreImportRow(index) {
+    const row = this.importRows[index];
+    if (!row) return;
+    const keys = this.loadIgnoredImportKeys();
+    keys.add(this.importRowKey(row));
+    const saved = this.saveIgnoredImportKeys(keys);
+    this.importRows.splice(index, 1);
+    this.importHiddenRows.push(row);
+    this.importNotice = `Als nicht relevant ausgeblendet: ${this.formatDate(row.datum)} · ${this.formatMoney(row.betrag)} EUR${row.name ? ` von ${row.name}` : ''}.${saved ? '' : ' (Nur bis zum Neuladen – der Browser erlaubt kein Speichern.)'}`;
+    this.lastIgnoredKey = this.importRowKey(row);
+    this.renderImportRows();
+  },
+
+  restoreIgnoredImportRows(onlyLast = false) {
+    const keys = this.loadIgnoredImportKeys();
+    const restore = this.importHiddenRows.filter(row => !onlyLast || this.importRowKey(row) === this.lastIgnoredKey);
+    restore.forEach(row => keys.delete(this.importRowKey(row)));
+    this.saveIgnoredImportKeys(keys);
+    this.importHiddenRows = this.importHiddenRows.filter(row => !restore.includes(row));
+    this.importRows = [...this.importRows, ...restore].sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
+    this.lastIgnoredKey = '';
+    this.importNotice = restore.length === 1 ? 'Buchung wieder in der Liste.' : `${restore.length} Buchungen wieder in der Liste.`;
+    this.renderImportRows();
+  },
+
+  setImportArt(index, art) {
+    const row = this.importRows[index];
+    if (!row || !this.IMPORT_ARTS.includes(art)) return;
+    row.art = art;
+    if (art !== 'Kaution' && !row.mietmonat) row.mietmonat = this.monthKey(row.datum);
+    this.renderImportRows();
   },
 
   importMonthText(month) {
@@ -1750,6 +1823,8 @@ const paymentUiService = {
     const assigned = rows.filter(row => row.vertrag_id).length;
     if (rows.length) parts.push(`${assigned} davon mit Vorschlag`);
     if (result.outgoing) parts.push(`${result.outgoing} ${result.outgoing === 1 ? 'Abbuchung' : 'Abbuchungen'} ausgelassen`);
+    if (result.transfers) parts.push(`${result.transfers} ${result.transfers === 1 ? 'Umbuchung' : 'Umbuchungen'} ausgelassen`);
+    if (result.ignored) parts.push(`${result.ignored} als nicht relevant ausgeblendet`);
     if (result.invalid) parts.push(`${result.invalid} ${result.invalid === 1 ? 'Zeile' : 'Zeilen'} ohne Datum oder Betrag`);
     return `${result.bank ? `${result.bank}-Export erkannt: ` : ''}${parts.join(' · ')}`;
   },
@@ -1758,18 +1833,29 @@ const paymentUiService = {
     const output = document.getElementById('payment-import-output');
     if (!output) return;
     const contracts = this.getContracts();
-    const notice = this.importNotice ? `<p class="payment-message payment-message-success" role="status">✓ ${this.escape(this.importNotice)}</p>` : '';
+    const undo = this.lastIgnoredKey ? ' <button class="payment-import-link" type="button" onclick="paymentUiService.restoreIgnoredImportRows(true)">Rückgängig</button>' : '';
+    const notice = this.importNotice ? `<p class="payment-message payment-message-success" role="status">✓ ${this.escape(this.importNotice)}${undo}</p>` : '';
+    const hidden = this.importHiddenRows.length
+      ? `<p class="payment-import-hidden">${this.importHiddenRows.length} als nicht relevant ausgeblendet · <button class="payment-import-link" type="button" onclick="paymentUiService.restoreIgnoredImportRows()">wieder anzeigen</button></p>`
+      : '';
     const summary = `${notice}${this.importSummary ? `<p class="payment-message payment-message-info">${this.escape(this.importSummary)}</p>` : ''}`;
-    if (!this.importRows.length) { output.innerHTML = summary || '<p class="payment-message payment-message-info">Keine verwertbaren CSV-Zeilen gefunden.</p>'; return; }
+    if (!this.importRows.length) { output.innerHTML = (summary || '<p class="payment-message payment-message-info">Keine verwertbaren CSV-Zeilen gefunden.</p>') + hidden; return; }
     const houses = new Set(contracts.map(contract => this.objectId(contract)));
     const contractLabel = contract => `${houses.size > 1 ? `${this.objectName(this.objectId(contract))} · ` : ''}${this.unitName(contract)} · ${this.tenantName(contract)}`;
-    output.innerHTML = `${summary}<div class="payment-import-actions"><strong>${this.importRows.length} ${this.importRows.length === 1 ? 'Eingang' : 'Eingänge'} zum Prüfen</strong><span>Bitte Vertrag und Mietmonat prüfen, dann jede Buchung einzeln übernehmen.</span></div><div class="payment-import-list">${this.importRows.map((row, index) => {
-      const candidate = { vertrag_id: row.vertrag_id, datum: row.datum, mietmonat: row.mietmonat, betrag: row.betrag, art: 'Miete' };
-      const duplicates = row.vertrag_id && row.mietmonat ? this.findPossibleDuplicatePayments(candidate) : [];
+    output.innerHTML = `${summary}<div class="payment-import-actions"><strong>${this.importRows.length} ${this.importRows.length === 1 ? 'Eingang' : 'Eingänge'} zum Prüfen</strong><span>Bitte Vertrag, Art und Monat prüfen, dann jede Buchung einzeln übernehmen. Was nicht zur Vermietung gehört, mit „Nicht relevant“ ausblenden.</span></div>${hidden}<div class="payment-import-list">${this.importRows.map((row, index) => {
+      const art = row.art || 'Miete';
+      const deposit = art === 'Kaution';
+      const candidate = { vertrag_id: row.vertrag_id, datum: row.datum, mietmonat: deposit ? '' : row.mietmonat, betrag: row.betrag, art };
+      const duplicates = row.vertrag_id && (deposit || row.mietmonat) ? this.findPossibleDuplicatePayments(candidate) : [];
       const duplicateHint = duplicates.length ? `<small class="payment-import-duplicate-warning">${this.escape(this.duplicateWarningText(candidate, duplicates))}</small>` : '';
       const pendingHint = row.vorgemerkt ? '<small class="payment-import-duplicate-warning">Bei der Bank erst vorgemerkt, noch nicht gebucht.</small>' : '';
       const purpose = row.verwendungszweck && row.verwendungszweck !== row.name ? `<span>${this.escape(row.verwendungszweck)}</span>` : '';
-      return `<div class="payment-import-row"><div><strong>${this.escape(this.formatDate(row.datum))} · ${this.formatMoney(row.betrag)} EUR</strong><span>${this.escape(row.name || row.buchungstext || 'Ohne Absender')}</span>${purpose}<small>${this.escape(row.matchReason)}</small>${pendingHint}${duplicateHint}</div><select aria-label="Vertrag für diese Buchung" onchange="paymentUiService.importRows[${index}].vertrag_id=this.value; paymentUiService.importRows[${index}].matchReason=this.value ? 'Manuell zugeordnet' : 'Keine Zuordnung'; paymentUiService.renderImportRows()"><option value="">Nicht zugeordnet</option>${contracts.map(contract => `<option value="${this.escape(contract.vertrag_id)}" ${String(contract.vertrag_id) === String(row.vertrag_id) ? 'selected' : ''}>${this.escape(contractLabel(contract))}</option>`).join('')}</select><label class="payment-import-month">Mietmonat<input type="month" value="${this.escape(row.mietmonat || '')}" onchange="paymentUiService.importRows[${index}].mietmonat=this.value; paymentUiService.importRows[${index}].monthSource='von Hand geändert'; paymentUiService.renderImportRows()"><small>${this.escape(row.monthSource || '')}</small></label><button class="btn-primary" type="button" ${row.vertrag_id && row.mietmonat ? '' : 'disabled'} onclick="paymentUiService.importPayment(${index})">Übernehmen</button></div>`;
+      const artSelect = `<label class="payment-import-month">Art<select aria-label="Zahlungsart für diese Buchung" onchange="paymentUiService.setImportArt(${index}, this.value)">${this.IMPORT_ARTS.map(option => `<option value="${option}" ${option === art ? 'selected' : ''}>${option}</option>`).join('')}</select></label>`;
+      const monthField = deposit
+        ? '<label class="payment-import-month">Monat<small>Kaution ohne Mietmonat</small></label>'
+        : `<label class="payment-import-month">${art === 'Nachzahlung' ? 'Für Mietmonat' : 'Mietmonat'}<input type="month" value="${this.escape(row.mietmonat || '')}" onchange="paymentUiService.importRows[${index}].mietmonat=this.value; paymentUiService.importRows[${index}].monthSource='von Hand geändert'; paymentUiService.renderImportRows()"><small>${this.escape(row.monthSource || '')}</small></label>`;
+      const ready = row.vertrag_id && (deposit || row.mietmonat);
+      return `<div class="payment-import-row"><div><strong>${this.escape(this.formatDate(row.datum))} · ${this.formatMoney(row.betrag)} EUR</strong><span>${this.escape(row.name || row.buchungstext || 'Ohne Absender')}</span>${purpose}<small>${this.escape(row.matchReason)}</small>${pendingHint}${duplicateHint}</div><div class="payment-import-fields"><select aria-label="Vertrag für diese Buchung" onchange="paymentUiService.importRows[${index}].vertrag_id=this.value; paymentUiService.importRows[${index}].matchReason=this.value ? 'Manuell zugeordnet' : 'Keine Zuordnung'; paymentUiService.renderImportRows()"><option value="">Nicht zugeordnet</option>${contracts.map(contract => `<option value="${this.escape(contract.vertrag_id)}" ${String(contract.vertrag_id) === String(row.vertrag_id) ? 'selected' : ''}>${this.escape(contractLabel(contract))}</option>`).join('')}</select><div class="payment-import-subfields">${artSelect}${monthField}</div></div><div class="payment-import-buttons"><button class="btn-primary" type="button" ${ready ? '' : 'disabled'} onclick="paymentUiService.importPayment(${index})">Übernehmen</button><button class="btn-secondary" type="button" onclick="paymentUiService.ignoreImportRow(${index})">Nicht relevant</button></div></div>`;
     }).join('')}</div>`;
   },
 
@@ -1778,18 +1864,20 @@ const paymentUiService = {
     if (!row || !row.vertrag_id) return;
     const staleBlock = dataService.staleWriteBlock ? dataService.staleWriteBlock() : '';
     if (staleBlock) { this.showMessage(staleBlock, 'info'); return null; }
-    const month = row.mietmonat || this.monthKey(row.datum);
+    const art = this.IMPORT_ARTS.includes(row.art) ? row.art : 'Miete';
+    const month = art === 'Kaution' ? '' : row.mietmonat || this.monthKey(row.datum);
     const id = row.zahlung_id || (row.zahlung_id = this.makeActionId('Import'));
-    const candidate = { zahlung_id: id, vertrag_id: row.vertrag_id, datum: row.datum, mietmonat: month, betrag: row.betrag, art: 'Miete' };
+    const candidate = { zahlung_id: id, vertrag_id: row.vertrag_id, datum: row.datum, mietmonat: month, betrag: row.betrag, art };
     const duplicates = this.findPossibleDuplicatePayments(candidate);
     if (duplicates.length && !(await this.confirmPossibleDuplicate(candidate, duplicates))) return null;
     const result = await this.persistPayment(candidate);
     if (result && result.queued !== true) {
       this.importRows.splice(index, 1);
       const contract = this.getContracts('', true).find(item => String(item.vertrag_id) === String(row.vertrag_id));
-      this.importNotice = `Gespeichert: ${this.formatDate(row.datum)} · ${this.formatMoney(row.betrag)} EUR${contract ? ` von ${this.tenantName(contract)}` : ''} für ${this.importMonthText(month)}.`;
+      this.lastIgnoredKey = '';
+      this.importNotice = `Gespeichert: ${this.formatDate(row.datum)} · ${this.formatMoney(row.betrag)} EUR${contract ? ` von ${this.tenantName(contract)}` : ''} ${art === 'Kaution' ? 'als Kaution' : `${art === 'Nachzahlung' ? 'als Nachzahlung ' : ''}für ${this.importMonthText(month)}`}.`;
       this.renderImportRows();
-      if (month) this.render();
+      this.render();
     } else if (result && result.queued === true) {
       this.showMessage('Buchung vorgemerkt. Sie bleibt in der Importliste, bis die Übertragung bestätigt ist.', 'info');
     }

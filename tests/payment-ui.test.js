@@ -1193,6 +1193,83 @@ describe('paymentUiService CSV-Import', () => {
     expect(service.importNotice).toBe('Gespeichert: 30.01.2026 · 650,00 EUR von Donald Duck für Februar 2026.');
   });
 
+  // Tab-getrennter Export einer Finanz-App (Kopfzeile wie vom Product Owner geliefert), synthetische Werte.
+  it('liest einen tab-getrennten Export mit Empfaenger-Spalte und lässt Umbuchungen aus', () => {
+    const service = loadPaymentService(baseState());
+    const header = 'Buchungsdatum\tWertstellungsdatum\tEmpfaenger\tVerwendungszweck\tBuchungstext\tBetrag\tIBAN\tBIC\tKategorie\tKonto\tUmbuchung\tNotiz\tSchlagworte\tSteuerKategorie\tParentKategorie\tAbweichenderEmpfaenger\tSplitbuchung\tAuswertungsdatum';
+    const line = (date, name, purpose, amount, transfer = 'false') =>
+      [date, date, name, purpose, 'Gutschrift', amount, 'DE11111111111111111111', 'XXXXDEXXXXX', 'Mieteinnahmen', 'Girokonto', transfer, '', '', '', '', '', 'false', date].join('\t');
+    const csv = [header,
+      line('03.12.2026', 'Donald Duck', 'Miete Dezember', '650,00'),
+      line('02.12.2026', 'Eigenes Konto', 'Übertrag', '500,00', 'true'),
+      line('01.12.2026', 'Stadtwerke', 'Abschlag', '-80,00 €')
+    ].join('\n');
+    const result = service.parseCsvDetailed(csv);
+    expect(result).toMatchObject({ found: true, outgoing: 1, transfers: 1 });
+    expect(result.rows).toEqual([expect.objectContaining({ datum: '2026-12-03', betrag: 650, name: 'Donald Duck', verwendungszweck: 'Miete Dezember', buchungstext: 'Gutschrift' })]);
+    expect(service.importSummaryText(result, service.suggestImportRows(result.rows))).toBe('1 Eingang · 1 davon mit Vorschlag · 1 Abbuchung ausgelassen · 1 Umbuchung ausgelassen');
+  });
+
+  it('blendet Buchungen als nicht relevant aus, merkt sie sich und kann sie zurückholen', async () => {
+    const store = {};
+    vi.stubGlobal('localStorage', { getItem: key => store[key] ?? null, setItem: (key, value) => { store[key] = String(value); } });
+    try {
+      const output = { innerHTML: '' };
+      const document = { getElementById: id => (id === 'payment-import-output' ? output : null) };
+      const service = loadPaymentService(baseState(), document);
+      service.showMessage = () => {};
+      service.clearMessage = () => {};
+      const csv = 'Buchungsdatum;Empfaenger;Verwendungszweck;Betrag\n03.12.2026;Donald Duck;Miete;650,00\n04.12.2026;Finanzamt;Erstattung Steuer;120,00';
+      const file = { name: 'umsatz.csv', text: async () => csv };
+      await service.handleImportFile(file);
+      expect(service.importRows).toHaveLength(2);
+      service.ignoreImportRow(1);
+      expect(service.importRows.map(row => row.name)).toEqual(['Donald Duck']);
+      expect(service.importNotice).toContain('Als nicht relevant ausgeblendet: 04.12.2026 · 120,00 EUR von Finanzamt');
+      expect(output.innerHTML).toContain('Rückgängig');
+      expect(output.innerHTML).toContain('1 als nicht relevant ausgeblendet');
+
+      // Beim nächsten Einlesen derselben Datei bleibt die Buchung ausgeblendet.
+      await service.handleImportFile(file);
+      expect(service.importRows.map(row => row.name)).toEqual(['Donald Duck']);
+      expect(service.importSummary).toContain('1 als nicht relevant ausgeblendet');
+
+      service.restoreIgnoredImportRows();
+      expect(service.importRows.map(row => row.name)).toEqual(['Donald Duck', 'Finanzamt']);
+      await service.handleImportFile(file);
+      expect(service.importRows).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('lässt je Buchung die Zahlungsart wählen und speichert Kaution ohne Mietmonat', async () => {
+    const requests = [];
+    const output = { innerHTML: '' };
+    const service = loadPaymentService(baseState(), { getElementById: id => (id === 'payment-import-output' ? output : null) }, {
+      saveTransaction: async transaction => { requests.push(transaction); return { status: 'success', angelegt: 1 }; }
+    });
+    const rows = service.suggestImportRows([
+      { datum: '2026-12-01', betrag: 1950, name: 'Donald Duck', verwendungszweck: 'Kaution Wohnung 1' },
+      { datum: '2026-12-03', betrag: 650, name: 'Donald Duck', verwendungszweck: 'Miete' }
+    ]);
+    expect(rows.map(row => row.art)).toEqual(['Kaution', 'Miete']);
+    service.importRows = rows;
+    service.importRows[0].vertrag_id = 'V1';
+    service.renderImportRows();
+    expect(output.innerHTML).toContain('Kaution ohne Mietmonat');
+    expect(output.innerHTML).toContain('<option value="Nachzahlung" >Nachzahlung</option>');
+    await service.importPayment(0);
+    expect(requests[0].data[0]).toMatchObject({ art: 'Kaution', mietmonat: '', betrag: 1950 });
+    expect(service.importNotice).toBe('Gespeichert: 01.12.2026 · 1.950,00 EUR von Donald Duck als Kaution.');
+
+    service.setImportArt(0, 'Nachzahlung');
+    service.setImportArt(0, 'Strom');
+    expect(service.importRows[0].art).toBe('Nachzahlung');
+    await service.importPayment(0);
+    expect(requests[1].data[0]).toMatchObject({ art: 'Nachzahlung', mietmonat: '2026-12', betrag: 650 });
+  });
+
   it('vergibt Importzeilen individuelle IDs und behält sie bei Wiederholung', () => {
     const service = loadPaymentService(baseState());
     service.importRows = [{ datum: '01.11.2026', betrag: 650, name: 'Donald Duck', verwendungszweck: 'Miete', vertrag_id: 'V1' }];

@@ -1111,6 +1111,11 @@ input[type="text"] {
 .payment-import-row small { margin-top:3px; color:#64748b; }
 .payment-import-row .payment-import-duplicate-warning { color:#9a3412; font-weight:800; }
 .payment-import-row select { min-width:0; }
+.payment-import-fields { display:grid; gap:6px; min-width:0; }
+.payment-import-subfields { display:flex; gap:8px; flex-wrap:wrap; }
+.payment-import-buttons { display:flex; flex-direction:column; gap:6px; }
+.payment-import-hidden { margin:8px 0 0; color:#64748b; font-size:.85rem; }
+.payment-import-section button.payment-import-link { width:auto; min-height:0; background:none; border:0; padding:0; color:#1d4ed8; font-family:inherit; font-size:inherit !important; font-weight:700 !important; border-radius:0 !important; text-decoration:underline; cursor:pointer; }
 .payment-message { margin:12px 0 0; padding:9px 11px; border-radius:7px; font-weight:700; }
 .payment-message-info { color:#075985; background:#e0f2fe; }
 .payment-message-success { color:#166534; background:#dcfce7; }
@@ -1154,7 +1159,7 @@ input[type="text"] {
     .payment-contract-summary-grid { grid-template-columns:1fr; }
     .payments-toolbar { grid-template-columns: 1fr; }
     .payment-import-row { grid-template-columns: 1fr; }
-    .payment-import-row button { width:100%; }
+    .payment-import-row button:not(.payment-import-link) { width:100%; }
     .payment-allocation-row { grid-template-columns:1fr; }
 }
 @media (max-width: 520px) { .payment-overview { grid-template-columns:1fr; } }

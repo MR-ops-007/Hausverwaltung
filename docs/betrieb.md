@@ -43,6 +43,16 @@ Seit P7.1 (2026-12-05) gilt für die Datei:
 - **Datum:** wird als `YYYY-MM-DD` gespeichert; zweistellige Jahre (`03.12.26`) gelten als 20xx.
 - Nach „Übernehmen“ erscheint „Gespeichert: … für Dezember 2026“. Beim erneuten Einlesen
   derselben Datei warnt die Dublettenprüfung je Zeile.
+- **Export aus einer Finanz-App (2026-12-06):** Die Sparkassen-App selbst exportiert kein CSV.
+  Tab-getrennte Exporte mit `Buchungsdatum`, `Empfaenger`, `Verwendungszweck`, `Betrag` werden
+  gelesen; Zeilen mit `Umbuchung` = true/ja (eigene Konten) werden ausgelassen und gezählt.
+- **Art je Zeile:** Miete (Standard), Kaution, Nachzahlung. Steht „Kaution“ im Verwendungszweck,
+  ist Kaution vorgewählt; Kaution wird ohne Mietmonat gespeichert. Weitere Arten (z. B. Strom,
+  Nebenkosten) brauchen eine Backend-Änderung (`Payments.gs` lässt nur Miete, Kaution,
+  Nachzahlung, Erstattung zu).
+- **Nicht relevant:** blendet eine Buchung aus (mit „Rückgängig“). Das gilt auch beim nächsten
+  Einlesen derselben Buchung, wird aber nur in diesem Browser gespeichert (nicht geräteübergreifend).
+  „wieder anzeigen“ holt alle ausgeblendeten Buchungen der Datei zurück.
 - Geprüft mit synthetischen Dateien im Sparkassen-Aufbau, noch nicht mit einem echten Export.
 
 ### Zahlungsfristen

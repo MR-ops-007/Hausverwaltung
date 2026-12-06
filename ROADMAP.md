@@ -108,8 +108,10 @@ Noch nicht priorisiert; Reihenfolge wird vor Beginn mit dem Product Owner festge
   spätestens bevor eine zweite Person mit eigenem Gerät erfasst (Entscheidung 2026-11-24).
 - **P7.1 CSV-Import Sparkasse:** Sparkassen-Export (CSV-CAMT V2, CSV-MT940), Windows-1252,
   Vorspann, nur Eingänge, Mietmonat aus Verwendungszweck mit Quelle, Vorschlag mit Grund
-  (Regeln in `docs/betrieb.md`). Umgesetzt am 2026-12-05 im Frontend; offen: Abnahme mit einem
-  echten, anonymisierten Sparkassen-Export und in TEST.
+  (Regeln in `docs/betrieb.md`). Umgesetzt am 2026-12-05 im Frontend; am 2026-12-06 ergänzt um
+  tab-getrennte Finanz-App-Exporte, „Nicht relevant“ und Zahlungsart je Zeile (Miete, Kaution,
+  Nachzahlung). Offen: Zahlungsarten Strom/Nebenkosten (Backend, fachliche Entscheidung),
+  „Nicht relevant“ geräteübergreifend, Abnahme in TEST.
 - **P6.4 Zahlungsfristen:** gesetzliche Feiertage je Bundesland und Objekt; individuelle
   Vereinbarungen bleiben vorrangig.
 - **Nebenkosten je Kostenart (Folgepaket zu P6.8):** Nebenkostenänderungen je Vertrag und
